@@ -190,6 +190,7 @@ function xacCompilerModules() {
     "xa_be_a64_prog_b.aln",
     "xa_be_a64_media_leaf.aln",
     "xa_be_a64_r5_leaf.aln",
+    "xa_be_a64_r5_leaf_b.aln",
     "xa_be_a64_tramp.aln",
     "xa_be_wasm.aln",
     "xa_be_wasm_isel.aln",

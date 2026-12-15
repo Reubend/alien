@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 203 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 206 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -5074,27 +5074,210 @@ function xaAirIpaLenRangeLMod(fns, modData) {
 
 /**
  * ---- 5. Callee-Clean x86-64 `"sv-nomv"` Promotion ----
- * Strict allowlist of runtime entries proven single-value and `gs:[224]`-neutral (either audited `peep-rt-sv-p`
- * or noreturn fatal traps / pure scalar `rt_w1d_vec_writable`).
+ * Audited single-value, non-closure runtime entries guaranteed never to write a non-zero `gs:[224]` MV marker.
+ * Excludes all closure/HOF/JIT/try/parallel/unwind/MV entries (`rt_call_clo*`, `rt_apply*`, `rt_b_apply`,
+ * `rt_b_funcall`, `rt_b_xa_*`, `rt_b_map_fold`, `rt_b_pvec_fold`, `rt_b_pmap*`, `rt_b_pfold*`, `rt_ffi_f64_dot_norm_ptr`,
+ * `rt_unwind_return`, `rt_tail_guard`, `rt_w2s_*`, `rt_w2p_*`, `rt_pool_*`, `rt_acr_*`).
  */
 // local
-function xaAirIpaSvnmX64RtOkP(rtn) {
-  return al_or(
-    xaBeX64PeepRtSvP(rtn),
-    () => (
-      al_equal(rtn, "rt_prim_oob") ||
-      (
-        al_equal(rtn, "rt_err_i32_rng") ||
-        (
-          al_equal(rtn, "rt_err_u8_rng") ||
-          (
-            al_equal(rtn, "rt_err_type") ||
-            (al_equal(rtn, "rt_err_pair") || al_equal(rtn, "rt_w1d_vec_writable"))
-          )
-        )
-      )
-    )
-  );
+function xaAirIpaSvnmRtSet(xs, m) {
+  if ((xs === null)) {
+    return m;
+  } else {
+    return xaAirIpaSvnmRtSet(tail(xs), mapPut(m, head(xs), true));
+  }
+}
+
+/** O(1) membership map of audited single-value non-closure runtime entries (built once per module pass). */
+function xaAirIpaSvnmX64RtMap() {
+  return xaAirIpaSvnmRtSet([
+    "rt_prim_oob",
+    "rt_prim_oob_val",
+    "rt_err_i32_rng",
+    "rt_err_u8_rng",
+    "rt_err_type",
+    "rt_err_type_val",
+    "rt_err_pair",
+    "rt_err_pair_val",
+    "rt_err_not_num",
+    "rt_err_not_num_val",
+    "rt_err_not_str",
+    "rt_err_not_str_val",
+    "rt_err_not_vec",
+    "rt_err_arity",
+    "rt_err_notfn",
+    "rt_err_i64_val",
+    "rt_err_len_type",
+    "rt_err_str_big",
+    "rt_div_zero",
+    "rt_sb_stack_err",
+    "rt_sb_cap_err",
+    "rt_b_error",
+    "rt_fatal_str",
+    "rt_rem_slot",
+    "rt_alloc",
+    "rt_alloc_slow",
+    "rt_alloc_clo",
+    "rt_cons_slow",
+    "rt_str_alloc",
+    "rt_str_alloc_slow",
+    "rt_vec_slow",
+    "rt_f64_box",
+    "rt_i64_to_val",
+    "rt_val_to_i64",
+    "rt_val_to_raw_i64",
+    "rt_try_unbox_i64",
+    "rt_w1d_vec_writable",
+    "rt_w1d_in_nursery",
+    "rt_arena_enter",
+    "rt_arena_exit",
+    "rt_b_car",
+    "rt_b_cdr",
+    "rt_b_list",
+    "rt_b_length",
+    "rt_b_len",
+    "rt_b_nth",
+    "rt_b_elt",
+    "rt_b_append",
+    "rt_b_member",
+    "rt_b_assoc",
+    "rt_b_vec",
+    "rt_b_vec_len",
+    "rt_b_vec_set",
+    "rt_fbip_vec_set",
+    "rt_b_list_to_vec",
+    "rt_b_put",
+    "rt_b_make_map",
+    "rt_b_map_has",
+    "rt_b_map_del",
+    "rt_b_map_keys",
+    "rt_b_map_len",
+    "rt_fbip_map_put",
+    "rt_b_string_length",
+    "rt_b_string_append",
+    "rt_b_string_join",
+    "rt_b_string_ref",
+    "rt_b_char_code",
+    "rt_b_char_code_at",
+    "rt_b_string_downcase",
+    "rt_b_string_eq_at",
+    "rt_b_string_find",
+    "rt_b_symbol_to_string",
+    "rt_b_string_to_symbol",
+    "rt_b_number_to_string",
+    "rt_b_string_to_number",
+    "rt_b_int",
+    "rt_b_str",
+    "rt_b_sym",
+    "rt_b_f64",
+    "rt_b_format_sexp",
+    "rt_b_format_program",
+    "rt_b_parse_lisp",
+    "rt_b_print",
+    "rt_b_print_str",
+    "rt_b_print_err",
+    "rt_b_print_err_str",
+    "rt_b_write_stdout",
+    "rt_b_read_file",
+    "rt_b_write_file",
+    "rt_b_read_line",
+    "rt_b_bytes_write_file",
+    "rt_b_write_elf_raw",
+    "rt_b_sys_time_ns",
+    "rt_b_sys_wall_seconds",
+    "rt_b_sys_argv",
+    "rt_b_cli_args",
+    "rt_b_sys_stat",
+    "rt_b_sys_exec",
+    "rt_b_add",
+    "rt_b_sub",
+    "rt_b_mul",
+    "rt_b_lt",
+    "rt_b_gt",
+    "rt_b_le",
+    "rt_b_ge",
+    "rt_b_num_eq",
+    "rt_b_numberp",
+    "rt_b_null",
+    "rt_b_not",
+    "rt_b_pairp",
+    "rt_b_symbolp",
+    "rt_b_stringp",
+    "rt_b_functionp",
+    "rt_b_vecp",
+    "rt_b_eq",
+    "rt_b_fx_add",
+    "rt_b_fx_sub",
+    "rt_b_fx_mul",
+    "rt_b_fx_div",
+    "rt_b_fx_mod",
+    "rt_b_fx_lt",
+    "rt_b_fx_gt",
+    "rt_b_fx_le",
+    "rt_b_fx_ge",
+    "rt_b_fx_eq",
+    "rt_b_fxand",
+    "rt_b_fxor",
+    "rt_b_fxxor",
+    "rt_b_fxshl",
+    "rt_b_fxshr",
+    "rt_b_fxmulhi",
+    "rt_b_i64_vec_make",
+    "rt_b_i64_vec_len",
+    "rt_b_i64_vec_ref",
+    "rt_b_i64_vec_set",
+    "rt_fbip_i64_vec_set",
+    "rt_b_i32_vec_make",
+    "rt_b_i32_vec_len",
+    "rt_b_i32_vec_ref",
+    "rt_b_i32_vec_set",
+    "rt_fbip_i32_vec_set",
+    "rt_b_u8_vec_make",
+    "rt_b_u8_vec_len",
+    "rt_b_u8_vec_ref",
+    "rt_b_u8_vec_set",
+    "rt_fbip_u8_vec_set",
+    "rt_b_u8_vec_copy",
+    "rt_fbip_u8_vec_copy",
+    "rt_b_f64_vec_make",
+    "rt_b_f64_vec_len",
+    "rt_b_f64_vec_ref",
+    "rt_b_f64_vec_set",
+    "rt_fbip_f64_vec_set",
+    "rt_b_f32_vec_make",
+    "rt_b_f32_vec_len",
+    "rt_b_f32_vec_ref",
+    "rt_b_f32_vec_set",
+    "rt_fbip_f32_vec_set",
+    "rt_b_strbuf_make",
+    "rt_b_strbuf_push",
+    "rt_b_strbuf_push_byte",
+    "rt_b_strbuf_finish",
+    "rt_fbip_strbuf_push",
+    "rt_fbip_strbuf_push_byte",
+    "rt_b_bytes_len",
+    "rt_b_bytes_byte",
+    "rt_b_bytes_concat",
+    "rt_b_bytes_u32",
+    "rt_b_bytes_u64",
+    "rt_b_bytes_from_str",
+    "rt_b_bytes_to_str",
+    "rt_b_bytes_sub",
+    "rt_b_pvec_make",
+    "rt_b_pvec_len",
+    "rt_b_pvec_get",
+    "rt_b_pvec_set",
+    "rt_b_pvec_push",
+    "rt_b_slice_len",
+    "rt_b_slice_ref",
+    "rt_b_slice_to_string"
+  ], new Map());
+}
+
+/** Strict O(1) allowlist check for runtime entries proven single-value and `gs:[224]`-neutral. */
+// local
+function xaAirIpaSvnmX64RtOkP(rtn, rtM) {
+  return al_or(xaBeX64PeepRtSvP(rtn), () => al_bool(rtM.has(rtn)));
 }
 
 /** Record callee `tgt` and, for a W13-C worker symbol, its checked fallback partner in `deps`. */
@@ -5114,7 +5297,7 @@ function xaAirIpaSvnmAddDep(tgt, deps) {
  */
 // local
 /** @param {bigint} i @param {bigint} n */
-function xaAirIpaSvnmX64Insts(insts, i, n, deps) {
+function xaAirIpaSvnmX64Insts(insts, i, n, rtM, deps) {
   if ((al_eq(deps, sym("bad")) || (i >= n))) {
     return deps;
   } else {
@@ -5123,7 +5306,7 @@ function xaAirIpaSvnmX64Insts(insts, i, n, deps) {
     const args = xaAirInstArgs(ins);
     if ((al_equal(op, "call") || al_equal(op, "call.u"))) {
       if ((pairp(args) && al_eq(xaAirVOpTag(head(args)), sym("imm-sym")))) {
-        return xaAirIpaSvnmX64Insts(insts, al_wrap((i + 1n)), n, xaAirIpaSvnmAddDep(al_str(xaAirVOpArg1(head(args))), deps));
+        return xaAirIpaSvnmX64Insts(insts, al_wrap((i + 1n)), n, rtM, xaAirIpaSvnmAddDep(al_str(xaAirVOpArg1(head(args))), deps));
       } else {
         return sym("bad");
       }
@@ -5133,8 +5316,8 @@ function xaAirIpaSvnmX64Insts(insts, i, n, deps) {
           ? al_str(xaAirVOpArg1(head(args)))
           : null
       );
-      if (((!(rtn === null)) && al_truthy(xaAirIpaSvnmX64RtOkP(rtn)))) {
-        return xaAirIpaSvnmX64Insts(insts, al_wrap((i + 1n)), n, deps);
+      if (((!(rtn === null)) && al_truthy(xaAirIpaSvnmX64RtOkP(rtn, rtM)))) {
+        return xaAirIpaSvnmX64Insts(insts, al_wrap((i + 1n)), n, rtM, deps);
       } else {
         return sym("bad");
       }
@@ -5149,12 +5332,12 @@ function xaAirIpaSvnmX64Insts(insts, i, n, deps) {
             al_equal(nth(0n, info), "l") &&
             (
               al_bool((!(al_equal(op, "l.tc.store")))) &&
-              (al_bool((!(al_equal(op, "l.sys")))) && al_bool((!(al_equal(op, "l.gc.poll")))))
+              (al_bool((!(al_equal(op, "l.sys")))) && al_bool((!(al_equal(op, "l.arena.exit")))))
             )
           )
         );
       })()))) {
-      return xaAirIpaSvnmX64Insts(insts, al_wrap((i + 1n)), n, deps);
+      return xaAirIpaSvnmX64Insts(insts, al_wrap((i + 1n)), n, rtM, deps);
     } else {
       return sym("bad");
     }
@@ -5164,7 +5347,7 @@ function xaAirIpaSvnmX64Insts(insts, i, n, deps) {
 /** Strict positive allowlist for blocks/terminators guaranteed never to dirty `gs:[224]`. */
 // local
 /** @param {bigint} b @param {bigint} nb */
-function xaAirIpaSvnmX64Blks(blks, b, nb, rawMvP, deps) {
+function xaAirIpaSvnmX64Blks(blks, b, nb, rawMvP, rtM, deps) {
   if ((al_eq(deps, sym("bad")) || (b >= nb))) {
     return deps;
   } else {
@@ -5173,7 +5356,7 @@ function xaAirIpaSvnmX64Blks(blks, b, nb, rawMvP, deps) {
     const d1 = (
       al_truthy(xaAirVHasAttrP(xaAirBlkAttrs(blk), "handler"))
         ? sym("bad")
-        : xaAirIpaSvnmX64Insts(insts, 0n, al_len(insts), deps)
+        : xaAirIpaSvnmX64Insts(insts, 0n, al_len(insts), rtM, deps)
     );
     const tm = xaAirBlkTerm(blk);
     const top = ((tm === null) ? "" : al_str(xaAirTermOp(tm)));
@@ -5187,13 +5370,13 @@ function xaAirIpaSvnmX64Blks(blks, b, nb, rawMvP, deps) {
       al_equal(top, "switch") ||
       al_equal(top, "trap") ||
       al_equal(top, "unreachable")) ? d1 : sym("bad")))));
-    return xaAirIpaSvnmX64Blks(blks, al_wrap((b + 1n)), nb, rawMvP, d2);
+    return xaAirIpaSvnmX64Blks(blks, al_wrap((b + 1n)), nb, rawMvP, rtM, d2);
   }
 }
 
 /** Seed `(clean-m deps-al)` for all non-empty single-value (or `raw-mv` `<= 4` ret) functions whose direct body cannot dirty `gs:[224]`. */
 // local
-function xaAirIpaSvnmX64Seed(fns, cleanM, depsAl) {
+function xaAirIpaSvnmX64Seed(fns, rtM, cleanM, depsAl) {
   if ((fns === null)) {
     return cons(cleanM, depsAl);
   } else {
@@ -5216,11 +5399,11 @@ function xaAirIpaSvnmX64Seed(fns, cleanM, depsAl) {
         )
         : null
     );
-    const ds = (al_truthy(svP) ? xaAirIpaSvnmX64Blks(blks, 0n, nb, rawMvP, null) : sym("bad"));
+    const ds = (al_truthy(svP) ? xaAirIpaSvnmX64Blks(blks, 0n, nb, rawMvP, rtM, null) : sym("bad"));
     if (al_eq(ds, sym("bad"))) {
-      return xaAirIpaSvnmX64Seed(tail(fns), cleanM, depsAl);
+      return xaAirIpaSvnmX64Seed(tail(fns), rtM, cleanM, depsAl);
     } else {
-      return xaAirIpaSvnmX64Seed(tail(fns), mapPut(cleanM, nm, true), ((ds === null) ? depsAl : cons(cons(nm, ds), depsAl)));
+      return xaAirIpaSvnmX64Seed(tail(fns), rtM, mapPut(cleanM, nm, true), ((ds === null) ? depsAl : cons(cons(nm, ds), depsAl)));
     }
   }
 }
@@ -5252,9 +5435,7 @@ function xaAirIpaSvnmX64Prune(al, cleanM, keep, chg) {
  * clean (so the function can never leave a non-zero `gs:[224]` marker and has zero MV callers).
  */
 function xaAirIpaSvnmX64Clean(fns, a64M, okM) {
-  const sd = xaAirIpaSvnmX64Seed(fns, new Map(), null);
-  const cleanM = xaAirIpaSvnmX64Prune(tail(sd), head(sd), null, null);
-  return xaAirIpaSvnmX64Merge(mapKeys(a64M), cleanM, okM);
+  return xaAirIpaSvnmX64Merge(mapKeys(a64M), xaAirIpaSvnmX64CleanMap(fns), okM);
 }
 
 /** Add every key of `a64-m` present in `clean-m` into `ok-m`. */
@@ -5280,14 +5461,18 @@ function xaAirIpaSvnmUpgradeAttrs(attrs, acc) {
   }
 }
 
+/** Compute the greatest-fixpoint map of functions whose transitive call graph never writes a non-zero `gs:[224]`. */
+function xaAirIpaSvnmX64CleanMap(fns) {
+  const sd = xaAirIpaSvnmX64Seed(fns, xaAirIpaSvnmX64RtMap(), new Map(), null);
+  return xaAirIpaSvnmX64Prune(tail(sd), head(sd), null, null);
+}
+
 /**
  * Post-PTW pass upgrading `"sv-nomv-a64"` functions (incl. freshly expanded `nogc` `__pwf` twins) to `"sv-nomv"`
  * once their transitive call graph is proven single-value clean.
  */
 function xaAirIpaSvnmPromoteX64(fns) {
-  const sd = xaAirIpaSvnmX64Seed(fns, new Map(), null);
-  const cleanM = xaAirIpaSvnmX64Prune(tail(sd), head(sd), null, null);
-  return xaAirIpaSvnmPromoteLoop(fns, cleanM, null);
+  return xaAirIpaSvnmPromoteLoop(fns, xaAirIpaSvnmX64CleanMap(fns), null);
 }
 
 /** Upgrade each `"sv-nomv-a64"` function proven single-value clean in `clean-m` to `"sv-nomv"`. */

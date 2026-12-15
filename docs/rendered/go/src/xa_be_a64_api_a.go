@@ -1885,7 +1885,7 @@ func xaBeA64StripSvNomv(ir any, airFn any) any {
 	}
 }
 
-// True when `fn` omits return `mv_count = 0` clears (`raw-mv`, `sv-nomv`, or `sv-nomv-a64`), so it must not enter `sv-m`.
+// True when `fn` omits return `mv_count = 0` clears (`raw-mv`, `sv-nomv`, `sv-nomv-a64`, or `sv-clean-x64`), so it must not enter `sv-m`.
 func xaAirFnNoSvClearP(fn any) any {
 	attrs := xaAirFnAttrs(fn)
 	return alOr(
@@ -1894,7 +1894,12 @@ func xaAirFnNoSvClearP(fn any) any {
 			return alOr(
 				xaAirVHasAttrP(attrs, "sv-nomv"),
 				func() any {
-					return xaAirVHasAttrP(attrs, "sv-nomv-a64")
+					return alOr(
+						xaAirVHasAttrP(attrs, "sv-nomv-a64"),
+						func() any {
+							return xaAirVHasAttrP(attrs, "sv-clean-x64")
+						},
+					)
 				},
 			)
 		},
@@ -1919,10 +1924,11 @@ func xaBeX64SvNomvSafeP(xs any) any {
 	}
 }
 
-// Fail-closed elision of `(150 224 0)` on x86-64 functions tagged `"sv-nomv"`.
+// Fail-closed elision of `(150 224 0)` on x86-64 functions tagged `"sv-nomv"` or `"sv-clean-x64"`.
 func xaBeX64StripSvNomv(ir any, airFn any) any {
+	attrs := xaAirFnAttrs(airFn)
 	if (pairp(ir) &&
-		alTruthy(xaAirVHasAttrP(xaAirFnAttrs(airFn), "sv-nomv")) &&
+		(alTruthy(xaAirVHasAttrP(attrs, "sv-nomv")) || alTruthy(xaAirVHasAttrP(attrs, "sv-clean-x64"))) &&
 		alTruthy(xaBeX64SvNomvSafeP(ir))) {
 		return xaBeX64SwDropMvclr(ir, nil)
 	} else {

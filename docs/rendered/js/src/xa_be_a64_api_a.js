@@ -2787,12 +2787,15 @@ function xaBeA64StripSvNomv(ir, airFn) {
   }
 }
 
-/** True when `fn` omits return `mv_count = 0` clears (`raw-mv`, `sv-nomv`, or `sv-nomv-a64`), so it must not enter `sv-m`. */
+/** True when `fn` omits return `mv_count = 0` clears (`raw-mv`, `sv-nomv`, `sv-nomv-a64`, or `sv-clean-x64`), so it must not enter `sv-m`. */
 function xaAirFnNoSvClearP(fn) {
   const attrs = xaAirFnAttrs(fn);
   return al_or(
     xaAirIntFnRawMvP(fn),
-    () => al_or(xaAirVHasAttrP(attrs, "sv-nomv"), () => xaAirVHasAttrP(attrs, "sv-nomv-a64"))
+    () => al_or(
+      xaAirVHasAttrP(attrs, "sv-nomv"),
+      () => al_or(xaAirVHasAttrP(attrs, "sv-nomv-a64"), () => xaAirVHasAttrP(attrs, "sv-clean-x64"))
+    )
   );
 }
 
@@ -2814,10 +2817,12 @@ function xaBeX64SvNomvSafeP(xs) {
   }
 }
 
-/** Fail-closed elision of `(150 224 0)` on x86-64 functions tagged `"sv-nomv"`. */
+/** Fail-closed elision of `(150 224 0)` on x86-64 functions tagged `"sv-nomv"` or `"sv-clean-x64"`. */
 function xaBeX64StripSvNomv(ir, airFn) {
+  const attrs = xaAirFnAttrs(airFn);
   if ((pairp(ir) &&
-    al_truthy(xaAirVHasAttrP(xaAirFnAttrs(airFn), "sv-nomv")) &&
+    (al_truthy(xaAirVHasAttrP(attrs, "sv-nomv")) ||
+      al_truthy(xaAirVHasAttrP(attrs, "sv-clean-x64"))) &&
     al_truthy(xaBeX64SvNomvSafeP(ir)))) {
     return xaBeX64SwDropMvclr(ir, null);
   } else {

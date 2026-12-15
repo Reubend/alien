@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 211 fns, 0 structs | 3 effectful]
+% [Alien pure view (erlang) | 224 fns, 0 structs | 3 effectful]
 -module(alien_mod).
--export([xa_be_x64_sv_scan_blks/5, xa_be_x64_sv_init_loop/4, xa_be_x64_sv_prune_pass/4, xa_be_x64_sv_fixpoint/2, xa_be_x64_compute_sv_lbls/2, xa_be_x64_compute_nogc_fns/1, xa_be_x64_rt_nhr_p/1, xa_be_x64_leaf_fns/2, xa_be_x64_leaf_call_p/4, xa_be_x64_compute_nhr_fns/1, xa_be_x64_mk_nhr_ctx/2, xa_be_x64_fn_local_nhr_p/1, xa_be_x64_ipra_init/2, xa_be_x64_ipra_callees/3, xa_be_x64_ipra_callees_blks/5, xa_be_x64_ipra_callees_insts/5, xa_cmod_map_p/1, xa_be_x64_ipra_leaf_set/3, xa_be_x64_ipra_int_ty_p/1, xa_be_x64_ipra_int_tys_p/1, xa_be_x64_ipra_int_params_p/1, xa_be_x64_ipra_int_args_p/2, xa_be_x64_ipra_int_dsts_p/1, xa_be_x64_ipra_record/3, xa_be_x64_ipra_own_lbls/2, xa_be_x64_ipra_put_lbls/3, xa_be_x64_ipra_tgt_mask/3, xa_be_x64_ipra_ins_mask/3, xa_be_x64_ipra_ir_mask/4, xa_be_x64_ipra_gpr_name/1, xa_be_x64_ipra_mask_names/3, xa_be_x64_ipra_apply/3, xa_be_x64_ipra_apply_blks/6, xa_be_x64_ipra_apply_insts/6, xa_be_x64_ipra_site_mask/4, xa_be_x64_compile_fn_with_facts_nhr/10, xa_be_x64_compile_fn_with_facts_ipra/11, xa_be_x64_compile_fn_with_tgt/7, xa_be_x64_map_or_nil/1, xa_be_x64_ra_remat_ipra/7, xa_be_x64_r1w_fix_params/2, xa_be_x64_r1w_pneed_insts/4, xa_be_x64_r1w_pneed_p/4, xa_be_x64_r1w_pt_insts/5, xa_be_x64_r1w_pt_params/4, xa_be_x64_r1w_pt_edges/4, xa_be_x64_r1w_pt_blks/6, xa_be_x64_r1w_pt_fix/5, xa_be_x64_r1w_param_ra_fn/6, xa_be_x64_ra_remat_core/7, xa_be_x64_compile_fn_ra_sv_td_nhr/11, xa_be_x64_fpx_label_map/1, xa_be_x64_compile_fn_ra_sv_td_ipra/12, xa_be_x64_compile_fn_legalized/12, xa_be_x64_final_ir_err/3, xa_be_x64_compile_fn_ra_sv_td/10, xa_be_x64_compile_fn_ra_sv/8, xa_be_x64_compile_fn_ra/7, xa_be_x64_compile_fn_opts/6, xa_be_x64_compile_fn/5, xa_be_x64_build_data_map_loop/2, xa_be_x64_data_quote/4, xa_be_x64_ipra_align/3, xa_be_x64_compile_mod_loop_tgt_sv/9, xa_be_x64_compile_mod_loop_opts/7, xa_be_x64_compile_mod_full_opts_ex/8, xa_be_x64_compile_mod_full_opts/7, xa_be_x64_compile_mod_opts/5, xa_be_x64_jit_lookup_ext/2, xa_be_x64_jit_rel32_safe_p/2, xa_be_x64_jit_collect_lbls/2, xa_be_x64_jit_collect_irs_lbls/2, xa_be_x64_jit_need_lbls/3, xa_be_x64_jit_need_irs/3, xa_be_x64_jit_ext_need/3, xa_be_x64_jit_norm_irs/2, xa_be_x64_jit_ext_target/2, xa_be_x64_cmod_reset_code/1, xa_be_x64_cmod_reset_hot/1, xa_be_x64_cmod_set_pure_o2/2, xa_be_x64_jit_free_ven_id/3, xa_be_x64_jit_add_veneer/5, xa_be_x64_jit_rw_branch/8, xa_be_x64_jit_rw_ins/6, xa_be_x64_jit_rw_loop/6, xa_be_x64_jit_rewrite_data/4, xa_be_x64_jit_stream_irs/6, xa_be_x64_emit_jit/6, xa_be_x64_jit_init_program_ir/3, xa_be_x64_jit_compile_irs_seq/11, xa_be_x64_jit_par_span/0, xa_be_x64_jit_par_cmod/2, xa_be_x64_jit_par_chunk/1, xa_be_x64_jit_par_tasks/12, xa_be_x64_jit_fn_weight_loop/4, xa_be_x64_jit_fn_weights/2, xa_be_x64_jit_par_next_j/4, xa_be_x64_jit_par_split/8, xa_be_x64_jit_sum/2, xa_be_x64_jit_par_merge_ord/6, xa_be_x64_jit_par_ren_lbl/2, xa_be_x64_jit_par_ren_hit_p/2, xa_be_x64_jit_par_ren_insts/3, xa_be_x64_jit_par_ren_irs/3, xa_be_x64_jit_par_merge/13, xa_be_x64_jit_par_compile_irs/8, xa_be_x64_jit_par_nchunks/1, xa_be_x64_jit_compile_irs/9, xa_be_x64_compile_jit_from_cmod/3, xa_be_x64_jit_frontend/1, xa_be_x64_compile_jit/3, xa_be_x64_compile_jit_sandbox/4, xa_be_x64_dedup_lea_r11/1, xa_be_x64_r11_dead_cfg_p/3, xa_be_x64_tc_ovf_lbl_tails/1, xa_be_x64_r3_drop_id/3, xa_be_x64_ir_has_op_p/2]).
+-export([xa_be_x64_sv_scan_blks/5, xa_be_x64_sv_init_loop/4, xa_be_x64_sv_prune_pass/4, xa_be_x64_sv_fixpoint/2, xa_be_x64_compute_sv_lbls/2, xa_be_x64_compute_nogc_fns/1, xa_be_x64_rt_nhr_p/1, xa_be_x64_leaf_fns/2, xa_be_x64_leaf_call_p/4, xa_be_x64_compute_nhr_fns/1, xa_be_x64_mk_nhr_ctx/2, xa_be_x64_fn_local_nhr_p/1, xa_be_x64_ipra_init/2, xa_be_x64_ipra_callees/3, xa_be_x64_ipra_callees_blks/5, xa_be_x64_ipra_callees_insts/5, xa_cmod_map_p/1, xa_be_x64_ipra_leaf_set/3, xa_be_x64_ipra_int_ty_p/1, xa_be_x64_ipra_int_tys_p/1, xa_be_x64_ipra_int_params_p/1, xa_be_x64_ipra_int_args_p/2, xa_be_x64_ipra_int_dsts_p/1, xa_be_x64_ipra_record/3, xa_be_x64_ipra_own_lbls/2, xa_be_x64_ipra_put_lbls/3, xa_be_x64_ipra_tgt_mask/3, xa_be_x64_ipra_ins_mask/3, xa_be_x64_ipra_ir_mask/4, xa_be_x64_ipra_gpr_name/1, xa_be_x64_ipra_mask_names/3, xa_be_x64_ipra_apply/3, xa_be_x64_ipra_apply_blks/6, xa_be_x64_ipra_apply_insts/6, xa_be_x64_ipra_site_mask/4, xa_air_ipa_svnm_tag_one_x64/2, xa_air_ipa_svnm_tag_clean_x64/1, xa_be_x64_compile_fn_with_facts_nhr/10, xa_be_x64_compile_fn_with_facts_ipra/11, xa_be_x64_compile_fn_with_tgt/7, xa_be_x64_map_or_nil/1, xa_be_x64_ra_remat_ipra/7, xa_be_x64_r1w_fix_params/2, xa_be_x64_r1w_pneed_insts/4, xa_be_x64_r1w_pneed_p/4, xa_be_x64_r1w_pt_insts/5, xa_be_x64_r1w_pt_params/4, xa_be_x64_r1w_pt_edges/4, xa_be_x64_r1w_pt_blks/6, xa_be_x64_r1w_pt_fix/5, xa_be_x64_r1w_param_ra_fn/6, xa_be_x64_ra_remat_core/7, xa_be_x64_compile_fn_ra_sv_td_nhr/11, xa_be_x64_fpx_label_map/1, xa_be_x64_compile_fn_ra_sv_td_ipra/12, xa_be_x64_compile_fn_legalized/12, xa_be_x64_final_ir_err/3, xa_be_x64_compile_fn_ra_sv_td/10, xa_be_x64_compile_fn_ra_sv/8, xa_be_x64_compile_fn_ra/7, xa_be_x64_compile_fn_opts/6, xa_be_x64_compile_fn/5, xa_be_x64_build_data_map_loop/2, xa_be_x64_data_quote/4, xa_be_x64_ipra_align/3, xa_be_x64_compile_mod_loop_tgt_sv/9, xa_be_x64_compile_mod_loop_opts/7, xa_be_x64_compile_mod_full_opts_ex/8, xa_be_x64_compile_mod_full_opts/7, xa_be_x64_compile_mod_opts/5, xa_be_x64_jit_lookup_ext/2, xa_be_x64_jit_rel32_safe_p/2, xa_be_x64_jit_collect_lbls/2, xa_be_x64_jit_collect_irs_lbls/2, xa_be_x64_jit_need_lbls/3, xa_be_x64_jit_need_irs/3, xa_be_x64_jit_ext_need/3, xa_be_x64_jit_norm_irs/2, xa_be_x64_jit_ext_target/2, xa_be_x64_cmod_reset_code/1, xa_be_x64_cmod_reset_hot/1, xa_be_x64_cmod_set_pure_o2/2, xa_be_x64_jit_free_ven_id/3, xa_be_x64_jit_add_veneer/5, xa_be_x64_jit_rw_branch/8, xa_be_x64_jit_rw_ins/6, xa_be_x64_jit_rw_loop/6, xa_be_x64_jit_rewrite_data/4, xa_be_x64_jit_stream_irs/6, xa_be_x64_emit_jit/6, xa_be_x64_jit_init_program_ir/3, xa_be_x64_jit_compile_irs_seq/11, xa_be_x64_jit_par_span/0, xa_be_x64_jit_par_cmod/2, xa_be_x64_jit_par_chunk/1, xa_be_x64_jit_par_tasks/12, xa_be_x64_jit_fn_weight_loop/4, xa_be_x64_jit_fn_weights/2, xa_be_x64_jit_par_next_j/4, xa_be_x64_jit_par_split/8, xa_be_x64_jit_sum/2, xa_be_x64_jit_par_merge_ord/6, xa_be_x64_jit_par_ren_lbl/2, xa_be_x64_jit_par_ren_hit_p/2, xa_be_x64_jit_par_ren_insts/3, xa_be_x64_jit_par_ren_irs/3, xa_be_x64_jit_par_merge/13, xa_be_x64_jit_par_compile_irs/8, xa_be_x64_jit_par_nchunks/1, xa_be_x64_jit_compile_irs/9, xa_be_x64_compile_jit_from_cmod/3, xa_be_x64_jit_frontend/1, xa_be_x64_compile_jit/3, xa_be_x64_compile_jit_sandbox/4, xa_be_x64_dedup_lea_r11/1, xa_be_x64_r11_dead_cfg_p/3, xa_be_x64_tc_ovf_lbl_tails/1, xa_be_x64_r3_drop_id/3, xa_be_x64_ir_has_op_p/2]).
 
 %% Scan one AIR-L function's block terminators for single-value return eligibility, returning `(cons ok-p tail-dep-lbls)`.
 xa_be_x64_sv_scan_blks(Blks, I, N, FnLblMap, Deps) ->
@@ -811,6 +811,358 @@ xa_be_x64_ipra_site_mask(Ins, Mi, IpraM, Valtbl) ->
         false -> -1
     end.
 
+%% True when `insts[i..n)` uses ONLY strictly audited single-value ops, direct calls outside `mv-m`, and
+%% positive-allowlisted runtime entries in `rt-m` (rejects all closure/HOF/JIT/try/parallel/unwind/MV entries).
+% local
+% -spec xa_air_ipa_svnm_local_insts_ok_p(any(), integer(), integer(), any(), any()) -> boolean().
+xa_air_ipa_svnm_local_insts_ok_p(Insts, I, N, MvM, RtM) ->
+    case (I >= N) of
+        true -> true;
+        false ->
+            Ins = al_at(Insts, I),
+            Ds = xa_air_inst_dsts(Ins),
+            Op = al_str(xa_air_inst_op(Ins)),
+            Args = xa_air_inst_args(Ins),
+            case ((is_list(Ds) andalso Ds =/= []) andalso al_pairp(al_cdr(Ds))) of
+                true -> nil;
+                false -> case ((Op =:= "call") orelse (Op =:= "call.u")) of
+                    true -> Cnm = case ((is_list(Args) andalso Args =/= []) andalso (xa_air_v_op_tag(al_car(Args)) =:= 'imm-sym')) of
+                        true -> al_str(xa_air_v_op_arg1(al_car(Args)));
+                        false -> ""
+                    end,
+                    case ((Cnm =:= "") orelse maps:is_key(Cnm, MvM)) of
+                        true -> nil;
+                        false -> xa_air_ipa_svnm_local_insts_ok_p(Insts, al_wrap((I + 1)), N, MvM, RtM)
+                    end;
+                    false -> case (Op =:= "call.rt") of
+                        true -> Rtn = case ((is_list(Args) andalso Args =/= []) andalso (xa_air_v_op_tag(al_car(Args)) =:= 'imm-sym')) of
+                            true -> al_str(xa_air_v_op_arg1(al_car(Args)));
+                            false -> ""
+                        end,
+                        case ((not (Rtn =:= "")) andalso
+                            (al_truthy(xa_be_x64_peep_rt_sv_p(Rtn)) orelse maps:is_key(Rtn, RtM))) of
+                            true -> xa_air_ipa_svnm_local_insts_ok_p(Insts, al_wrap((I + 1)), N, MvM, RtM);
+                            false -> nil
+                        end;
+                        false -> case ((Op =:= "h.const") orelse
+                            (Op =:= "h.refine") orelse
+                            al_truthy(string_eq_at(Op, 0, "v.")) orelse
+                            al_truthy(begin
+                                Info = xa_air_op_info(Op),
+                                ((not (Info =:= nil orelse Info =:= [])) andalso
+                                    (al_nth(0, Info) =:= "l") andalso
+                                    (not (Op =:= "l.tc.store")) andalso
+                                    (not (Op =:= "l.sys")) andalso
+                                    (not (Op =:= "l.arena.exit")))
+                            end)) of
+                            true -> xa_air_ipa_svnm_local_insts_ok_p(Insts, al_wrap((I + 1)), N, MvM, RtM);
+                            false -> nil
+                        end
+                    end
+                end
+            end
+    end.
+
+%% True when every block in `blks[b..nb)` has only single-value returns/calls, no `mv-m` calls/tailcalls, and no `handler`.
+% local
+% -spec xa_air_ipa_svnm_local_blks_ok_p(any(), integer(), integer(), any(), any()) -> boolean().
+xa_air_ipa_svnm_local_blks_ok_p(Blks, B, Nb, MvM, RtM) ->
+    case (B >= Nb) of
+        true -> true;
+        false ->
+            Blk = al_at(Blks, B),
+            Ins = xa_air_blk_insts(Blk),
+            Tm = xa_air_blk_term(Blk),
+            Top = case (Tm =:= nil orelse Tm =:= []) of
+                true -> "";
+                false -> al_str(xa_air_term_op(Tm))
+            end,
+            Targs = case (Tm =:= nil orelse Tm =:= []) of
+                true -> nil;
+                false -> xa_air_term_args(Tm)
+            end,
+            case al_truthy(xa_air_v_has_attr_p(xa_air_blk_attrs(Blk), "handler")) of
+                true -> nil;
+                false -> case ((Top =:= "tailcall") orelse (Top =:= "tailcall.u")) of
+                    true -> case ((is_list(Targs) andalso Targs =/= []) andalso
+                        (xa_air_v_op_tag(al_car(Targs)) =:= 'imm-sym') andalso
+                        (not maps:is_key(al_str(xa_air_v_op_arg1(al_car(Targs))), MvM)) andalso
+                        al_truthy(xa_air_ipa_svnm_local_insts_ok_p(Ins, 0, al_len(Ins), MvM, RtM))) of
+                        true -> xa_air_ipa_svnm_local_blks_ok_p(Blks, al_wrap((B + 1)), Nb, MvM, RtM);
+                        false -> nil
+                    end;
+                    false -> case (((Top =:= "ret") andalso (xa_list_len(Targs) =< 1)) orelse
+                        (Top =:= "jump") orelse
+                        (Top =:= "br") orelse
+                        (Top =:= "switch") orelse
+                        (Top =:= "trap") orelse
+                        (Top =:= "unreachable")) of
+                        true -> case al_truthy(xa_air_ipa_svnm_local_insts_ok_p(Ins, 0, al_len(Ins), MvM, RtM)) of
+                            true -> xa_air_ipa_svnm_local_blks_ok_p(Blks, al_wrap((B + 1)), Nb, MvM, RtM);
+                            false -> nil
+                        end;
+                        false -> nil
+                    end
+                end
+            end
+    end.
+
+%% True when any `".lambda"` prefix of `nm` starting at `pos` appears in `mv-m`.
+% local
+% -spec xa_air_m4b_in_mvm_dot(string(), integer(), any()) -> boolean().
+xa_air_m4b_in_mvm_dot(Nm, Pos, MvM) ->
+    P = string_find(Nm, ".lambda", Pos),
+    case (P < 0) of
+        true -> nil;
+        false -> case ((P > 0) andalso maps:is_key(al_sub(Nm, 0, P), MvM)) of
+            true -> true;
+            false -> xa_air_m4b_in_mvm_dot(Nm, al_wrap((P + 1)), MvM)
+        end
+    end.
+
+%% True when any `"_"`-delimited owner prefix of `"__air_lam_<owner>_..."` starting at `pos` appears in `mv-m`.
+% local
+% -spec xa_air_m4b_in_mvm_airlam(string(), integer(), any()) -> boolean().
+xa_air_m4b_in_mvm_airlam(Nm, Pos, MvM) ->
+    P = string_find(Nm, "_", Pos),
+    case (P < 0) of
+        true -> nil;
+        false -> case ((P > 10) andalso maps:is_key(al_sub(Nm, 10, P), MvM)) of
+            true -> true;
+            false -> xa_air_m4b_in_mvm_airlam(Nm, al_wrap((P + 1)), MvM)
+        end
+    end.
+
+%% True when `nm` or any lifted-lambda owner prefix (`<owner>.lambda*` or `__air_lam_<owner>_*`) appears in `mv-m`.
+% local
+% -spec xa_air_m4b_in_mvm_p(string(), any()) -> boolean().
+xa_air_m4b_in_mvm_p(Nm, MvM) ->
+    case maps:is_key(Nm, MvM) of
+        AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
+        _ ->
+            case xa_air_m4b_in_mvm_dot(Nm, 0, MvM) of
+                AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
+                _ ->
+                    case (al_len(Nm) > 10) of
+                        true ->
+                            case al_truthy(string_eq_at(Nm, 0, "__air_lam_")) of
+                                true ->
+                                    xa_air_m4b_in_mvm_airlam(Nm, 10, MvM);
+                                false -> nil
+                            end;
+                        false -> nil
+                    end
+            end
+    end.
+
+%% Tag one AIR-L function with `"sv-clean-x64"` inside a closed-world standalone ELF when outside `mv-m` (which holds
+%% every MV producer, every MV caller, every transitive tail-callee of any MV caller, and every non-clean callee when
+%% closures could be called by an MV caller) and locally proven single-value clean under positive allowlist `rt-m`.
+xa_air_ipa_svnm_tag_one_x64(Fn, MvCtx) ->
+    MvM = al_car(MvCtx),
+    RtM = al_cdr(MvCtx),
+    Nm = al_str(xa_air_fn_name(Fn)),
+    At = xa_air_fn_attrs(Fn),
+    Blks = xa_air_fn_blocks(Fn),
+    Nb = al_len(Blks),
+    case ((Nb > 0) andalso
+        (not al_truthy(xa_air_m4b_in_mvm_p(Nm, MvM))) andalso
+        (xa_list_len(xa_air_fn_rets(Fn)) =< 1) andalso
+        (not al_truthy(xa_air_v_has_attr_p(At, "sv-nomv"))) andalso
+        (not al_truthy(xa_air_v_has_attr_p(At, "sv-clean-x64"))) andalso
+        (not al_truthy(xa_air_v_has_attr_p(At, "entry"))) andalso
+        (not al_truthy(xa_air_v_has_attr_p(At, "ffi-export"))) andalso
+        (not al_truthy(xa_air_v_has_attr_p(At, "no-tc"))) andalso
+        (not al_truthy(xa_air_v_has_attr_p(At, "raw-mv"))) andalso
+        (not al_truthy(xa_air_v_has_attr_p(At, "var-results"))) andalso
+        (not al_truthy(xa_air_v_has_attr_p(At, "isr"))) andalso
+        (not al_truthy(xa_air_v_has_attr_p(At, "noguard"))) andalso
+        al_truthy(xa_air_ipa_svnm_local_blks_ok_p(Blks, 0, Nb, MvM, RtM))) of
+        true ->
+            xa_air_mk_fn(
+                xa_air_fn_name(Fn),
+                xa_air_fn_params(Fn),
+                xa_air_fn_rets(Fn),
+                xa_air_fn_effects(Fn),
+                xa_air_fn_caps(Fn),
+                Blks,
+                xa_air_fn_valtbl(Fn),
+                xa_air_fn_valord(Fn),
+                xa_air_fn_blkidx(Fn),
+                al_cons("sv-clean-x64", At)
+            );
+        false -> Fn
+    end.
+
+%% True when any instruction in `insts[i..n)` invokes `rt_ffi_f64_dot_norm_ptr` or has >1 destinations.
+% local
+% -spec xa_air_ipa_svnm_insts_mv_p(any(), integer(), integer()) -> boolean().
+xa_air_ipa_svnm_insts_mv_p(Insts, I, N) ->
+    case (I >= N) of
+        true -> nil;
+        false ->
+            Ins = al_at(Insts, I),
+            Ds = xa_air_inst_dsts(Ins),
+            case ((is_list(Ds) andalso Ds =/= []) andalso al_pairp(al_cdr(Ds))) of
+                true -> true;
+                false ->
+                    Op = al_str(xa_air_inst_op(Ins)),
+                    Args = xa_air_inst_args(Ins),
+                    case ((Op =:= "call.rt") andalso
+                        (is_list(Args) andalso Args =/= []) andalso
+                        (xa_air_v_op_tag(al_car(Args)) =:= 'imm-sym') andalso
+                        (al_str(xa_air_v_op_arg1(al_car(Args))) =:= "rt_ffi_f64_dot_norm_ptr")) of
+                        true -> true;
+                        false -> xa_air_ipa_svnm_insts_mv_p(Insts, al_wrap((I + 1)), N)
+                    end
+            end
+    end.
+
+%% True when any block of `blks[b..nb)` returns >1 values or executes a multi-value call.
+% local
+% -spec xa_air_ipa_svnm_blks_mv_p(any(), integer(), integer()) -> boolean().
+xa_air_ipa_svnm_blks_mv_p(Blks, B, Nb) ->
+    case (B >= Nb) of
+        true -> nil;
+        false ->
+            Blk = al_at(Blks, B),
+            Tm = xa_air_blk_term(Blk),
+            Top = case (Tm =:= nil orelse Tm =:= []) of
+                true -> "";
+                false -> al_str(xa_air_term_op(Tm))
+            end,
+            case ((Top =:= "ret") andalso (xa_list_len(xa_air_term_args(Tm)) > 1)) of
+                true -> true;
+                false ->
+                    Ins = xa_air_blk_insts(Blk),
+                    case al_truthy(xa_air_ipa_svnm_insts_mv_p(Ins, 0, al_len(Ins))) of
+                        true -> true;
+                        false -> xa_air_ipa_svnm_blks_mv_p(Blks, al_wrap((B + 1)), Nb)
+                    end
+            end
+    end.
+
+%% True when any function in `fns` declares or emits multi-value returns or multi-result calls.
+% local
+% -spec xa_air_ipa_svnm_any_mv_p(any()) -> boolean().
+xa_air_ipa_svnm_any_mv_p(Fns) ->
+    case (Fns =:= nil orelse Fns =:= []) of
+        true -> nil;
+        false ->
+            Fn = al_car(Fns),
+            At = xa_air_fn_attrs(Fn),
+            Blks = xa_air_fn_blocks(Fn),
+            case ((xa_list_len(xa_air_fn_rets(Fn)) > 1) orelse
+                al_truthy(xa_air_v_has_attr_p(At, "raw-mv")) orelse
+                al_truthy(xa_air_v_has_attr_p(At, "var-results")) orelse
+                al_truthy(xa_air_ipa_svnm_blks_mv_p(Blks, 0, al_len(Blks)))) of
+                true -> true;
+                false -> xa_air_ipa_svnm_any_mv_p(al_cdr(Fns))
+            end
+    end.
+
+%% Record direct tailcall targets of one non-clean function's blocks into `bad-tc`.
+% local
+% -spec xa_air_ipa_svnm_dirty_tc_blks(any(), integer(), integer(), any()) -> any().
+xa_air_ipa_svnm_dirty_tc_blks(Blks, B, Nb, BadTc) ->
+    case (B >= Nb) of
+        true -> BadTc;
+        false ->
+            Tm = xa_air_blk_term(al_at(Blks, B)),
+            Top = case (Tm =:= nil orelse Tm =:= []) of
+                true -> "";
+                false -> al_str(xa_air_term_op(Tm))
+            end,
+            Targs = case (Tm =:= nil orelse Tm =:= []) of
+                true -> nil;
+                false -> xa_air_term_args(Tm)
+            end,
+            M1 = case (((Top =:= "tailcall") orelse (Top =:= "tailcall.u")) andalso
+                (is_list(Targs) andalso Targs =/= []) andalso
+                (xa_air_v_op_tag(al_car(Targs)) =:= 'imm-sym')) of
+                true -> al_put(BadTc, al_str(xa_air_v_op_arg1(al_car(Targs))), true);
+                false -> BadTc
+            end,
+            xa_air_ipa_svnm_dirty_tc_blks(Blks, al_wrap((B + 1)), Nb, M1)
+    end.
+
+%% Collect direct tailcall targets of every function in `fns` outside `clean-m`.
+% local
+xa_air_ipa_svnm_dirty_tc(Fns, CleanM, BadTc) ->
+    case (Fns =:= nil orelse Fns =:= []) of
+        true -> BadTc;
+        false ->
+            Fn = al_car(Fns),
+            Nm = al_str(xa_air_fn_name(Fn)),
+            xa_air_ipa_svnm_dirty_tc(
+                al_cdr(Fns),
+                CleanM,
+                case maps:is_key(Nm, CleanM) of
+                    true -> BadTc;
+                    false ->
+                        Blks = xa_air_fn_blocks(Fn),
+                        xa_air_ipa_svnm_dirty_tc_blks(Blks, 0, al_len(Blks), BadTc)
+                end
+            )
+    end.
+
+%% Attach `"sv-clean-x64"` to eligible callee-clean functions not tailcalled from non-clean callers.
+% local
+xa_air_ipa_svnm_tag_clean_loop(Fns, CleanM, BadTc, Acc) ->
+    case (Fns =:= nil orelse Fns =:= []) of
+        true -> lists:reverse(Acc);
+        false ->
+            Fn = al_car(Fns),
+            Nm = al_str(xa_air_fn_name(Fn)),
+            At = xa_air_fn_attrs(Fn),
+            Ok = (maps:is_key(Nm, CleanM) andalso
+                (not maps:is_key(Nm, BadTc)) andalso
+                (not al_truthy(xa_air_v_has_attr_p(At, "sv-nomv"))) andalso
+                (not al_truthy(xa_air_v_has_attr_p(At, "sv-clean-x64"))) andalso
+                (not al_truthy(xa_air_v_has_attr_p(At, "entry"))) andalso
+                (not al_truthy(xa_air_v_has_attr_p(At, "ffi-export"))) andalso
+                (not al_truthy(xa_air_v_has_attr_p(At, "no-tc"))) andalso
+                (not al_truthy(xa_air_v_has_attr_p(At, "raw-mv"))) andalso
+                (not al_truthy(xa_air_v_has_attr_p(At, "var-results"))) andalso
+                (not al_truthy(xa_air_v_has_attr_p(At, "isr"))) andalso
+                (not al_truthy(xa_air_v_has_attr_p(At, "noguard")))),
+            xa_air_ipa_svnm_tag_clean_loop(
+                al_cdr(Fns),
+                CleanM,
+                BadTc,
+                al_cons(case al_truthy(Ok) of
+                    true ->
+                        xa_air_mk_fn(
+                            xa_air_fn_name(Fn),
+                            xa_air_fn_params(Fn),
+                            xa_air_fn_rets(Fn),
+                            xa_air_fn_effects(Fn),
+                            xa_air_fn_caps(Fn),
+                            xa_air_fn_blocks(Fn),
+                            xa_air_fn_valtbl(Fn),
+                            xa_air_fn_valord(Fn),
+                            xa_air_fn_blkidx(Fn),
+                            al_cons("sv-clean-x64", At)
+                        );
+                    false -> Fn
+                end, Acc)
+            )
+    end.
+
+%% Whole-module `-O1`/`-O2` x86-64 `"sv-clean-x64"` tagger: in single-value modules with zero multi-value returns or
+%% multi-result calls, tags every callee-clean function (not tailcalled from a non-clean caller) so `xa-be-x64` elides
+%% dead 13-byte `mov qword gs:[224], 0` epilogue clears without changing optimizer attributes.
+xa_air_ipa_svnm_tag_clean_x64(Fns) ->
+    case ((Fns =:= nil orelse Fns =:= []) orelse al_truthy(xa_air_ipa_svnm_any_mv_p(Fns))) of
+        true -> Fns;
+        false ->
+            CleanM = xa_air_ipa_svnm_x64_clean_map(Fns),
+            case (al_len(CleanM) =:= 0) of
+                true -> Fns;
+                false -> xa_air_ipa_svnm_tag_clean_loop(Fns, CleanM, xa_air_ipa_svnm_dirty_tc(Fns, CleanM, #{}), nil)
+            end
+    end.
+
 %% Compile one AIR-L function with optional module-wide single-value, GC, and no-heap-regs facts.
 xa_be_x64_compile_fn_with_facts_nhr(AirLFn, FnLblMap, DataMap, Cmod, FastRaP, CheckP, Target, SvM, NogcFns, NhrCtx) ->
     xa_be_x64_compile_fn_with_facts_ipra(
@@ -828,7 +1180,16 @@ xa_be_x64_compile_fn_with_facts_nhr(AirLFn, FnLblMap, DataMap, Cmod, FastRaP, Ch
     ).
 
 %% As xa-be-x64-compile-fn-with-facts-nhr, also narrowing the clobbers of raw leaf calls to the callee masks in `ipra-m`.
-xa_be_x64_compile_fn_with_facts_ipra(AirLFn, FnLblMap, DataMap, Cmod, FastRaP, CheckP, Target, SvM, NogcFns, NhrCtx, IpraM) ->
+xa_be_x64_compile_fn_with_facts_ipra(AirLFn0, FnLblMap, DataMap, Cmod, FastRaP, CheckP, Target, SvM, NogcFns, NhrCtx, IpraM) ->
+    MvM = case ((not (FnLblMap =:= nil orelse FnLblMap =:= [])) andalso
+        maps:is_key('xa-mv-excl-map', FnLblMap)) of
+        true -> maps:get('xa-mv-excl-map', FnLblMap, nil);
+        false -> nil
+    end,
+    AirLFn = case (not (MvM =:= nil orelse MvM =:= [])) of
+        true -> xa_air_ipa_svnm_tag_one_x64(AirLFn0, MvM);
+        false -> AirLFn0
+    end,
     WideSite = xa_be_x64_wide_abi_site(AirLFn),
     case (WideSite =:= nil orelse WideSite =:= []) of
         true ->
@@ -5208,6 +5569,9 @@ al_len({al_vec, L}) -> length(L);
 al_len(M) when is_map(M) -> map_size(M);
 al_len(L) when is_list(L) -> length(L);
 al_len(B) when is_binary(B) -> byte_size(B).
+
+al_sub({al_vec, L}, I, J) -> {al_vec, lists:sublist(L, I + 1, J - I)};
+al_sub(L, I, J) when is_list(L) -> lists:sublist(L, I + 1, J - I).
 
 al_nth(I, L) when is_list(L), I >= 0 ->
     case I < length(L) of

@@ -1818,12 +1818,13 @@ fun xaBeA64StripSvNomv(ir: Any?, airFn: Any?): Any? {
     }
 }
 
-// True when `fn` omits return `mv_count = 0` clears (`raw-mv`, `sv-nomv`, or `sv-nomv-a64`), so it must not enter `sv-m`.
+// True when `fn` omits return `mv_count = 0` clears (`raw-mv`, `sv-nomv`, `sv-nomv-a64`, or `sv-clean-x64`), so it must not enter `sv-m`.
 fun xaAirFnNoSvClearP(fn: Any?): Any? {
     val attrs = xaAirFnAttrs(fn)
     return (xaAirIntFnRawMvP(fn) != null ||
         (xaAirVHasAttrP(attrs, "sv-nomv")) != null ||
-        (xaAirVHasAttrP(attrs, "sv-nomv-a64")) != null)
+        (xaAirVHasAttrP(attrs, "sv-nomv-a64")) != null ||
+        (xaAirVHasAttrP(attrs, "sv-clean-x64")) != null)
 }
 
 // True when x86-64 IR `xs` has no `gs:[224]` reads/writes, `h.catch.enter`, or raw TC-base loads.
@@ -1847,10 +1848,11 @@ private fun xaBeX64SvNomvSafeP(xs: Any?): Any? {
     }
 }
 
-// Fail-closed elision of `(150 224 0)` on x86-64 functions tagged `"sv-nomv"`.
+// Fail-closed elision of `(150 224 0)` on x86-64 functions tagged `"sv-nomv"` or `"sv-clean-x64"`.
 fun xaBeX64StripSvNomv(ir: Any?, airFn: Any?): Any? {
+    val attrs = xaAirFnAttrs(airFn)
     if (pairp(ir) &&
-        (xaAirVHasAttrP(xaAirFnAttrs(airFn), "sv-nomv")) != null &&
+        ((xaAirVHasAttrP(attrs, "sv-nomv")) != null || (xaAirVHasAttrP(attrs, "sv-clean-x64")) != null) &&
         xaBeX64SvNomvSafeP(ir) != null) {
         return xaBeX64SwDropMvclr(ir, null)
     } else {

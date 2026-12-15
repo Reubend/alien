@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 195 fns, 0 structs | 22 effectful]
+// [Alien pure view (go) | 197 fns, 0 structs | 22 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -254,7 +254,7 @@ func xaAirPrepCmodMtStash(forms any, capsStr any, shk any, o2 any, contracts any
 	noTc := ((!alTruthy(strictTc)) && (!(tcMode == nil)))
 	cflags1 := xaCflagsWithTc(cflags0, noTc, strictTc)
 	cflags := xaCflagsWithMt(cflags1, mtOpts)
-	modInfo := xaAirShakeUformsInfo(forms, nil, nil)
+	modInfo0 := xaAirShakeUformsInfo(forms, nil, nil)
 	upm := xaExpandUserMacrosPm(forms, allowStash, nil)
 	uforms := alHead(upm)
 	hasUserStd := (!(xaPrepUserStdDefs(uforms, nil) == nil))
@@ -267,6 +267,7 @@ func xaAirPrepCmodMtStash(forms any, capsStr any, shk any, o2 any, contracts any
 		},
 	)
 	pforms := xaModLocalizeGenPrivs(xaPrepFormsOpts(uforms, needEmbed, allowStash), alTail(upm))
+	modInfo := xaAirShakeMkInfo(modInfo0, nil, pforms)
 	stdRoots0a := xaAirStdRoots(true, func() any { if alTruthy(shk) { return 0 }; return hmask }(), nil)
 	stdRoots0 := func() any { if alTruthy(needsPlp) { return alCons("xa-std-proper-list-p", stdRoots0a) }; return stdRoots0a }()
 	mod0a := xaCmodNew()
@@ -282,7 +283,7 @@ func xaAirPrepCmodMtStash(forms any, capsStr any, shk any, o2 any, contracts any
 	stdRoots := xaAppendFast(entRoots, xaAppendFast(cbRoots, xaAppendFast(expRoots, stdRoots0)))
 	mod1u := xaCheckUniqueMod(xaCheckFnCapsMod(mod1, (shk == nil)))
 	mod1s := xaAirShakeModU(mod1u, shk, stdRoots, hasUserStd, modInfo)
-	_dead := xaAirCheckDroppedUserFns(mod1u, mod1s)
+	_dead := xaAirCheckDroppedUserFnsU(mod1u, mod1s, xaAirShakeInfoExp(modInfo))
 	mod1c := xaCheckCapsMod(func() any { if ((shk == nil) || (xaCmodCaps(mod1s) == nil)) { return mod1s }; return xaCheckFnCapsMod(mod1s, true) }())
 	mres0 := func() any { if alTruthy(o2) { return xaO2MresBuild(xaCmodXcmfunord(mod1c), xaCmodXcmfuns(mod1c), nil) }; return nil }()
 	prety := func() any { if alTruthy(o2) { return xaO2PrecheckTypesWith(mod1c, mres0) }; return nil }()
@@ -854,11 +855,26 @@ func xaObjA64CompileFnsNhr(funcs any, fnLblMap any, dataMap any, cmod any, raTgt
 	}
 }
 
+// True when flattened AArch64 MIR list `ir` contains a direct `(bl sym)` call.
+func xaObjA64IrUsesBlP(ir any, sym any) any {
+	if (ir == nil) {
+		return nil
+	} else if (pairp(alHead(ir)) && alEq(alHead(alHead(ir)), alSym("bl")) && alEqual(nth(1, alHead(ir)), sym)) {
+		return true
+	} else {
+		return xaObjA64IrUsesBlP(alTail(ir), sym)
+	}
+}
+
 // Emit AArch64 export-c trampolines with shared TC save/restore helpers, optionally adding a verified leaf entry.
 func xaObjA64EmitTrampsIndexedLoop(exps any, libPfx any, tgtDesc any, fnLblMap any, libP any, idx any, lseP any, outP any, acc any) any {
 	if (exps == nil) {
 		base := xaObjFlattenIrsRev(reverse(acc), nil)
-		if alTruthy(outP) {
+		if (alEq(outP, alSym("size")) && alTruthy(xaObjA64IrUsesBlP(base, "__xa_a64_tramp_enter_os"))) {
+			return xaAppendFast(base, xaBeA64TrampSharedHelpersOs(libP, tgtDesc, lseP))
+		} else if (alTruthy(outP) &&
+			(!(alEq(outP, alSym("size")))) &&
+			alTruthy(xaObjA64IrUsesBlP(base, "__xa_a64_tramp_tc_save"))) {
 			return xaAppendFast(base, xaBeA64TrampSharedHelpers())
 		} else {
 			return base
@@ -894,6 +910,20 @@ func xaObjA64EmitTrampsIndexed(exps any, libPfx any, tgtDesc any, fnLblMap any, 
 		pairp(exps),
 		acc,
 	)
+}
+
+// Size-aware variant of `xa-obj-a64-emit-tramps-indexed`: outlines full entry/exit/catch helpers under `-Os`.
+func xaObjA64EmitTrampsIndexedSize(exps any, libPfx any, tgtDesc any, fnLblMap any, libP any, idx any, lseP any, sizeP any, acc any) any {
+	outP := func() any {
+		if (!pairp(exps)) {
+			return nil
+		} else if alTruthy(sizeP) {
+			return alSym("size")
+		} else {
+			return true
+		}
+	}()
+	return xaObjA64EmitTrampsIndexedLoop(exps, libPfx, tgtDesc, fnLblMap, libP, idx, lseP, outP, acc)
 }
 
 // Report whether an AIR function list defines the routine named nm (used to detect the Apple pthread trampoline
@@ -2657,7 +2687,7 @@ func xaObjA64BuildIr(cmod0 any, lmod any, topFn any, fnLblMap any, dataMap any, 
 		expIdx0 := func() any { if (alTruthy(libP) && pairp(exps) && (!alTruthy(skipLeaf))) { return xaBeA64LeafIndex(xaAirModFuncs(lmod1), uIrs, map[any]any{}) }; return nil }()
 		expMd := func() any { if (alTruthy(expIdx0) && pairp(xaAirModData(lmod1))) { return xaBeLeafModDataPack(xaAirModData(lmod1)) }; return nil }()
 		expIdx := func() any { if (alTruthy(expIdx0) && alTruthy(expMd)) { return alPut(expIdx0, alSym("xa-leaf-mod-data"), expMd) }; return expIdx0 }()
-		expIr := xaObjA64EmitTrampsIndexed(
+		expIr := xaObjA64EmitTrampsIndexedSize(
 			exps,
 			libPfx,
 			tgtDesc,
@@ -2665,6 +2695,7 @@ func xaObjA64BuildIr(cmod0 any, lmod any, topFn any, fnLblMap any, dataMap any, 
 			libP,
 			expIdx,
 			xaBeA64UseLseP(cmod0),
+			xaObjLmodOptSizeP(lmod1),
 			nil,
 		)
 		cbIr := xaBeA64EmitCallbackTrampsLse(cbs, libP, tgtDesc, fnLblMap, xaBeA64UseLseP(cmod0))

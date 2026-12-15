@@ -1552,12 +1552,15 @@ pub fn xa_be_a64_strip_sv_nomv(ir: Val, air_fn: Val) -> Val {
     }
 }
 
-/// True when `fn` omits return `mv_count = 0` clears (`raw-mv`, `sv-nomv`, or `sv-nomv-a64`), so it must not enter `sv-m`.
+/// True when `fn` omits return `mv_count = 0` clears (`raw-mv`, `sv-nomv`, `sv-nomv-a64`, or `sv-clean-x64`), so it must not enter `sv-m`.
 pub fn xa_air_fn_no_sv_clear_p(fn_: Val) -> Val {
     let attrs = xa_air_fn_attrs(fn_);
     al_or(
         xa_air_int_fn_raw_mv_p(fn_),
-        || al_or(xa_air_v_has_attr_p(attrs, "sv-nomv"), || xa_air_v_has_attr_p(attrs, "sv-nomv-a64"))
+        || al_or(
+            xa_air_v_has_attr_p(attrs, "sv-nomv"),
+            || al_or(xa_air_v_has_attr_p(attrs, "sv-nomv-a64"), || xa_air_v_has_attr_p(attrs, "sv-clean-x64"))
+        )
     )
 }
 
@@ -1579,10 +1582,12 @@ fn xa_be_x64_sv_nomv_safe_p(xs: Val) -> Val {
     }
 }
 
-/// Fail-closed elision of `(150 224 0)` on x86-64 functions tagged `"sv-nomv"`.
+/// Fail-closed elision of `(150 224 0)` on x86-64 functions tagged `"sv-nomv"` or `"sv-clean-x64"`.
 pub fn xa_be_x64_strip_sv_nomv(ir: Val, air_fn: Val) -> Val {
+    let attrs = xa_air_fn_attrs(air_fn);
     if (pairp(ir) &&
-        al_truthy(&(xa_air_v_has_attr_p(xa_air_fn_attrs(air_fn), "sv-nomv"))) &&
+        (al_truthy(&(xa_air_v_has_attr_p(attrs, "sv-nomv"))) ||
+            al_truthy(&(xa_air_v_has_attr_p(attrs, "sv-clean-x64")))) &&
         al_truthy(&(xa_be_x64_sv_nomv_safe_p(ir)))) {
         xa_be_x64_sw_drop_mvclr(ir, None)
     } else {

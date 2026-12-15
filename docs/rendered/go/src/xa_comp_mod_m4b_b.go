@@ -2472,6 +2472,7 @@ func xaCompileAirM4bCmodElfPlan(cmod0 any, prof any, chk any) any {
 			dSp := xaAirSplitTopDefs(nth(1, alTail(sr)), topFn, nil, nil)
 			defs := alHead(dSp)
 			topDefs := alTail(dSp)
+			fnLblMap0_2 := alPut(fnLblMap0, alSym("xa-mv-excl-map"), xaAirM4bBuildMvExclMap(defs, topDefs))
 			preJitP := xaAirM4bPreJitP(cmod0)
 			cmodp := xaParPreinternLoop(xaCmodXcmtops(cmod0), xaParPreinternDefuns(xaCmodXcmfunord(cmod0), cmod0))
 			cmodw := xaAirM4bWorkerCmod(cmodp, prof)
@@ -2490,7 +2491,7 @@ func xaCompileAirM4bCmodElfPlan(cmod0 any, prof any, chk any) any {
 			woptsRc := func() any { if (o1RmvCtx == nil) { return wopts }; return []any{preJitP, prof, inlineP, pureClo, bcloArg, target, o1RmvCtx} }()
 			kUser := xaListLen(uChunks)
 			if alTruthy(preJitP) {
-				uTasks := xaAirM4bMkDefTasks(uChunks, 0, id0, cmodw, fnSigs, fnLblMap0, topFn, wopts, alSym("def"), nil)
+				uTasks := xaAirM4bMkDefTasks(uChunks, 0, id0, cmodw, fnSigs, fnLblMap0_2, topFn, wopts, alSym("def"), nil)
 				topTask := func() any {
 					if (topDefs == nil) {
 						return nil
@@ -2502,7 +2503,7 @@ func xaCompileAirM4bCmodElfPlan(cmod0 any, prof any, chk any) any {
 							topDefs,
 							cmodw,
 							fnSigs,
-							fnLblMap0,
+							fnLblMap0_2,
 							topFn,
 							wopts,
 						})
@@ -2510,7 +2511,7 @@ func xaCompileAirM4bCmodElfPlan(cmod0 any, prof any, chk any) any {
 				}()
 				return xaAirM4bFinishUnifiedJit(cmodp, topFn, uTasks, topTask, kUser, id0, chk)
 			} else {
-				uTasks := func() any { if alTruthy(hasRc) { return alCons([]any{0, (id0 + 10000000), 1000000, alHead(uChunks), cmodw, fnSigs, fnLblMap0, topFn, woptsRc}, xaAirM4bMkDefTasks(alTail(uChunks), 1, id0, cmodw, fnSigs, fnLblMap0, topFn, wopts, nil, nil)) }; return xaAirM4bMkDefTasks(uChunks, 0, id0, cmodw, fnSigs, fnLblMap0, topFn, wopts, nil, nil) }()
+				uTasks := func() any { if alTruthy(hasRc) { return alCons([]any{0, (id0 + 10000000), 1000000, alHead(uChunks), cmodw, fnSigs, fnLblMap0_2, topFn, woptsRc}, xaAirM4bMkDefTasks(alTail(uChunks), 1, id0, cmodw, fnSigs, fnLblMap0_2, topFn, wopts, nil, nil)) }; return xaAirM4bMkDefTasks(uChunks, 0, id0, cmodw, fnSigs, fnLblMap0_2, topFn, wopts, nil, nil) }()
 				hasTop := (!(topDefs == nil))
 				allTasks := xaAirListToVec(
 					func() any {
@@ -2525,7 +2526,7 @@ func xaCompileAirM4bCmodElfPlan(cmod0 any, prof any, chk any) any {
 										topDefs,
 										cmodw,
 										fnSigs,
-										fnLblMap0,
+										fnLblMap0_2,
 										topFn,
 										wopts,
 									},
@@ -5435,7 +5436,8 @@ func xaAirM4bOptHmodParSmall(hmod any, noInlineP any, o2P any, chk any) any {
 	f0 := xaAirWproofLCheckPreIpa(mid, nil)
 	f1 := xaAirIpaLenRangeLMod(f0, modData)
 	f1b := xaAirOptLInlineRoLoopFns(f1)
-	f2 := func() any { if (alTruthy(o2P) && alTruthy(xaAirAnyO2NonSizeP(f1b))) { return xaAirIpaSvnmPromoteX64(f1b) }; return f1b }()
+	f2a := func() any { if (alTruthy(o2P) && alTruthy(xaAirAnyO2NonSizeP(f1b))) { return xaAirIpaSvnmPromoteX64(f1b) }; return f1b }()
+	f2 := xaAirIpaSvnmTagCleanX64(f2a)
 	roFns := xaAirPwfRoFns(f2, map[any]any{})
 	f2p := func() any { if (alTruthy(o2P) && (xaListLen(f2) >= 8)) { return xaAirM4bParMapOrd(f2, alSym("lpost"), roFns, 16) }; return xaAirM4bSeqLpostLoop(f2, roFns, nil) }()
 	f3 := xaAirOptLInlineStraightMod(f2p)

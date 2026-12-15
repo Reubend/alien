@@ -50,9 +50,9 @@ def al_sub(s, i, j):  # sub: byte-string slice; bytes that are not valid UTF-8 a
 def al_vec_ref(v, i): return v[i]  # negative i counts from the end; out of range is an error
 def al_wrap(x): return ((x + (1 << 60)) & ((1 << 61) - 1)) - (1 << 60)  # fixnum ops wrap at 61 bits
 
-# Smallest cons-cell count shipped as a global-DAG static image; 16 packs medium quoted lists off the startup heap.
+# Smallest cons-cell count shipped as a global-DAG static image; 4 packs small quoted lists off `xa_init_program`.
 def xa_qs_min_cells():
-    return 16
+    return 4
 
 # Whether the global static quote DAG totals 64Ki+ cells, the compiler-sized case `xa-qs-prefault-ir` serves.
 def xa_qs_prefault_p(ncells):
@@ -138,8 +138,14 @@ def xa_qs_rewrite_ir(ir, lbls, acc):
 # local
 def xa_qs_atom_info(x, qmod, wide_m, wide_rev, nwide):
     if f64p(x):
-        pr = xa_cmod_add_quote(x, qmod)
-        return [xa_obj_sym("xq_", head(pr), tail(pr)), 2, tail(pr), wide_m, wide_rev, nwide]
+        fk = ("f64:" + str(xa_be_a64_f64_to_bits(x)))
+        hit = wide_m.get(fk)
+        if (not (hit is None)):
+            return [hit, 2, qmod, wide_m, wide_rev, nwide]
+        else:
+            pr = xa_cmod_add_quote(x, qmod)
+            lbl = xa_obj_sym("xq_", head(pr), tail(pr))
+            return [lbl, 2, tail(pr), map_put(wide_m, fk, lbl), wide_rev, nwide]
     elif numberp(x):
         if al_truthy(xa_fixnum_fits(x)):
             hit = wide_m.get(x)

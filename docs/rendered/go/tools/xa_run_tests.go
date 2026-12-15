@@ -1899,6 +1899,7 @@ func xrtCompilerModules() any {
 		"src/xa_be_a64_prog_b.aln",
 		"src/xa_be_a64_media_leaf.aln",
 		"src/xa_be_a64_r5_leaf.aln",
+		"src/xa_be_a64_r5_leaf_b.aln",
 		"src/xa_be_a64_tramp.aln",
 		"src/xa_be_wasm.aln",
 		"src/xa_be_wasm_isel.aln",

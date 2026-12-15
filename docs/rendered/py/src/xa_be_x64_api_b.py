@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 211 fns, 0 structs | 3 effectful]
+# [Alien pure view (python) | 224 fns, 0 structs | 3 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -36,6 +36,9 @@ def al_at(v, i):  # at: string -> byte code; negative i counts from the end (out
     return v.encode("utf-8", "surrogateescape")[i] if isinstance(v, str) else v[i]
 def al_len(v):  # len: nil -> 0, strings are byte strings (UTF-8 length), vectors/lists by element count
     return 0 if v is None else (len(v.encode("utf-8", "surrogateescape")) if isinstance(v, str) else len(v))
+def al_sub(s, i, j):  # sub: byte-string slice; bytes that are not valid UTF-8 are kept as surrogate escapes
+    if not isinstance(s, str): return s[i:j]
+    return s.encode("utf-8", "surrogateescape")[i:j].decode("utf-8", "surrogateescape")
 def al_vec_ref(v, i): return v[i]  # negative i counts from the end; out of range is an error
 def al_wrap(x): return ((x + (1 << 60)) & ((1 << 61) - 1)) - (1 << 60)  # fixnum ops wrap at 61 bits
 
@@ -721,12 +724,349 @@ def xa_be_x64_ipra_site_mask(ins, mi, ipra_m, valtbl):
     else:
         return -1
 
+# True when `insts[i..n)` uses ONLY strictly audited single-value ops, direct calls outside `mv-m`, and
+# positive-allowlisted runtime entries in `rt-m` (rejects all closure/HOF/JIT/try/parallel/unwind/MV entries).
+# local
+def xa_air_ipa_svnm_local_insts_ok_p(insts, i: int, n: int, mv_m, rt_m) -> bool:
+    if (i >= n):
+        return True
+    else:
+        ins = al_vec_ref(insts, i)
+        ds = xa_air_inst_dsts(ins)
+        op = str(xa_air_inst_op(ins))
+        args = xa_air_inst_args(ins)
+        if (pairp(ds) and pairp(tail(ds))):
+            return None
+        elif (al_equal(op, "call") or al_equal(op, "call.u")):
+            cnm = (
+                str(xa_air_v_op_arg1(head(args)))
+                if (pairp(args) and al_eq(xa_air_v_op_tag(head(args)), sym("imm-sym")))
+                else ""
+            )
+            if (al_equal(cnm, "") or (cnm in mv_m)):
+                return None
+            else:
+                return xa_air_ipa_svnm_local_insts_ok_p(insts, al_wrap((i + 1)), n, mv_m, rt_m)
+        elif al_equal(op, "call.rt"):
+            rtn = (
+                str(xa_air_v_op_arg1(head(args)))
+                if (pairp(args) and al_eq(xa_air_v_op_tag(head(args)), sym("imm-sym")))
+                else ""
+            )
+            if ((not al_equal(rtn, "")) and (al_truthy(xa_be_x64_peep_rt_sv_p(rtn)) or (rtn in rt_m))):
+                return xa_air_ipa_svnm_local_insts_ok_p(insts, al_wrap((i + 1)), n, mv_m, rt_m)
+            else:
+                return None
+        elif (al_equal(op, "h.const") or
+            al_equal(op, "h.refine") or
+            al_truthy(string_eq_at(op, 0, "v.")) or
+            al_truthy((
+                lambda info:
+                    (
+                        al_bool((not (info is None))) and
+                        (
+                            al_equal(nth(0, info), "l") and
+                            (
+                                al_bool((not al_equal(op, "l.tc.store"))) and
+                                (al_bool((not al_equal(op, "l.sys"))) and al_bool((not al_equal(op, "l.arena.exit"))))
+                            )
+                        )
+                    )
+            )(xa_air_op_info(op)))):
+            return xa_air_ipa_svnm_local_insts_ok_p(insts, al_wrap((i + 1)), n, mv_m, rt_m)
+        else:
+            return None
+
+# True when every block in `blks[b..nb)` has only single-value returns/calls, no `mv-m` calls/tailcalls, and no `handler`.
+# local
+def xa_air_ipa_svnm_local_blks_ok_p(blks, b: int, nb: int, mv_m, rt_m) -> bool:
+    if (b >= nb):
+        return True
+    else:
+        blk = al_vec_ref(blks, b)
+        ins = xa_air_blk_insts(blk)
+        tm = xa_air_blk_term(blk)
+        top = ("" if (tm is None) else str(xa_air_term_op(tm)))
+        targs = (None if (tm is None) else xa_air_term_args(tm))
+        if al_truthy(xa_air_v_has_attr_p(xa_air_blk_attrs(blk), "handler")):
+            return None
+        elif (al_equal(top, "tailcall") or al_equal(top, "tailcall.u")):
+            if (pairp(targs) and
+                al_eq(xa_air_v_op_tag(head(targs)), sym("imm-sym")) and
+                (not (str(xa_air_v_op_arg1(head(targs))) in mv_m)) and
+                al_truthy(xa_air_ipa_svnm_local_insts_ok_p(ins, 0, al_len(ins), mv_m, rt_m))):
+                return xa_air_ipa_svnm_local_blks_ok_p(blks, al_wrap((b + 1)), nb, mv_m, rt_m)
+            else:
+                return None
+        elif ((al_equal(top, "ret") and (xa_list_len(targs) <= 1)) or
+            al_equal(top, "jump") or
+            al_equal(top, "br") or
+            al_equal(top, "switch") or
+            al_equal(top, "trap") or
+            al_equal(top, "unreachable")):
+            if al_truthy(xa_air_ipa_svnm_local_insts_ok_p(ins, 0, al_len(ins), mv_m, rt_m)):
+                return xa_air_ipa_svnm_local_blks_ok_p(blks, al_wrap((b + 1)), nb, mv_m, rt_m)
+            else:
+                return None
+        else:
+            return None
+
+# True when any `".lambda"` prefix of `nm` starting at `pos` appears in `mv-m`.
+# local
+def xa_air_m4b_in_mvm_dot(nm: str, pos: int, mv_m) -> bool:
+    p = string_find(nm, ".lambda", pos)
+    if (p < 0):
+        return None
+    elif ((p > 0) and (al_sub(nm, 0, p) in mv_m)):
+        return True
+    else:
+        return xa_air_m4b_in_mvm_dot(nm, al_wrap((p + 1)), mv_m)
+
+# True when any `"_"`-delimited owner prefix of `"__air_lam_<owner>_..."` starting at `pos` appears in `mv-m`.
+# local
+def xa_air_m4b_in_mvm_airlam(nm: str, pos: int, mv_m) -> bool:
+    p = string_find(nm, "_", pos)
+    if (p < 0):
+        return None
+    elif ((p > 10) and (al_sub(nm, 10, p) in mv_m)):
+        return True
+    else:
+        return xa_air_m4b_in_mvm_airlam(nm, al_wrap((p + 1)), mv_m)
+
+# True when `nm` or any lifted-lambda owner prefix (`<owner>.lambda*` or `__air_lam_<owner>_*`) appears in `mv-m`.
+# local
+def xa_air_m4b_in_mvm_p(nm: str, mv_m) -> bool:
+    return (
+        True
+        if (nm in mv_m)
+        else al_or(
+            xa_air_m4b_in_mvm_dot(nm, 0, mv_m),
+            lambda: (
+                (
+                    xa_air_m4b_in_mvm_airlam(nm, 10, mv_m)
+                    if al_truthy(string_eq_at(nm, 0, "__air_lam_"))
+                    else None
+                )
+                if (al_len(nm) > 10)
+                else None
+            )
+        )
+    )
+
+# Tag one AIR-L function with `"sv-clean-x64"` inside a closed-world standalone ELF when outside `mv-m` (which holds
+# every MV producer, every MV caller, every transitive tail-callee of any MV caller, and every non-clean callee when
+# closures could be called by an MV caller) and locally proven single-value clean under positive allowlist `rt-m`.
+def xa_air_ipa_svnm_tag_one_x64(fn, mv_ctx):
+    mv_m = head(mv_ctx)
+    rt_m = tail(mv_ctx)
+    nm = str(xa_air_fn_name(fn))
+    at = xa_air_fn_attrs(fn)
+    blks = xa_air_fn_blocks(fn)
+    nb = al_len(blks)
+    if ((nb > 0) and
+        (not al_truthy(xa_air_m4b_in_mvm_p(nm, mv_m))) and
+        (xa_list_len(xa_air_fn_rets(fn)) <= 1) and
+        (not al_truthy(xa_air_v_has_attr_p(at, "sv-nomv"))) and
+        (not al_truthy(xa_air_v_has_attr_p(at, "sv-clean-x64"))) and
+        (not al_truthy(xa_air_v_has_attr_p(at, "entry"))) and
+        (not al_truthy(xa_air_v_has_attr_p(at, "ffi-export"))) and
+        (not al_truthy(xa_air_v_has_attr_p(at, "no-tc"))) and
+        (not al_truthy(xa_air_v_has_attr_p(at, "raw-mv"))) and
+        (not al_truthy(xa_air_v_has_attr_p(at, "var-results"))) and
+        (not al_truthy(xa_air_v_has_attr_p(at, "isr"))) and
+        (not al_truthy(xa_air_v_has_attr_p(at, "noguard"))) and
+        al_truthy(xa_air_ipa_svnm_local_blks_ok_p(blks, 0, nb, mv_m, rt_m))):
+        return xa_air_mk_fn(
+            xa_air_fn_name(fn),
+            xa_air_fn_params(fn),
+            xa_air_fn_rets(fn),
+            xa_air_fn_effects(fn),
+            xa_air_fn_caps(fn),
+            blks,
+            xa_air_fn_valtbl(fn),
+            xa_air_fn_valord(fn),
+            xa_air_fn_blkidx(fn),
+            cons("sv-clean-x64", at)
+        )
+    else:
+        return fn
+
+# True when any instruction in `insts[i..n)` invokes `rt_ffi_f64_dot_norm_ptr` or has >1 destinations.
+# local
+def xa_air_ipa_svnm_insts_mv_p(insts, i: int, n: int) -> bool:
+    if (i >= n):
+        return None
+    else:
+        ins = al_vec_ref(insts, i)
+        ds = xa_air_inst_dsts(ins)
+        if (pairp(ds) and pairp(tail(ds))):
+            return True
+        else:
+            op = str(xa_air_inst_op(ins))
+            args = xa_air_inst_args(ins)
+            if (al_equal(op, "call.rt") and
+                pairp(args) and
+                al_eq(xa_air_v_op_tag(head(args)), sym("imm-sym")) and
+                al_equal(str(xa_air_v_op_arg1(head(args))), "rt_ffi_f64_dot_norm_ptr")):
+                return True
+            else:
+                return xa_air_ipa_svnm_insts_mv_p(insts, al_wrap((i + 1)), n)
+
+# True when any block of `blks[b..nb)` returns >1 values or executes a multi-value call.
+# local
+def xa_air_ipa_svnm_blks_mv_p(blks, b: int, nb: int) -> bool:
+    if (b >= nb):
+        return None
+    else:
+        blk = al_vec_ref(blks, b)
+        tm = xa_air_blk_term(blk)
+        top = ("" if (tm is None) else str(xa_air_term_op(tm)))
+        if (al_equal(top, "ret") and (xa_list_len(xa_air_term_args(tm)) > 1)):
+            return True
+        else:
+            ins = xa_air_blk_insts(blk)
+            if al_truthy(xa_air_ipa_svnm_insts_mv_p(ins, 0, al_len(ins))):
+                return True
+            else:
+                return xa_air_ipa_svnm_blks_mv_p(blks, al_wrap((b + 1)), nb)
+
+# True when any function in `fns` declares or emits multi-value returns or multi-result calls.
+# local
+def xa_air_ipa_svnm_any_mv_p(fns) -> bool:
+    if (fns is None):
+        return None
+    else:
+        fn = head(fns)
+        at = xa_air_fn_attrs(fn)
+        blks = xa_air_fn_blocks(fn)
+        if ((xa_list_len(xa_air_fn_rets(fn)) > 1) or
+            al_truthy(xa_air_v_has_attr_p(at, "raw-mv")) or
+            al_truthy(xa_air_v_has_attr_p(at, "var-results")) or
+            al_truthy(xa_air_ipa_svnm_blks_mv_p(blks, 0, al_len(blks)))):
+            return True
+        else:
+            return xa_air_ipa_svnm_any_mv_p(tail(fns))
+
+# Record direct tailcall targets of one non-clean function's blocks into `bad-tc`.
+# local
+def xa_air_ipa_svnm_dirty_tc_blks(blks, b: int, nb: int, bad_tc):
+    if (b >= nb):
+        return bad_tc
+    else:
+        tm = xa_air_blk_term(al_vec_ref(blks, b))
+        top = ("" if (tm is None) else str(xa_air_term_op(tm)))
+        targs = (None if (tm is None) else xa_air_term_args(tm))
+        m1 = (
+            map_put(bad_tc, str(xa_air_v_op_arg1(head(targs))), True)
+            if ((al_equal(top, "tailcall") or al_equal(top, "tailcall.u")) and
+                pairp(targs) and
+                al_eq(xa_air_v_op_tag(head(targs)), sym("imm-sym")))
+            else bad_tc
+        )
+        return xa_air_ipa_svnm_dirty_tc_blks(blks, al_wrap((b + 1)), nb, m1)
+
+# Collect direct tailcall targets of every function in `fns` outside `clean-m`.
+# local
+def xa_air_ipa_svnm_dirty_tc(fns, clean_m, bad_tc):
+    if (fns is None):
+        return bad_tc
+    else:
+        fn = head(fns)
+        nm = str(xa_air_fn_name(fn))
+        return xa_air_ipa_svnm_dirty_tc(tail(fns), clean_m, (
+            bad_tc
+            if (nm in clean_m)
+            else (
+                lambda blks:
+                    xa_air_ipa_svnm_dirty_tc_blks(blks, 0, al_len(blks), bad_tc)
+            )(xa_air_fn_blocks(fn))
+        ))
+
+# Attach `"sv-clean-x64"` to eligible callee-clean functions not tailcalled from non-clean callers.
+# local
+def xa_air_ipa_svnm_tag_clean_loop(fns, clean_m, bad_tc, acc):
+    if (fns is None):
+        return reverse(acc)
+    else:
+        fn = head(fns)
+        nm = str(xa_air_fn_name(fn))
+        at = xa_air_fn_attrs(fn)
+        ok = (
+            al_bool((nm in clean_m)) and
+            (
+                al_bool((not (nm in bad_tc))) and
+                (
+                    al_bool((not al_truthy(xa_air_v_has_attr_p(at, "sv-nomv")))) and
+                    (
+                        al_bool((not al_truthy(xa_air_v_has_attr_p(at, "sv-clean-x64")))) and
+                        (
+                            al_bool((not al_truthy(xa_air_v_has_attr_p(at, "entry")))) and
+                            (
+                                al_bool((not al_truthy(xa_air_v_has_attr_p(at, "ffi-export")))) and
+                                (
+                                    al_bool((not al_truthy(xa_air_v_has_attr_p(at, "no-tc")))) and
+                                    (
+                                        al_bool((not al_truthy(xa_air_v_has_attr_p(at, "raw-mv")))) and
+                                        (
+                                            al_bool((not al_truthy(xa_air_v_has_attr_p(at, "var-results")))) and
+                                            (
+                                                al_bool((not al_truthy(xa_air_v_has_attr_p(at, "isr")))) and
+                                                al_bool((not al_truthy(xa_air_v_has_attr_p(at, "noguard"))))
+                                            )
+                                        )
+                                    )
+                                )
+                            )
+                        )
+                    )
+                )
+            )
+        )
+        return xa_air_ipa_svnm_tag_clean_loop(tail(fns), clean_m, bad_tc, cons(
+            (
+                xa_air_mk_fn(
+                    xa_air_fn_name(fn),
+                    xa_air_fn_params(fn),
+                    xa_air_fn_rets(fn),
+                    xa_air_fn_effects(fn),
+                    xa_air_fn_caps(fn),
+                    xa_air_fn_blocks(fn),
+                    xa_air_fn_valtbl(fn),
+                    xa_air_fn_valord(fn),
+                    xa_air_fn_blkidx(fn),
+                    cons("sv-clean-x64", at)
+                )
+                if al_truthy(ok)
+                else fn
+            ),
+            acc
+        ))
+
+# Whole-module `-O1`/`-O2` x86-64 `"sv-clean-x64"` tagger: in single-value modules with zero multi-value returns or
+# multi-result calls, tags every callee-clean function (not tailcalled from a non-clean caller) so `xa-be-x64` elides
+# dead 13-byte `mov qword gs:[224], 0` epilogue clears without changing optimizer attributes.
+def xa_air_ipa_svnm_tag_clean_x64(fns):
+    if ((fns is None) or al_truthy(xa_air_ipa_svnm_any_mv_p(fns))):
+        return fns
+    else:
+        clean_m = xa_air_ipa_svnm_x64_clean_map(fns)
+        if al_num_eq(al_len(clean_m), 0):
+            return fns
+        else:
+            return xa_air_ipa_svnm_tag_clean_loop(fns, clean_m, xa_air_ipa_svnm_dirty_tc(fns, clean_m, {}), None)
+
 # Compile one AIR-L function with optional module-wide single-value, GC, and no-heap-regs facts.
 def xa_be_x64_compile_fn_with_facts_nhr(air_l_fn, fn_lbl_map, data_map, cmod, fast_ra_p, check_p, target, sv_m, nogc_fns, nhr_ctx):
     return xa_be_x64_compile_fn_with_facts_ipra(air_l_fn, fn_lbl_map, data_map, cmod, fast_ra_p, check_p, target, sv_m, nogc_fns, nhr_ctx, None)
 
 # As xa-be-x64-compile-fn-with-facts-nhr, also narrowing the clobbers of raw leaf calls to the callee masks in `ipra-m`.
-def xa_be_x64_compile_fn_with_facts_ipra(air_l_fn, fn_lbl_map, data_map, cmod, fast_ra_p, check_p, target, sv_m, nogc_fns, nhr_ctx, ipra_m):
+def xa_be_x64_compile_fn_with_facts_ipra(air_l_fn0, fn_lbl_map, data_map, cmod, fast_ra_p, check_p, target, sv_m, nogc_fns, nhr_ctx, ipra_m):
+    mv_m = (
+        fn_lbl_map.get(sym("xa-mv-excl-map"))
+        if ((not (fn_lbl_map is None)) and (sym("xa-mv-excl-map") in fn_lbl_map))
+        else None
+    )
+    air_l_fn = (xa_air_ipa_svnm_tag_one_x64(air_l_fn0, mv_m) if (not (mv_m is None)) else air_l_fn0)
     wide_site = xa_be_x64_wide_abi_site(air_l_fn)
     if (wide_site is None):
         return xa_be_x64_compile_fn_ra_sv_td_ipra(air_l_fn, fn_lbl_map, data_map, cmod, fast_ra_p, check_p, target, sv_m, None, nogc_fns, nhr_ctx, ipra_m)

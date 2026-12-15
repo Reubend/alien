@@ -469,7 +469,23 @@
              (r/none-p (a/x509-parse cert-sib-bad))
              (r/none-p (a/x509-parse cert-sib-len))))
       (check "forged non-Der child and nested improper tail rejected without trap"
-        (and (r/none-p (a/der-encode bad-elem)) (r/none-p (a/der-encode bad-nested-tail)))))))
+        (and (r/none-p (a/der-encode bad-elem)) (r/none-p (a/der-encode bad-nested-tail))))
+      (check "nil child, junk EXTERNAL child, and 1..200B short-label PEM roundtrips"
+        (and (r/none-p (a/der-encode (parse-lisp "#(__struct_asn1/der 0 16 (nil))")))
+             (r/none-p (a/der-encode (parse-lisp "#(__struct_asn1/der 0 16 (#(__struct_asn1/der 0 5 \"\") nil #(__struct_asn1/der 0 5 \"\")))")))
+             (r/none-p (a/der-encode (parse-lisp "#(__struct_asn1/der 0 8 (1 2))")))
+             (pem-label-a-ok? 1))))))
+
+;; Verifies PEM encode/decode round-trips with 1-byte label "A" for every payload length 1..200.
+(def- pem-label-a-ok? ((n i64)) -> bool
+  (if (fx> n 200) t
+    (let ((pay (fill (bytes-byte (fxand n 255)) n)))
+      (match (a/pem-encode "A" pay)
+        ((r/Some txt)
+         (match (a/pem-decode txt)
+           ((r/Some b) (and (equal (a/pem-label b) (r/Some "A")) (equal (a/pem-bytes b) (r/Some pay)) (pem-label-a-ok? (fx+ n 1))))
+           ((r/None) nil)))
+        ((r/None) nil)))))
 
 ;; Run all zero-capability conformance and forged-input tests.
 (def main () -> str

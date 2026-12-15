@@ -2242,6 +2242,7 @@ fun xaCompileAirM4bCmodElfPlan(cmod0: Any?, prof: Any?, chk: Any?): Any? {
                 val dSp = xaAirSplitTopDefs(nth(1L, sr.second), topFn, null, null)
                 val defs = dSp.first
                 val topDefs = dSp.second
+                val fnLblMap0_2 = (fnLblMap0 + ("xa-mv-excl-map" to xaAirM4bBuildMvExclMap(defs, topDefs)))
                 val preJitP = xaAirM4bPreJitP(cmod0)
                 val cmodp = xaParPreinternLoop(xaCmodXcmtops(cmod0), xaParPreinternDefuns(xaCmodXcmfunord(cmod0), cmod0))
                 val cmodw = xaAirM4bWorkerCmod(cmodp, prof)
@@ -2260,7 +2261,7 @@ fun xaCompileAirM4bCmodElfPlan(cmod0: Any?, prof: Any?, chk: Any?): Any? {
                 val woptsRc = if (o1RmvCtx == null) wopts else listOf(preJitP, prof, inlineP, pureClo, bcloArg, target, o1RmvCtx)
                 val kUser = xaListLen(uChunks)
                 if (preJitP != null) {
-                    val uTasks = xaAirM4bMkDefTasks(uChunks, 0L, id0, cmodw, fnSigs, fnLblMap0, topFn, wopts, "def", null)
+                    val uTasks = xaAirM4bMkDefTasks(uChunks, 0L, id0, cmodw, fnSigs, fnLblMap0_2, topFn, wopts, "def", null)
                     val topTask = run {
                         if (topDefs == null) {
                             null
@@ -2272,7 +2273,7 @@ fun xaCompileAirM4bCmodElfPlan(cmod0: Any?, prof: Any?, chk: Any?): Any? {
                                 topDefs,
                                 cmodw,
                                 fnSigs,
-                                fnLblMap0,
+                                fnLblMap0_2,
                                 topFn,
                                 wopts
                             ))
@@ -2280,7 +2281,16 @@ fun xaCompileAirM4bCmodElfPlan(cmod0: Any?, prof: Any?, chk: Any?): Any? {
                     }
                     return xaAirM4bFinishUnifiedJit(cmodp, topFn, uTasks, topTask, kUser, id0, chk)
                 } else {
-                    val uTasks = if (hasRc != null) Pair(listOf(0L, id0 + 10000000L, 1000000L, uChunks.first, cmodw, fnSigs, fnLblMap0, topFn, woptsRc), xaAirM4bMkDefTasks(uChunks.second, 1L, id0, cmodw, fnSigs, fnLblMap0, topFn, wopts, null, null)) else xaAirM4bMkDefTasks(uChunks, 0L, id0, cmodw, fnSigs, fnLblMap0, topFn, wopts, null, null)
+                    val uTasks = run {
+                        if (hasRc != null) {
+                            Pair(listOf(0L, id0 + 10000000L, 1000000L, uChunks.first, cmodw, fnSigs, fnLblMap0_2, topFn, woptsRc), xaAirM4bMkDefTasks(
+                                uChunks.second, 1L, id0, cmodw, fnSigs, fnLblMap0_2, topFn, wopts, null,
+                                null
+                            ))
+                        } else {
+                            xaAirM4bMkDefTasks(uChunks, 0L, id0, cmodw, fnSigs, fnLblMap0_2, topFn, wopts, null, null)
+                        }
+                    }
                     val hasTop = topDefs != null
                     val allTasks = xaAirListToVec(
                         run {
@@ -2295,7 +2305,7 @@ fun xaCompileAirM4bCmodElfPlan(cmod0: Any?, prof: Any?, chk: Any?): Any? {
                                             topDefs,
                                             cmodw,
                                             fnSigs,
-                                            fnLblMap0,
+                                            fnLblMap0_2,
                                             topFn,
                                             wopts
                                         )
@@ -5024,7 +5034,8 @@ private fun xaAirM4bOptHmodParSmall(hmod: Any?, noInlineP: Any?, o2P: Any?, chk:
     val f0 = xaAirWproofLCheckPreIpa(mid, null)
     val f1 = xaAirIpaLenRangeLMod(f0, modData)
     val f1b = xaAirOptLInlineRoLoopFns(f1)
-    val f2 = if (o2P != null && xaAirAnyO2NonSizeP(f1b) != null) xaAirIpaSvnmPromoteX64(f1b) else f1b
+    val f2a = if (o2P != null && xaAirAnyO2NonSizeP(f1b) != null) xaAirIpaSvnmPromoteX64(f1b) else f1b
+    val f2 = xaAirIpaSvnmTagCleanX64(f2a)
     val roFns = xaAirPwfRoFns(f2, emptyMap())
     val f2p = if (o2P != null && xaListLen(f2) >= 8L) xaAirM4bParMapOrd(f2, "lpost", roFns, 16L) else xaAirM4bSeqLpostLoop(f2, roFns, null)
     val f3 = xaAirOptLInlineStraightMod(f2p)

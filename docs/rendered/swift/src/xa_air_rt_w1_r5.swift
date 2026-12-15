@@ -1734,7 +1734,7 @@ private func xaAirRtW1r5Color420DirSwRoutine() -> Any? {
             ["cb1p", "i64"],
             ["cr0p", "i64"],
             ["cr1p", "i64"],
-            ["rb", "i64"],
+            ["rb_raw", "i64"],
             ["x0", "i64"],
             ["x1", "i64"]
         ],
@@ -1742,7 +1742,13 @@ private func xaAirRtW1r5Color420DirSwRoutine() -> Any? {
         nil,
         [
             "let",
-            [["cw", "i64", ["shr", ["+", "rb", 1], 1]], ["x", "i64", "x0"]],
+            [
+                ["rb", "i64", ["and", "rb_raw", 16777215]],
+                ["cw", "i64", ["shr", ["+", ["and", "rb_raw", 16777215], 1], 1]],
+                ["be", "i64", ["if", ["!=", ["shr", "rb_raw", 24], 0], 7, 8]],
+                ["bo", "i64", ["if", ["!=", ["shr", "rb_raw", 24], 0], 8, 7]],
+                ["x", "i64", "x0"]
+            ],
             [
                 "while",
                 ["<", "x", "x1"],
@@ -1761,7 +1767,7 @@ private func xaAirRtW1r5Color420DirSwRoutine() -> Any? {
                                 ["if", ["<", ["+", "cx", 1], "cw"], ["+", "cx", 1], ["-", "cw", 1]]
                             ]
                         ],
-                        ["bias", "i64", ["if", ["==", ["and", "x", 1], 0], 8, 7]],
+                        ["bias", "i64", ["if", ["==", ["and", "x", 1], 0], "be", "bo"]],
                         [
                             "cb_c",
                             "i64",
@@ -2235,6 +2241,7 @@ private func xaAirRtW1r5ColorStrip420Routine() -> Any? {
             ["r0", "i64", ["and", "roff", 255]],
             ["r1", "i64", ["and", ["shr", "roff", 8], 255]],
             ["hprev", "i64", ["and", ["shr", "roff", 16], 1]],
+            ["is_422", "i64", ["and", ["shr", "roff", 17], 1]],
             ["pw_s", "i64", ["shr", "roff", 24]],
             ["cw_s", "i64", "poff"],
             ["nr", "i64", ["-", "r1", "r0"]]
@@ -2250,11 +2257,16 @@ private func xaAirRtW1r5ColorStrip420Routine() -> Any? {
                 ["<", "cw_s", ["shr", ["+", "rb", 1], 1]],
                 [">", "cw_s", 32768],
                 ["<", "r0", 0],
-                [">", "r1", 16],
+                [">", "r1", ["if", ["!=", "is_422", 0], 8, 16]],
                 ["<", "nr", 0],
                 ["u>", "doff", "dlen"],
                 ["u>", ["*", "nr", ["*", "rb", 3]], ["-", "dlen", "doff"]],
-                ["u>", ["+", ["shl", "pw_s", 4], ["shl", "cw_s", 4]], "rlen"],
+                ["and", ["!=", "is_422", 0], ["!=", "hprev", 0]],
+                [
+                    "u>",
+                    ["+", ["if", ["!=", "is_422", 0], ["shl", "pw_s", 3], ["shl", "pw_s", 4]], ["shl", "cw_s", 4]],
+                    "rlen"
+                ],
                 ["and", ["!=", "hprev", 0], ["u>", ["+", "pw_s", ["shl", "cw_s", 1]], "plen"]]
             ],
             ["tailcall", "rt_prim_oob_val"]
@@ -2292,7 +2304,11 @@ private func xaAirRtW1r5ColorStrip420Routine() -> Any? {
                 ],
                 ["dp_b", "i64", ["+", ["+", ["val->i64", "out"], 11], "doff"]],
                 ["rp_b", "i64", ["+", ["val->i64", "raw"], 11]],
-                ["cb_b", "i64", ["+", "rp_b", ["shl", "pw_s", 4]]],
+                [
+                    "cb_b",
+                    "i64",
+                    ["+", "rp_b", ["if", ["!=", "is_422", 0], ["shl", "pw_s", 3], ["shl", "pw_s", 4]]]
+                ],
                 ["cr_b", "i64", ["+", "cb_b", ["shl", "cw_s", 3]]],
                 ["pp_b", "i64", ["+", ["val->i64", "prev"], 11]],
                 ["use_avx", "i64", 0],
@@ -2319,7 +2335,7 @@ private func xaAirRtW1r5ColorStrip420Routine() -> Any? {
                     [
                         ["dp_r", "i64", ["+", "dp_b", ["*", ["-", "r", "r0"], ["*", "rb", 3]]]],
                         ["yp_r", "i64", ["+", "rp_b", ["*", "r", "pw_s"]]],
-                        ["cy", "i64", ["shr", "r", 1]],
+                        ["cy", "i64", ["if", ["!=", "is_422", 0], "r", ["shr", "r", 1]]],
                         ["cb0p", "i64", ["+", "cb_b", ["*", "cy", "cw_s"]]],
                         ["cr0p", "i64", ["+", "cr_b", ["*", "cy", "cw_s"]]],
                         ["is_r0p", "i64", ["if", ["and", ["==", "r", 0], ["!=", "hprev", 0]], 1, 0]],
@@ -2328,13 +2344,18 @@ private func xaAirRtW1r5ColorStrip420Routine() -> Any? {
                             "i64",
                             [
                                 "if",
-                                ["!=", "is_r0p", 0],
+                                ["!=", "is_422", 0],
                                 3,
                                 [
                                     "if",
-                                    ["==", ["and", "r", 1], 0],
-                                    ["if", [">", "r", 0], 2, 0],
-                                    ["if", ["<", ["+", "r", 1], "r1"], 1, 0]
+                                    ["!=", "is_r0p", 0],
+                                    4,
+                                    [
+                                        "if",
+                                        ["==", ["and", "r", 1], 0],
+                                        ["if", [">", "r", 0], 2, 0],
+                                        ["if", ["<", ["+", "r", 1], "r1"], 1, 0]
+                                    ]
                                 ]
                             ]
                         ],
@@ -2368,11 +2389,12 @@ private func xaAirRtW1r5ColorStrip420Routine() -> Any? {
                                 ]
                             ]
                         ],
+                        ["rb_sw", "i64", ["or", "rb", ["shl", "is_422", 24]]],
                         ["done", "i64", 0]
                     ],
                     [
                         "if",
-                        ["and", ["==", "use_avx", 1], ["<", "dmode", 3]],
+                        ["and", ["==", "use_avx", 1], ["<", "dmode", 4]],
                         [
                             "impl",
                             ["wasm32", ["progn"]],
@@ -2432,7 +2454,7 @@ private func xaAirRtW1r5ColorStrip420Routine() -> Any? {
                                 "cb1p",
                                 "cr0p",
                                 "cr1p",
-                                "rb",
+                                "rb_sw",
                                 0,
                                 2
                             ],
@@ -2448,7 +2470,7 @@ private func xaAirRtW1r5ColorStrip420Routine() -> Any? {
                                     "cb1p",
                                     "cr0p",
                                     "cr1p",
-                                    "rb",
+                                    "rb_sw",
                                     ["+", "d2", 2],
                                     "rb"
                                 ]
@@ -2463,7 +2485,7 @@ private func xaAirRtW1r5ColorStrip420Routine() -> Any? {
                             "cb1p",
                             "cr0p",
                             "cr1p",
-                            "rb",
+                            "rb_sw",
                             0,
                             "rb"
                         ]
@@ -2542,7 +2564,10 @@ private func xaAirRtW1r5ColorStripRgb420Routine() -> Any? {
         "impl",
         ["wasm32", ["progn"]],
         ["windows", ["progn"]],
-        ["aarch64", ["progn"]],
+        [
+            "aarch64",
+            ["if", ["!=", ["and", ["call", "rt_w1f_media_hw_flags"], 4], 0], ["set!", "use_avx", 1]]
+        ],
         [
             "portable",
             ["if", ["!=", ["and", ["call", "rt_w1f_media_hw_flags"], 4], 0], ["set!", "use_avx", 1]]
@@ -2562,7 +2587,21 @@ private func xaAirRtW1r5ColorStripRgb420Routine() -> Any? {
                 "impl",
                 ["wasm32", ["progn"]],
                 ["windows", ["progn"]],
-                ["aarch64", ["progn"]],
+                [
+                    "aarch64",
+                    [
+                        "let*",
+                        [
+                            [
+                                "fbm",
+                                "i64",
+                                ["or", 11, ["or", ["shl", 11, 4], ["or", 512, ["or", ["shl", "cr", 12], ["shl", "pw_s", 16]]]]]
+                            ],
+                            ["hd", "i64", ["call", "rt_r5_color_hw", "fbm", "y0p", "s0p", "s1p", "rb"]]
+                        ],
+                        ["if", [">", "hd", 0], ["set!", "done", "hd"]]
+                    ]
+                ],
                 [
                     "portable",
                     [
@@ -3123,7 +3162,25 @@ private func xaAirRtW1r5ColorRowExtRoutine() -> Any? {
                     "impl",
                     ["wasm32", ["progn"]],
                     ["windows", ["progn"]],
-                    ["aarch64", ["progn"]],
+                    [
+                        "aarch64",
+                        [
+                            "if",
+                            [
+                                "and",
+                                ["!=", ["and", ["call", "rt_w1f_media_hw_flags"], 4], 0],
+                                ["or", ["==", "flt", 9], ["==", "flt", 10]]
+                            ],
+                            [
+                                "let*",
+                                [
+                                    ["fbm", "i64", ["or", "flt", ["or", ["shl", "bpp", 4], 512]]],
+                                    ["hd", "i64", ["call", "rt_r5_color_hw", "fbm", "dp", "rp", "pp", "rb"]]
+                                ],
+                                ["if", [">", "hd", 0], ["set!", "done", "hd"]]
+                            ]
+                        ]
+                    ],
                     [
                         "portable",
                         [
@@ -3792,6 +3849,8 @@ private func xaAirRtW1r5JpegEncRowExtRoutine() -> Any? {
                 ["!=", "mode", 4],
                 ["!=", "mode", 5],
                 ["!=", "mode", 11],
+                ["!=", "mode", 12],
+                ["!=", "mode", 13],
                 ["!=", "mode", 15]
             ],
             ["<", "dlen", 64],
@@ -3802,43 +3861,65 @@ private func xaAirRtW1r5JpegEncRowExtRoutine() -> Any? {
             ["u>", "roff", "rlen"],
             ["<", "poff", 0],
             [">", "poff", 4096],
-            ["and", [">", "poff", 0], ["!=", "mode", 0], ["!=", "mode", 11]],
+            ["and", [">", "poff", 0], ["!=", "mode", 0], ["!=", "mode", 11], ["!=", "mode", 13]],
             ["<", "plen", 6144]
         ],
         ["tailcall", "rt_prim_oob_val"]
     ], ["let", [["nrows", "i64", ["if", [">", "poff", 0], "poff", 1]]], [
         "if",
-        ["!=", ["and", "mode", 8], 0],
+        ["==", "mode", 13],
         [
             "if",
             [
                 "or",
-                ["u>", "nmcu", ["udiv", "stride", 48]],
-                ["<", ["-", "rlen", "roff"], ["*", "nrows", ["shl", "stride", 4]]]
+                ["u>", "nmcu", ["udiv", "stride", 24]],
+                ["<", ["-", "rlen", "roff"], ["*", "nrows", ["shl", "stride", 3]]]
             ],
             ["tailcall", "rt_prim_oob_val"]
         ],
         [
             "if",
-            ["==", ["and", "mode", 1], 0],
+            ["==", "mode", 12],
             [
                 "if",
-                [
-                    "or",
-                    ["u>", "nmcu", ["shr", "stride", 3]],
-                    ["<", ["-", "rlen", "roff"], ["*", "nrows", ["shl", "stride", 3]]]
-                ],
+                ["or", ["u>", "nmcu", ["shr", "stride", 3]], ["<", ["-", "rlen", "roff"], ["*", "stride", 24]]],
                 ["tailcall", "rt_prim_oob_val"]
             ],
             [
                 "if",
+                ["!=", ["and", "mode", 8], 0],
                 [
-                    "or",
-                    ["!=", ["and", "stride", 1], 0],
-                    ["u>", "nmcu", ["shr", "stride", 4]],
-                    ["<", ["-", "rlen", "roff"], ["*", "stride", 24]]
+                    "if",
+                    [
+                        "or",
+                        ["u>", "nmcu", ["udiv", "stride", 48]],
+                        ["<", ["-", "rlen", "roff"], ["*", "nrows", ["shl", "stride", 4]]]
+                    ],
+                    ["tailcall", "rt_prim_oob_val"]
                 ],
-                ["tailcall", "rt_prim_oob_val"]
+                [
+                    "if",
+                    ["==", ["and", "mode", 1], 0],
+                    [
+                        "if",
+                        [
+                            "or",
+                            ["u>", "nmcu", ["shr", "stride", 3]],
+                            ["<", ["-", "rlen", "roff"], ["*", "nrows", ["shl", "stride", 3]]]
+                        ],
+                        ["tailcall", "rt_prim_oob_val"]
+                    ],
+                    [
+                        "if",
+                        [
+                            "or",
+                            ["!=", ["and", "stride", 1], 0],
+                            ["u>", "nmcu", ["shr", "stride", 4]],
+                            ["<", ["-", "rlen", "roff"], ["*", "stride", 24]]
+                        ],
+                        ["tailcall", "rt_prim_oob_val"]
+                    ]
+                ]
             ]
         ]
     ], [
@@ -3847,7 +3928,24 @@ private func xaAirRtW1r5JpegEncRowExtRoutine() -> Any? {
         [
             "call-void",
             "rt_w1d_sb_charge",
-            ["+", 1, ["*", "nrows", ["*", "nmcu", ["if", ["!=", ["and", "mode", 1], 0], 12, 2]]]]
+            [
+                "+",
+                1,
+                [
+                    "*",
+                    "nrows",
+                    [
+                        "*",
+                        "nmcu",
+                        [
+                            "if",
+                            ["or", ["==", "mode", 12], ["==", "mode", 13]],
+                            6,
+                            ["if", ["!=", ["and", "mode", 1], 0], 12, 2]
+                        ]
+                    ]
+                ]
+            ]
         ]
     ], [
         "let*",
@@ -3881,13 +3979,22 @@ private func xaAirRtW1r5JpegEncRowExtRoutine() -> Any? {
             ["cap", "i64", ["zext", "i64", ["load", "i32", ["i64->ptr", "dp"], 4]]],
             ["bc", "i64", ["zext", "i64", ["load", "i32", ["i64->ptr", "dp"], 20]]],
             ["err", "i64", ["zext", "i64", ["load", "i32", ["i64->ptr", "dp"], 24]]],
-            ["is_opt", "i64", ["if", ["!=", ["and", "mode", 4], 0], 1, 0]],
+            [
+                "is_opt",
+                "i64",
+                ["if", ["or", ["==", "mode", 4], ["==", "mode", 5], ["==", "mode", 15]], 1, 0]
+            ],
             ["min_pos", "i64", ["if", ["!=", "is_opt", 0], 4160, 64]],
             ["min_rsv", "i64", ["if", ["!=", "is_opt", 0], 1600, 3072]],
             [
                 "row_step",
                 "i64",
-                ["if", ["!=", ["and", "mode", 8], 0], ["shl", "stride", 4], ["shl", "stride", 3]]
+                [
+                    "if",
+                    ["or", ["==", "mode", 11], ["==", "mode", 15]],
+                    ["shl", "stride", 4],
+                    ["shl", "stride", 3]
+                ]
             ],
             ["ok", "i64", 1],
             ["k", "i64", 0]
@@ -3995,7 +4102,14 @@ private func xaAirRtW1r5JpegEncRowExtRoutine() -> Any? {
                         [
                             "and",
                             ["!=", ["and", ["call", "rt_w1f_media_hw_flags"], 4], 0],
-                            ["or", ["==", "mode", 0], ["==", "mode", 1], ["==", "mode", 11]]
+                            [
+                                "or",
+                                ["==", "mode", 0],
+                                ["==", "mode", 1],
+                                ["==", "mode", 11],
+                                ["==", "mode", 12],
+                                ["==", "mode", 13]
+                            ]
                         ],
                         [
                             "let",
@@ -4179,13 +4293,32 @@ private func xaAirRtW1r5JpegDecExtRoutine() -> Any? {
                 ],
                 ["sb", "i64", ["tc-load", "sandbox"]]
             ],
-            ["if", ["u>", "mode", 3], ["tailcall", "rt_prim_oob_val"]],
+            ["if", ["u>", "mode", 6], ["tailcall", "rt_prim_oob_val"]],
             [
                 "let*",
                 [
-                    ["sh", "i64", ["-", 4, "mode"]],
+                    ["sh", "i64", ["if", ["u<=", "mode", 3], ["-", 4, "mode"], ["if", ["==", "mode", 5], 4, 3]]],
                     ["ms", "i64", ["shl", 1, "sh"]],
-                    ["min_st", "i64", ["if", ["==", "mode", 0], ["*", "pw", 24], ["*", "pw", ["*", 3, "ms"]]]]
+                    [
+                        "min_st",
+                        "i64",
+                        [
+                            "if",
+                            ["==", "mode", 0],
+                            ["*", "pw", 24],
+                            [
+                                "if",
+                                ["u<=", "mode", 3],
+                                ["*", "pw", ["*", 3, "ms"]],
+                                [
+                                    "if",
+                                    ["==", "mode", 4],
+                                    ["*", "pw", 24],
+                                    ["if", ["==", "mode", 5], ["*", "pw", 16], ["*", "pw", 8]]
+                                ]
+                            ]
+                        ]
+                    ]
                 ],
                 [
                     "if",

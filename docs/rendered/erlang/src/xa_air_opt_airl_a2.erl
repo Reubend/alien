@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 203 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 206 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_air_opt_l_const_alloc_size/1, xa_air_opt_l_coalesce_barrier_p/1, xa_air_opt_l_strip_batch_attrs/1, xa_air_opt_l_clear_batch_inst/1, xa_air_opt_l_mark_batch_insts/5, xa_air_opt_l_flush_batch/4, xa_air_opt_l_flush_members/2, xa_air_opt_l_scan_coalesce/7, xa_air_opt_l_has_batch_attr_p/3, xa_air_opt_l_coalesce_blk/1, xa_air_opt_l_coalesce_blks/5, xa_air_opt_l_passthru_target/1, xa_air_opt_l_build_pt_cbr_maps/6, xa_air_opt_l_pt_cbr_scan/7, xa_air_opt_l_cbr_want_names/3, xa_air_opt_l_cbr_single_slots_p/3, xa_air_opt_l_cbr_collect_ex/5, xa_air_opt_l_pt_cbr_maps/2, xa_air_opt_l_scan_pred_selects/6, xa_air_opt_l_resolve_blkref/4, xa_air_opt_l_thread_op/2, xa_air_opt_l_thread_ops/4, xa_air_opt_l_thread_br_arm/5, xa_air_opt_l_thread_cbr_term/4, xa_air_opt_l_thread_term/4, xa_air_opt_l_thread_insts/6, xa_air_opt_l_thread_blks_opt/8, xa_air_opt_l_jump_thread_core_opt/2, xa_air_opt_l_jump_thread_core/1, xa_air_opt_l_cfg_dce/1, xa_air_opt_l_sbpos_rt_gated_p/1, xa_air_opt_l_sbpos_rt_pure_p/1, xa_air_opt_l_sbpos_safe_op_p/1, xa_air_opt_l_sbpos_tc_sb_p/3, xa_air_opt_l_sbpos_var_imm/2, xa_air_opt_l_sbpos_gt0_var/2, xa_air_opt_l_sbpos_nth_var_name/2, xa_air_opt_l_sbpos_maybe_put/2, xa_air_opt_l_sbpos_rt_nz_args/4, xa_air_opt_l_sbpos_rt_fix_ret_p/1, xa_air_opt_l_sbpos_op_is_fix_p/3, xa_air_opt_l_sbpos_def_adds_fix_p/3, xa_air_opt_l_sbpos_init_fix_v_params/2, xa_air_opt_l_sbpos_prescan_rpo/9, xa_air_opt_l_sbpos_map_inter/2, xa_air_opt_l_sbpos_map_eq_p/2, xa_air_opt_l_sbpos_meet/2, xa_air_opt_l_sbpos_state_eq_p/2, xa_air_opt_l_sbpos_xfer_insts/11, xa_air_opt_l_sbpos_del_params/2, xa_air_opt_l_sbpos_bind_params_loop/4, xa_air_opt_l_sbpos_with_edge_params/3, xa_air_opt_l_sbpos_clear_edge_params/2, xa_air_opt_l_sbpos_br_arm_state/6, xa_air_opt_l_sbpos_meet_sw_edges/7, xa_air_opt_l_sbpos_meet_pred_edges/7, xa_air_opt_l_sbpos_meet_preds/8, xa_air_opt_l_sbpos_bot_init/1, xa_air_opt_l_sbpos_fixpoint/10, xa_air_opt_l_sbpos_pos_proven_p/6, xa_air_opt_l_sbpos_rw_insts/13, xa_air_opt_l_sbpos_rw_rpo/6, xa_air_opt_l_append_blks/5, xa_air_opt_l_sbpos_ops_use2_p/3, xa_air_opt_l_sbpos_ssa_clash_p/7, xa_air_opt_l_sbpos_used_other_p/6, xa_air_opt_l_sbpos_is_sbtrap_blk_p/2, xa_air_opt_l_sbpos_pred_sb_mix/8, xa_air_opt_l_sbpos_mk_pre_params/5, xa_air_opt_l_sbpos_redir_preds/8, xa_air_opt_l_sb_pos_core/5, xa_air_opt_l_sc_build_mut_set/3, xa_air_opt_l_sc_imm_ok_p/6, xa_word_l_fold_storex_add/5, xa_air_opt_kb_low_step/2, xa_air_opt_kb_align_lo/2, xa_air_opt_kb_align_hi/2, xa_air_opt_dp_fast_sub/9, xa_air_ipa2_scan_data/2, xa_air_ipa_plist_mod/2, xa_air_ipa_lr_rng_join/3, xa_air_ipa_lr_rng_ok_p/2, xa_air_ipa_lr_val_rng/2, xa_air_ipa_lr_edge_rm/4, xa_air_ipa_lr_load_entry/8, xa_air_ipa_lr_load_bp/8, xa_air_ipa_lr_merge_call/11, xa_air_ipa_lr_merge_site/9, xa_air_ipa_lr_pris/2, xa_air_ipa_lr_round/18, xa_air_ipa_lr_narrow/11, xa_air_ipa_lr_drop_rng/2, xa_air_ipa_lr_stamp_ps/7, xa_air_ipa_lr_stamp_blks/11, xa_air_ipa_len_range_l_mod/2, xa_air_ipa_svnm_x64_clean/3, xa_air_ipa_svnm_promote_x64/1, xa_air_opt_l_sc_sr_cascade/8, xa_air_r2u64_tq_blks/5, xa_air_r2u64_gd_bad/8, xa_air_r2u64_eqb/9, xa_air_r2u64_ucnt_ops/2, xa_air_r2u64_ucnt_blks/5, xa_air_r2u64_gvc/4, xa_air_r2u64_gplan/11]).
+-export([xa_air_opt_l_const_alloc_size/1, xa_air_opt_l_coalesce_barrier_p/1, xa_air_opt_l_strip_batch_attrs/1, xa_air_opt_l_clear_batch_inst/1, xa_air_opt_l_mark_batch_insts/5, xa_air_opt_l_flush_batch/4, xa_air_opt_l_flush_members/2, xa_air_opt_l_scan_coalesce/7, xa_air_opt_l_has_batch_attr_p/3, xa_air_opt_l_coalesce_blk/1, xa_air_opt_l_coalesce_blks/5, xa_air_opt_l_passthru_target/1, xa_air_opt_l_build_pt_cbr_maps/6, xa_air_opt_l_pt_cbr_scan/7, xa_air_opt_l_cbr_want_names/3, xa_air_opt_l_cbr_single_slots_p/3, xa_air_opt_l_cbr_collect_ex/5, xa_air_opt_l_pt_cbr_maps/2, xa_air_opt_l_scan_pred_selects/6, xa_air_opt_l_resolve_blkref/4, xa_air_opt_l_thread_op/2, xa_air_opt_l_thread_ops/4, xa_air_opt_l_thread_br_arm/5, xa_air_opt_l_thread_cbr_term/4, xa_air_opt_l_thread_term/4, xa_air_opt_l_thread_insts/6, xa_air_opt_l_thread_blks_opt/8, xa_air_opt_l_jump_thread_core_opt/2, xa_air_opt_l_jump_thread_core/1, xa_air_opt_l_cfg_dce/1, xa_air_opt_l_sbpos_rt_gated_p/1, xa_air_opt_l_sbpos_rt_pure_p/1, xa_air_opt_l_sbpos_safe_op_p/1, xa_air_opt_l_sbpos_tc_sb_p/3, xa_air_opt_l_sbpos_var_imm/2, xa_air_opt_l_sbpos_gt0_var/2, xa_air_opt_l_sbpos_nth_var_name/2, xa_air_opt_l_sbpos_maybe_put/2, xa_air_opt_l_sbpos_rt_nz_args/4, xa_air_opt_l_sbpos_rt_fix_ret_p/1, xa_air_opt_l_sbpos_op_is_fix_p/3, xa_air_opt_l_sbpos_def_adds_fix_p/3, xa_air_opt_l_sbpos_init_fix_v_params/2, xa_air_opt_l_sbpos_prescan_rpo/9, xa_air_opt_l_sbpos_map_inter/2, xa_air_opt_l_sbpos_map_eq_p/2, xa_air_opt_l_sbpos_meet/2, xa_air_opt_l_sbpos_state_eq_p/2, xa_air_opt_l_sbpos_xfer_insts/11, xa_air_opt_l_sbpos_del_params/2, xa_air_opt_l_sbpos_bind_params_loop/4, xa_air_opt_l_sbpos_with_edge_params/3, xa_air_opt_l_sbpos_clear_edge_params/2, xa_air_opt_l_sbpos_br_arm_state/6, xa_air_opt_l_sbpos_meet_sw_edges/7, xa_air_opt_l_sbpos_meet_pred_edges/7, xa_air_opt_l_sbpos_meet_preds/8, xa_air_opt_l_sbpos_bot_init/1, xa_air_opt_l_sbpos_fixpoint/10, xa_air_opt_l_sbpos_pos_proven_p/6, xa_air_opt_l_sbpos_rw_insts/13, xa_air_opt_l_sbpos_rw_rpo/6, xa_air_opt_l_append_blks/5, xa_air_opt_l_sbpos_ops_use2_p/3, xa_air_opt_l_sbpos_ssa_clash_p/7, xa_air_opt_l_sbpos_used_other_p/6, xa_air_opt_l_sbpos_is_sbtrap_blk_p/2, xa_air_opt_l_sbpos_pred_sb_mix/8, xa_air_opt_l_sbpos_mk_pre_params/5, xa_air_opt_l_sbpos_redir_preds/8, xa_air_opt_l_sb_pos_core/5, xa_air_opt_l_sc_build_mut_set/3, xa_air_opt_l_sc_imm_ok_p/6, xa_word_l_fold_storex_add/5, xa_air_opt_kb_low_step/2, xa_air_opt_kb_align_lo/2, xa_air_opt_kb_align_hi/2, xa_air_opt_dp_fast_sub/9, xa_air_ipa2_scan_data/2, xa_air_ipa_plist_mod/2, xa_air_ipa_lr_rng_join/3, xa_air_ipa_lr_rng_ok_p/2, xa_air_ipa_lr_val_rng/2, xa_air_ipa_lr_edge_rm/4, xa_air_ipa_lr_load_entry/8, xa_air_ipa_lr_load_bp/8, xa_air_ipa_lr_merge_call/11, xa_air_ipa_lr_merge_site/9, xa_air_ipa_lr_pris/2, xa_air_ipa_lr_round/18, xa_air_ipa_lr_narrow/11, xa_air_ipa_lr_drop_rng/2, xa_air_ipa_lr_stamp_ps/7, xa_air_ipa_lr_stamp_blks/11, xa_air_ipa_len_range_l_mod/2, xa_air_ipa_svnm_x64_rt_map/0, xa_air_ipa_svnm_x64_clean/3, xa_air_ipa_svnm_x64_clean_map/1, xa_air_ipa_svnm_promote_x64/1, xa_air_opt_l_sc_sr_cascade/8, xa_air_r2u64_tq_blks/5, xa_air_r2u64_gd_bad/8, xa_air_r2u64_eqb/9, xa_air_r2u64_ucnt_ops/2, xa_air_r2u64_ucnt_blks/5, xa_air_r2u64_gvc/4, xa_air_r2u64_gplan/11]).
 
 %% src/xa_air_opt_airl_a2.aln -- AIR-L Allocation Coalescing and Jump Threading (companion shard of src/xa_air_opt_airl_a.aln)
 %% Allocation Coalescing (straight-line barrier-free runs, total <= YOUNG_MAX=32768)
@@ -3397,11 +3397,10 @@ xa_air_opt_dp_fast_sub(One, Op, Dty, Args, Facts, Attrs, Valtbl, PtrM, AddM0) ->
             end,
             K = case (not (K0 =:= nil orelse K0 =:= [])) of
                 true -> K0;
-                false ->
-                    case al_truthy(xa_air_dp_vec_kind_p(Rfs)) of
-                        true -> xa_air_dp_len_is_fact(Rfs);
-                        false -> nil
-                    end
+                false -> case al_truthy(xa_air_dp_vec_kind_p(Rfs)) of
+                    true -> xa_air_dp_len_is_fact(Rfs);
+                    false -> nil
+                end
             end,
             case (not (K =:= nil orelse K =:= [])) of
                 true -> al_cons(imm, K);
@@ -6909,19 +6908,212 @@ xa_air_ipa_len_range_l_mod(Fns, ModData) ->
     end.
 
 %% ---- 5. Callee-Clean x86-64 `"sv-nomv"` Promotion ----
-%% Strict allowlist of runtime entries proven single-value and `gs:[224]`-neutral (either audited `peep-rt-sv-p`
-%% or noreturn fatal traps / pure scalar `rt_w1d_vec_writable`).
+%% Audited single-value, non-closure runtime entries guaranteed never to write a non-zero `gs:[224]` MV marker.
+%% Excludes all closure/HOF/JIT/try/parallel/unwind/MV entries (`rt_call_clo*`, `rt_apply*`, `rt_b_apply`,
+%% `rt_b_funcall`, `rt_b_xa_*`, `rt_b_map_fold`, `rt_b_pvec_fold`, `rt_b_pmap*`, `rt_b_pfold*`, `rt_ffi_f64_dot_norm_ptr`,
+%% `rt_unwind_return`, `rt_tail_guard`, `rt_w2s_*`, `rt_w2p_*`, `rt_pool_*`, `rt_acr_*`).
 % local
-xa_air_ipa_svnm_x64_rt_ok_p(Rtn) ->
+xa_air_ipa_svnm_rt_set(Xs, M) ->
+    case (Xs =:= nil orelse Xs =:= []) of
+        true -> M;
+        false -> xa_air_ipa_svnm_rt_set(al_cdr(Xs), al_put(M, al_car(Xs), true))
+    end.
+
+%% O(1) membership map of audited single-value non-closure runtime entries (built once per module pass).
+xa_air_ipa_svnm_x64_rt_map() ->
+    xa_air_ipa_svnm_rt_set(
+        [
+            "rt_prim_oob",
+            "rt_prim_oob_val",
+            "rt_err_i32_rng",
+            "rt_err_u8_rng",
+            "rt_err_type",
+            "rt_err_type_val",
+            "rt_err_pair",
+            "rt_err_pair_val",
+            "rt_err_not_num",
+            "rt_err_not_num_val",
+            "rt_err_not_str",
+            "rt_err_not_str_val",
+            "rt_err_not_vec",
+            "rt_err_arity",
+            "rt_err_notfn",
+            "rt_err_i64_val",
+            "rt_err_len_type",
+            "rt_err_str_big",
+            "rt_div_zero",
+            "rt_sb_stack_err",
+            "rt_sb_cap_err",
+            "rt_b_error",
+            "rt_fatal_str",
+            "rt_rem_slot",
+            "rt_alloc",
+            "rt_alloc_slow",
+            "rt_alloc_clo",
+            "rt_cons_slow",
+            "rt_str_alloc",
+            "rt_str_alloc_slow",
+            "rt_vec_slow",
+            "rt_f64_box",
+            "rt_i64_to_val",
+            "rt_val_to_i64",
+            "rt_val_to_raw_i64",
+            "rt_try_unbox_i64",
+            "rt_w1d_vec_writable",
+            "rt_w1d_in_nursery",
+            "rt_arena_enter",
+            "rt_arena_exit",
+            "rt_b_car",
+            "rt_b_cdr",
+            "rt_b_list",
+            "rt_b_length",
+            "rt_b_len",
+            "rt_b_nth",
+            "rt_b_elt",
+            "rt_b_append",
+            "rt_b_member",
+            "rt_b_assoc",
+            "rt_b_vec",
+            "rt_b_vec_len",
+            "rt_b_vec_set",
+            "rt_fbip_vec_set",
+            "rt_b_list_to_vec",
+            "rt_b_put",
+            "rt_b_make_map",
+            "rt_b_map_has",
+            "rt_b_map_del",
+            "rt_b_map_keys",
+            "rt_b_map_len",
+            "rt_fbip_map_put",
+            "rt_b_string_length",
+            "rt_b_string_append",
+            "rt_b_string_join",
+            "rt_b_string_ref",
+            "rt_b_char_code",
+            "rt_b_char_code_at",
+            "rt_b_string_downcase",
+            "rt_b_string_eq_at",
+            "rt_b_string_find",
+            "rt_b_symbol_to_string",
+            "rt_b_string_to_symbol",
+            "rt_b_number_to_string",
+            "rt_b_string_to_number",
+            "rt_b_int",
+            "rt_b_str",
+            "rt_b_sym",
+            "rt_b_f64",
+            "rt_b_format_sexp",
+            "rt_b_format_program",
+            "rt_b_parse_lisp",
+            "rt_b_print",
+            "rt_b_print_str",
+            "rt_b_print_err",
+            "rt_b_print_err_str",
+            "rt_b_write_stdout",
+            "rt_b_read_file",
+            "rt_b_write_file",
+            "rt_b_read_line",
+            "rt_b_bytes_write_file",
+            "rt_b_write_elf_raw",
+            "rt_b_sys_time_ns",
+            "rt_b_sys_wall_seconds",
+            "rt_b_sys_argv",
+            "rt_b_cli_args",
+            "rt_b_sys_stat",
+            "rt_b_sys_exec",
+            "rt_b_add",
+            "rt_b_sub",
+            "rt_b_mul",
+            "rt_b_lt",
+            "rt_b_gt",
+            "rt_b_le",
+            "rt_b_ge",
+            "rt_b_num_eq",
+            "rt_b_numberp",
+            "rt_b_null",
+            "rt_b_not",
+            "rt_b_pairp",
+            "rt_b_symbolp",
+            "rt_b_stringp",
+            "rt_b_functionp",
+            "rt_b_vecp",
+            "rt_b_eq",
+            "rt_b_fx_add",
+            "rt_b_fx_sub",
+            "rt_b_fx_mul",
+            "rt_b_fx_div",
+            "rt_b_fx_mod",
+            "rt_b_fx_lt",
+            "rt_b_fx_gt",
+            "rt_b_fx_le",
+            "rt_b_fx_ge",
+            "rt_b_fx_eq",
+            "rt_b_fxand",
+            "rt_b_fxor",
+            "rt_b_fxxor",
+            "rt_b_fxshl",
+            "rt_b_fxshr",
+            "rt_b_fxmulhi",
+            "rt_b_i64_vec_make",
+            "rt_b_i64_vec_len",
+            "rt_b_i64_vec_ref",
+            "rt_b_i64_vec_set",
+            "rt_fbip_i64_vec_set",
+            "rt_b_i32_vec_make",
+            "rt_b_i32_vec_len",
+            "rt_b_i32_vec_ref",
+            "rt_b_i32_vec_set",
+            "rt_fbip_i32_vec_set",
+            "rt_b_u8_vec_make",
+            "rt_b_u8_vec_len",
+            "rt_b_u8_vec_ref",
+            "rt_b_u8_vec_set",
+            "rt_fbip_u8_vec_set",
+            "rt_b_u8_vec_copy",
+            "rt_fbip_u8_vec_copy",
+            "rt_b_f64_vec_make",
+            "rt_b_f64_vec_len",
+            "rt_b_f64_vec_ref",
+            "rt_b_f64_vec_set",
+            "rt_fbip_f64_vec_set",
+            "rt_b_f32_vec_make",
+            "rt_b_f32_vec_len",
+            "rt_b_f32_vec_ref",
+            "rt_b_f32_vec_set",
+            "rt_fbip_f32_vec_set",
+            "rt_b_strbuf_make",
+            "rt_b_strbuf_push",
+            "rt_b_strbuf_push_byte",
+            "rt_b_strbuf_finish",
+            "rt_fbip_strbuf_push",
+            "rt_fbip_strbuf_push_byte",
+            "rt_b_bytes_len",
+            "rt_b_bytes_byte",
+            "rt_b_bytes_concat",
+            "rt_b_bytes_u32",
+            "rt_b_bytes_u64",
+            "rt_b_bytes_from_str",
+            "rt_b_bytes_to_str",
+            "rt_b_bytes_sub",
+            "rt_b_pvec_make",
+            "rt_b_pvec_len",
+            "rt_b_pvec_get",
+            "rt_b_pvec_set",
+            "rt_b_pvec_push",
+            "rt_b_slice_len",
+            "rt_b_slice_ref",
+            "rt_b_slice_to_string"
+        ],
+        #{}
+    ).
+
+%% Strict O(1) allowlist check for runtime entries proven single-value and `gs:[224]`-neutral.
+% local
+xa_air_ipa_svnm_x64_rt_ok_p(Rtn, RtM) ->
     case xa_be_x64_peep_rt_sv_p(Rtn) of
         AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
         _ ->
-            ((Rtn =:= "rt_prim_oob") orelse
-                (Rtn =:= "rt_err_i32_rng") orelse
-                (Rtn =:= "rt_err_u8_rng") orelse
-                (Rtn =:= "rt_err_type") orelse
-                (Rtn =:= "rt_err_pair") orelse
-                (Rtn =:= "rt_w1d_vec_writable"))
+            maps:is_key(Rtn, RtM)
     end.
 
 %% Record callee `tgt` and, for a W13-C worker symbol, its checked fallback partner in `deps`.
@@ -6936,8 +7128,8 @@ xa_air_ipa_svnm_add_dep(Tgt, Deps) ->
 %% Strict positive allowlist for instructions guaranteed never to dirty `gs:[224]`:
 %% non-TLS/non-syscall `l.*`, SIMD `v.*`, `h.const`, `h.refine`, direct `call`/`call.u`, and audited `call.rt`.
 % local
-% -spec xa_air_ipa_svnm_x64_insts(any(), integer(), integer(), any()) -> any().
-xa_air_ipa_svnm_x64_insts(Insts, I, N, Deps) ->
+% -spec xa_air_ipa_svnm_x64_insts(any(), integer(), integer(), any(), any()) -> any().
+xa_air_ipa_svnm_x64_insts(Insts, I, N, RtM, Deps) ->
     case ((Deps =:= bad) orelse (I >= N)) of
         true -> Deps;
         false ->
@@ -6951,6 +7143,7 @@ xa_air_ipa_svnm_x64_insts(Insts, I, N, Deps) ->
                             Insts,
                             al_wrap((I + 1)),
                             N,
+                            RtM,
                             xa_air_ipa_svnm_add_dep(al_str(xa_air_v_op_arg1(al_car(Args))), Deps)
                         );
                     false -> bad
@@ -6960,8 +7153,8 @@ xa_air_ipa_svnm_x64_insts(Insts, I, N, Deps) ->
                         true -> al_str(xa_air_v_op_arg1(al_car(Args)));
                         false -> nil
                     end,
-                    case ((not (Rtn =:= nil orelse Rtn =:= [])) andalso al_truthy(xa_air_ipa_svnm_x64_rt_ok_p(Rtn))) of
-                        true -> xa_air_ipa_svnm_x64_insts(Insts, al_wrap((I + 1)), N, Deps);
+                    case ((not (Rtn =:= nil orelse Rtn =:= [])) andalso al_truthy(xa_air_ipa_svnm_x64_rt_ok_p(Rtn, RtM))) of
+                        true -> xa_air_ipa_svnm_x64_insts(Insts, al_wrap((I + 1)), N, RtM, Deps);
                         false -> bad
                     end;
                     false -> case ((Op =:= "h.const") orelse
@@ -6973,9 +7166,9 @@ xa_air_ipa_svnm_x64_insts(Insts, I, N, Deps) ->
                                 (al_nth(0, Info) =:= "l") andalso
                                 (not (Op =:= "l.tc.store")) andalso
                                 (not (Op =:= "l.sys")) andalso
-                                (not (Op =:= "l.gc.poll")))
+                                (not (Op =:= "l.arena.exit")))
                         end)) of
-                        true -> xa_air_ipa_svnm_x64_insts(Insts, al_wrap((I + 1)), N, Deps);
+                        true -> xa_air_ipa_svnm_x64_insts(Insts, al_wrap((I + 1)), N, RtM, Deps);
                         false -> bad
                     end
                 end
@@ -6984,8 +7177,8 @@ xa_air_ipa_svnm_x64_insts(Insts, I, N, Deps) ->
 
 %% Strict positive allowlist for blocks/terminators guaranteed never to dirty `gs:[224]`.
 % local
-% -spec xa_air_ipa_svnm_x64_blks(any(), integer(), integer(), any(), any()) -> any().
-xa_air_ipa_svnm_x64_blks(Blks, B, Nb, RawMvP, Deps) ->
+% -spec xa_air_ipa_svnm_x64_blks(any(), integer(), integer(), any(), any(), any()) -> any().
+xa_air_ipa_svnm_x64_blks(Blks, B, Nb, RawMvP, RtM, Deps) ->
     case ((Deps =:= bad) orelse (B >= Nb)) of
         true -> Deps;
         false ->
@@ -6993,7 +7186,7 @@ xa_air_ipa_svnm_x64_blks(Blks, B, Nb, RawMvP, Deps) ->
             Insts = xa_air_blk_insts(Blk),
             D1 = case al_truthy(xa_air_v_has_attr_p(xa_air_blk_attrs(Blk), "handler")) of
                 true -> bad;
-                false -> xa_air_ipa_svnm_x64_insts(Insts, 0, al_len(Insts), Deps)
+                false -> xa_air_ipa_svnm_x64_insts(Insts, 0, al_len(Insts), RtM, Deps)
             end,
             Tm = xa_air_blk_term(Blk),
             Top = case (Tm =:= nil orelse Tm =:= []) of
@@ -7028,12 +7221,12 @@ xa_air_ipa_svnm_x64_blks(Blks, B, Nb, RawMvP, Deps) ->
                     end
                 end
             end,
-            xa_air_ipa_svnm_x64_blks(Blks, al_wrap((B + 1)), Nb, RawMvP, D2)
+            xa_air_ipa_svnm_x64_blks(Blks, al_wrap((B + 1)), Nb, RawMvP, RtM, D2)
     end.
 
 %% Seed `(clean-m deps-al)` for all non-empty single-value (or `raw-mv` `<= 4` ret) functions whose direct body cannot dirty `gs:[224]`.
 % local
-xa_air_ipa_svnm_x64_seed(Fns, CleanM, DepsAl) ->
+xa_air_ipa_svnm_x64_seed(Fns, RtM, CleanM, DepsAl) ->
     case (Fns =:= nil orelse Fns =:= []) of
         true -> al_cons(CleanM, DepsAl);
         false ->
@@ -7056,14 +7249,15 @@ xa_air_ipa_svnm_x64_seed(Fns, CleanM, DepsAl) ->
                 false -> nil
             end,
             Ds = case al_truthy(SvP) of
-                true -> xa_air_ipa_svnm_x64_blks(Blks, 0, Nb, RawMvP, nil);
+                true -> xa_air_ipa_svnm_x64_blks(Blks, 0, Nb, RawMvP, RtM, nil);
                 false -> bad
             end,
             case (Ds =:= bad) of
-                true -> xa_air_ipa_svnm_x64_seed(al_cdr(Fns), CleanM, DepsAl);
+                true -> xa_air_ipa_svnm_x64_seed(al_cdr(Fns), RtM, CleanM, DepsAl);
                 false ->
                     xa_air_ipa_svnm_x64_seed(
                         al_cdr(Fns),
+                        RtM,
                         al_put(CleanM, Nm, true),
                         case (Ds =:= nil orelse Ds =:= []) of
                             true -> DepsAl;
@@ -7097,9 +7291,7 @@ xa_air_ipa_svnm_x64_prune(Al, CleanM, Keep, Chg) ->
 %% Promote `"sv-nomv-a64"` functions into x86-64 `"sv-nomv"` `ok-m` when every transitive callee is single-value
 %% clean (so the function can never leave a non-zero `gs:[224]` marker and has zero MV callers).
 xa_air_ipa_svnm_x64_clean(Fns, A64M, OkM) ->
-    Sd = xa_air_ipa_svnm_x64_seed(Fns, #{}, nil),
-    CleanM = xa_air_ipa_svnm_x64_prune(al_cdr(Sd), al_car(Sd), nil, nil),
-    xa_air_ipa_svnm_x64_merge(maps:keys(A64M), CleanM, OkM).
+    xa_air_ipa_svnm_x64_merge(maps:keys(A64M), xa_air_ipa_svnm_x64_clean_map(Fns), OkM).
 
 %% Add every key of `a64-m` present in `clean-m` into `ok-m`.
 % local
@@ -7129,12 +7321,15 @@ xa_air_ipa_svnm_upgrade_attrs(Attrs, Acc) ->
         end
     end.
 
+%% Compute the greatest-fixpoint map of functions whose transitive call graph never writes a non-zero `gs:[224]`.
+xa_air_ipa_svnm_x64_clean_map(Fns) ->
+    Sd = xa_air_ipa_svnm_x64_seed(Fns, xa_air_ipa_svnm_x64_rt_map(), #{}, nil),
+    xa_air_ipa_svnm_x64_prune(al_cdr(Sd), al_car(Sd), nil, nil).
+
 %% Post-PTW pass upgrading `"sv-nomv-a64"` functions (incl. freshly expanded `nogc` `__pwf` twins) to `"sv-nomv"`
 %% once their transitive call graph is proven single-value clean.
 xa_air_ipa_svnm_promote_x64(Fns) ->
-    Sd = xa_air_ipa_svnm_x64_seed(Fns, #{}, nil),
-    CleanM = xa_air_ipa_svnm_x64_prune(al_cdr(Sd), al_car(Sd), nil, nil),
-    xa_air_ipa_svnm_promote_loop(Fns, CleanM, nil).
+    xa_air_ipa_svnm_promote_loop(Fns, xa_air_ipa_svnm_x64_clean_map(Fns), nil).
 
 %% Upgrade each `"sv-nomv-a64"` function proven single-value clean in `clean-m` to `"sv-nomv"`.
 % local

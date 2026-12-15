@@ -181,9 +181,9 @@ func alDel(m any, k any) map[any]any {
 	return out
 }
 
-// Smallest cons-cell count shipped as a global-DAG static image; 16 packs medium quoted lists off the startup heap.
+// Smallest cons-cell count shipped as a global-DAG static image; 4 packs small quoted lists off `xa_init_program`.
 func xaQsMinCells() any {
-	return 16
+	return 4
 }
 
 // Whether the global static quote DAG totals 64Ki+ cells, the compiler-sized case `xa-qs-prefault-ir` serves.
@@ -296,8 +296,15 @@ func xaQsRewriteIr(ir any, lbls any, acc any) any {
 // local
 func xaQsAtomInfo(x any, qmod any, wideM any, wideRev any, nwide any) any {
 	if f64p(x) {
-		pr := xaCmodAddQuote(x, qmod)
-		return []any{xaObjSym("xq_", alHead(pr), alTail(pr)), 2, alTail(pr), wideM, wideRev, nwide}
+		fk := alCat("f64:", alStr(xaBeA64F64ToBits(x)))
+		hit := alGet(wideM, fk)
+		if (!(hit == nil)) {
+			return []any{hit, 2, qmod, wideM, wideRev, nwide}
+		} else {
+			pr := xaCmodAddQuote(x, qmod)
+			lbl := xaObjSym("xq_", alHead(pr), alTail(pr))
+			return []any{lbl, 2, alTail(pr), alPut(wideM, fk, lbl), wideRev, nwide}
+		}
 	} else if numberp(x) {
 		if alTruthy(xaFixnumFits(x)) {
 			hit := alGet(wideM, x)

@@ -3247,6 +3247,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       const auto d_sp = xa_air_split_top_defs(al_nth(int64_t{1}, al_tail(sr)), top_fn, nullptr, nullptr);
       const auto defs = al_head(d_sp);
       const auto top_defs = al_tail(d_sp);
+      const auto fn_lbl_map0_2 = al_put(fn_lbl_map0, al_sym("xa-mv-excl-map"), xa_air_m4b_build_mv_excl_map(defs, top_defs));
       const auto pre_jit_p = xa_air_m4b_pre_jit_p(cmod0);
       const auto cmodp = xa_par_preintern_loop(
         xa_cmod_xcmtops(cmod0),
@@ -3301,7 +3302,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
           id0,
           cmodw,
           fn_sigs,
-          fn_lbl_map0,
+          fn_lbl_map0_2,
           top_fn,
           wopts,
           al_sym("def"),
@@ -3318,7 +3319,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
               top_defs,
               cmodw,
               fn_sigs,
-              fn_lbl_map0,
+              fn_lbl_map0_2,
               top_fn,
               wopts
             ));
@@ -3335,7 +3336,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
               al_head(u_chunks),
               cmodw,
               fn_sigs,
-              fn_lbl_map0,
+              fn_lbl_map0_2,
               top_fn,
               wopts_rc
             ), xa_air_m4b_mk_def_tasks(
@@ -3344,7 +3345,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
               id0,
               cmodw,
               fn_sigs,
-              fn_lbl_map0,
+              fn_lbl_map0_2,
               top_fn,
               wopts,
               nullptr,
@@ -3357,7 +3358,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
               id0,
               cmodw,
               fn_sigs,
-              fn_lbl_map0,
+              fn_lbl_map0_2,
               top_fn,
               wopts,
               nullptr,
@@ -3379,7 +3380,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
                     top_defs,
                     cmodw,
                     fn_sigs,
-                    fn_lbl_map0,
+                    fn_lbl_map0_2,
                     top_fn,
                     wopts
                   )
@@ -6810,7 +6811,8 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   const auto f0 = xa_air_wproof_l_check_pre_ipa(mid, nullptr);
   const auto f1 = xa_air_ipa_len_range_l_mod(f0, mod_data);
   const auto f1b = xa_air_opt_l_inline_ro_loop_fns(f1);
-  const auto f2 = al_if((al_truthy(o2_p) && al_truthy(xa_air_any_o2_non_size_p(f1b))), [&]() { return xa_air_ipa_svnm_promote_x64(f1b); }, [&]() { return f1b; });
+  const auto f2a = al_if((al_truthy(o2_p) && al_truthy(xa_air_any_o2_non_size_p(f1b))), [&]() { return xa_air_ipa_svnm_promote_x64(f1b); }, [&]() { return f1b; });
+  const auto f2 = xa_air_ipa_svnm_tag_clean_x64(f2a);
   const auto ro_fns = xa_air_pwf_ro_fns(f2, AlMap{});
   const auto f2p = al_if((al_truthy(o2_p) && (xa_list_len(f2) >= int64_t{8})), [&]() { return xa_air_m4b_par_map_ord(f2, al_sym("lpost"), ro_fns, int64_t{16}); }, [&]() { return xa_air_m4b_seq_lpost_loop(f2, ro_fns, nullptr); });
   const auto f3 = xa_air_opt_l_inline_straight_mod(f2p);

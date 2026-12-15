@@ -5,6 +5,7 @@
   (import result :as r)
   (import json_scan :as utf8)
   (import crypto :as crypto)
+  (import base64 :as b64)
   (import cidr :as ip)
   (import uri :as uri)
   (export asn1-opts asn1opts-p asn1opts-max-bytes asn1opts-max-depth asn1opts-max-nodes
@@ -112,14 +113,11 @@
   ;; Bound high-tag arithmetic independently of the payload size.
   (def- tag-ceiling () -> i64 4503599627370495)
 
-  ;; Reject reserved/unsupported universal types and primitive/constructed form mismatches.
+  ;; Reject reserved/unsupported universal types and primitive/constructed form mismatches via O(1) bitmasks.
   (def- form-ok? ((class i64) (tag i64) (constructed bool)) -> bool
     (or (fx> class 0)
-        (if constructed
-          (case tag ((8 11 16 17 29) t) (else nil))
-          (case tag
-            ((1 2 3 4 5 6 7 9 10 12 13 14 18 19 20 21 22 23 24 25 26 27 28 30 31 32 33 34 35 36) t)
-            (else nil)))))
+        (and (fx>= tag 0) (fx<= tag 36)
+             (not (fx= (fxand (fxshr (if constructed 537069824 136901850878) tag) 1) 0)))))
 
   ;; Check a handle shallowly; recursive validation is deferred to the bounded encoder.
   (def (asn1-node-p a) ((v a)) -> bool
@@ -171,10 +169,10 @@
       (let ((b (byte s i)))
         (and (not (and fresh (fx= b 128))) (arcs-ok? s (fx+ i 1) end (fx< b 128))))))
 
-  ;; Recognize PrintableString's fixed repertoire, not the host locale.
+  ;; Recognize PrintableString's fixed repertoire via O(1) range + 32-bit mask (zero 12-way case).
   (def- printable? ((b i64)) -> bool
-    (or (between? b 65 90) (between? b 97 122) (between? b 48 57)
-        (case b ((32 39 40 41 43 44 45 46 47 58 61 63) t) (else nil))))
+    (or (between? b 97 122) (between? b 65 90)
+        (and (between? b 32 63) (not (fx= (fxand (fxshr 2818571137 (fx- b 32)) 1) 0)))))
 
   ;; Check NumericString bytes (space or ASCII digits) within [i, end).
   (def- numeric-ok? ((s str) (i i64) (end i64)) -> bool
@@ -222,31 +220,35 @@
           (and (fx<= hi 16) (not (and (fx= hi 0) (between? lo 55296 57343)))
                (wide-ok? s (fx+ i width) end width)))))
 
+  ;; Inline ASCII two-digit parser (0..99, or -1 if either byte is not '0'..'9').
+  (defmacro d2-m (s i)
+    `(let* ((i# ,i) (da# (fx- (byte ,s i#) 48)) (db# (fx- (byte ,s (fx+ i# 1)) 48)))
+       (if (and (fx>= da# 0) (fx<= da# 9) (fx>= db# 0) (fx<= db# 9)) (fx+ (fx* da# 10) db#) -1)))
+
   ;; Parse a pair of ASCII decimal digits without accepting whitespace or signs.
   (def- digits2 ((s str) (i i64)) -> i64
-    (let ((a (byte s i)) (b (byte s (fx+ i 1))))
-      (if (and (between? a 48 57) (between? b 48 57)) (fx+ (fx* (fx- a 48) 10) (fx- b 48)) -1)))
+    (d2-m s i))
 
-  ;; Number of days in a proleptic Gregorian month.
+  ;; Number of days in a proleptic Gregorian month (bit-test leap check avoids 3 divisions on non-Feb months).
   (def- days-in-month ((y i64) (m i64)) -> i64
-    (case m
-      (2 (if (and (fx= 0 (fxmod y 4)) (or (not (fx= 0 (fxmod y 100))) (fx= 0 (fxmod y 400)))) 29 28))
-      ((4 6 9 11) 30)
-      ((1 3 5 7 8 10 12) 31)
-      (else 0)))
+    (cond
+      ((or (fx< m 1) (fx> m 12)) 0)
+      ((fx= m 2) (if (and (fx= (fxand y 3) 0) (or (not (fx= (fxmod y 100) 0)) (fx= (fxmod y 400) 0))) 29 28))
+      ((not (fx= (fxand (fxshr 5546 m) 1) 0)) 31)
+      (t 30)))
 
-  ;; Validate the mandatory seconds and UTC suffix and reject impossible calendar dates.
+  ;; Validate the mandatory seconds and UTC suffix and reject impossible calendar dates (all digit pairs inline).
   (def- time-ok? ((s str) (i i64) (end i64) (utc bool)) -> bool
     (let ((expected (if utc 13 15)))
       (and (fx= (fx- end i) expected) (fx= (byte s (fx- end 1)) 90)
-           (let* ((a (digits2 s i)) (b (if utc 0 (digits2 s (fx+ i 2))))
+           (let* ((a (d2-m s i)) (b (if utc 0 (d2-m s (fx+ i 2))))
                   (y (if utc (fx+ (if (fx>= a 50) 1900 2000) a) (fx+ (fx* a 100) b)))
-                  (p (fx+ i (if utc 2 4))))
+                  (p (fx+ i (if utc 2 4)))
+                  (mo (d2-m s p)) (dy (d2-m s (fx+ p 2)))
+                  (hr (d2-m s (fx+ p 4))) (mi (d2-m s (fx+ p 6))) (sc (d2-m s (fx+ p 8))))
              (and (fx>= a 0) (fx>= b 0) (fx> y 0)
-                  (between? (digits2 s (fx+ p 2)) 1 (days-in-month y (digits2 s p)))
-                  (between? (digits2 s (fx+ p 4)) 0 23)
-                  (between? (digits2 s (fx+ p 6)) 0 59)
-                  (between? (digits2 s (fx+ p 8)) 0 59))))))
+                  (fx>= dy 1) (fx<= dy (days-in-month y mo))
+                  (fx>= hr 0) (fx<= hr 23) (fx>= mi 0) (fx<= mi 59) (fx>= sc 0) (fx<= sc 59))))))
 
   ;; Advance across a bounded ASCII digit run without constructing its numeric value.
   (def- digit-end ((s str) (i i64) (end i64)) -> i64
@@ -453,11 +455,8 @@
   (def- field-key ((c i64) (n i64)) -> i64
     (fx+ (fxshl c 52) n))
 
-  ;; Immutable header of an open constructed TLV on the explicit decoder stack.
-  (struct ReadCtx (cstart i64) (q i64) (class i64) (tag i64) (depth i64) (ordered bool))
-
-  ;; Saved sibling progress of an enclosing constructed TLV while decoding a nested child.
-  (struct ReadFrame (ctx ReadCtx) (prev i64) (key i64) (acc (list Der)))
+  ;; Open constructed TLV on the explicit decoder stack (4 slots, zero ReadCtx: cpend=cstart|(pend<<27), ctag=tag|(c<<52)|(ord<<54)).
+  (struct ReadFrame (cpend i64) (ctag i64) (pk i64) (acc (list Der)))
 
   ;; Parse one definite-length TLV header at p within end, returning (class tag constructed body q) or q=-1.
   (def- parse-tlv-hdr ((s str) (p i64) (end i64)) -> (values i64 i64 bool i64 i64)
@@ -485,66 +484,112 @@
   (def- bad-constructed? ((class i64) (tag i64) (xs (list Der))) -> bool
     (and (fx= class 0) (not (or (fx= tag 16) (fx= tag 17))) (not (constructed-ok? class tag xs))))
 
-  ;; Self-tail-recursive DER TLV decoder (phase 0 enter TLV, phase 1 attach child to active parent).
-  (def- read-loop ((phase i64) (s str) (p i64) (end i64) (depth i64) (nodes i64) (fields bool)
-                   (val (? Der)) (vstart i64) (vend i64) (ctx (? ReadCtx)) (prev i64) (key i64)
-                   (acc (list Der)) (stk (list ReadFrame))) -> (values (? Der) i64 i64)
-    (cond
-      ((fx= phase 1)
-       (let* (((c ReadCtx) (cast ctx))
-              ((v Der) (cast val))
-              (ordered (readctx-ordered c))
-              (next-key (if (and ordered fields) (field-key (der-class v) (der-tag v)) 0)))
-         (if (and ordered (fx>= prev 0)
-                  (if fields (fx>= key next-key) (fx> (byte-order s prev vstart s vstart vend) 0)))
-           (values nil -1 nodes)
-           (let ((acc1 (cons v acc)) (fq (readctx-q c)))
-             (if (fx= vend fq)
-               (let ((xs (if (null (cdr acc1)) acc1 (reverse acc1)))
-                     (fc (readctx-class c)) (ft (readctx-tag c)))
-                 (if (bad-constructed? fc ft xs)
-                   (values nil -1 nodes)
-                   (let ((node (make-der fc ft xs)))
-                     (if (null stk)
-                       (values node fq nodes)
-                       (let ((f (car stk)))
-                         (read-loop 1 s 0 0 0 nodes fields node (readctx-cstart c) fq
-                                    (readframe-ctx f) (readframe-prev f) (readframe-key f)
-                                    (readframe-acc f) (cdr stk)))))))
-               (read-loop 0 s vend fq (readctx-depth c) nodes fields nil 0 0
-                          c vstart next-key acc1 stk))))))
-      ((or (fx<= depth 0) (fx<= nodes 0)) (values nil -1 nodes))
-      (t
-       (let ((left (fx- nodes 1)))
-         (bind ((class i64) (tag i64) (constructed bool) (body i64) (q i64)) (parse-tlv-hdr s p end)
-           (cond
-             ((fx< q 0) (values nil -1 left))
-             ((not constructed)
-              (if (primitive-ok? s body q class tag)
-                (let ((v (make-der class tag (sub s body q))))
-                  (if (null ctx)
-                    (values v q left)
-                    (read-loop 1 s 0 0 0 left fields v p q ctx prev key acc stk)))
-                (values nil -1 left)))
-             ((fx= body q)
-              (if (bad-constructed? class tag nil)
-                (values nil -1 left)
-                (let ((v (make-der class tag nil)))
-                  (if (null ctx)
-                    (values v q left)
-                    (read-loop 1 s 0 0 0 left fields v p q ctx prev key acc stk)))))
-             (t
-              (let ((c2 (make-readctx p q class tag (fx- depth 1) (and (fx= class 0) (fx= tag 17))))
-                    (stk2 (if (null ctx) stk (cons (make-readframe (cast ctx) prev key acc) stk))))
-                (read-loop 0 s body q (fx- depth 1) left fields nil 0 0 c2 -1 -1 nil stk2)))))))))
+  ;; Self-tail-recursive frame closer (O(1) stack on Wasm32): attaches finished child v[vstart..vend) using parent pk,
+  ;; closes any completed enclosing frames, and returns (root, npe, nlim, npk, nacc, nstk) with npe < 0 on error.
+  (def- close-frames ((s str) (lim i64) (v Der) (vs-ve i64) (pk i64) (acc (list Der)) (stk (list ReadFrame)))
+                      -> (values (? Der) i64 i64 i64 (list Der) (list ReadFrame))
+    (if (null stk)
+      (values v (fxshr vs-ve 27) lim -1 nil nil)
+      (let* ((f (car stk)) (ctag (readframe-ctag f)) (cpend (readframe-cpend f))
+             (vstart (fxand vs-ve 134217727)) (vend (fxshr vs-ve 27))
+             (ordered (not (fx= (fxand ctag 18014398509481984) 0)))
+             (fields (not (fx= (fxand lim 1073741824) 0)))
+             (next-key (if (and ordered fields) (field-key (der-class v) (der-tag v)) 0)))
+        (if (and ordered (fx>= pk 0)
+                 (if fields (fx>= pk next-key) (fx> (byte-order s pk vstart s vstart vend) 0)))
+          (values nil -1 lim -1 nil nil)
+          (let ((acc1 (cons v acc)) (fq (fxshr cpend 27)))
+            (if (fx< vend fq)
+              (values nil (fxor vend (fxshl fq 27)) lim (if fields next-key vstart) acc1 stk)
+              (let ((xs (if (null (cdr acc1)) acc1 (reverse acc1)))
+                    (fc (fxand (fxshr ctag 52) 3)) (ft (fxand ctag 4503599627370495)))
+                (if (bad-constructed? fc ft xs)
+                  (values nil -1 lim -1 nil nil)
+                  (close-frames s (fx+ lim 1048576) (make-der fc ft xs) (fxor (fxand cpend 134217727) (fxshl fq 27))
+                                (readframe-pk f) (readframe-acc f) (cdr stk))))))))))
+
+  ;; Self-tail-recursive 6-reg DER TLV decoder (zero %gs:0x200 TLS spills, inline short TLV & unordered primitive attach).
+  ;; pe = p | (end << 27); lim = nodes | (depth << 20) | (fields << 30).
+  (def- read-der ((s str) (pe i64) (lim i64) (pk i64) (acc (list Der)) (stk (list ReadFrame))) -> (values (? Der) i64)
+    (let ((nodes (fxand lim 1048575)) (depth (fxand (fxshr lim 20) 1023)))
+      (if (or (fx<= depth 0) (fx<= nodes 0))
+        (values nil -1)
+        (let* ((p (fxand pe 134217727)) (end (fxshr pe 27)) (lim1 (fx- lim 1)))
+          (if (fx< (fx- end p) 2)
+            (values nil -1)
+            (let* ((b (byte s p)) (low (fxand b 31)) (lb (byte s (fx+ p 1))))
+              (if (and (fx< low 31) (fx< lb 128))
+                (let* ((class (fxshr b 6)) (constructed (not (fx= (fxand b 32) 0)))
+                       (body (fx+ p 2)) (q (fx+ body lb)))
+                  (cond
+                    ((or (fx> q end) (not (form-ok? class low constructed))) (values nil -1))
+                    ((not constructed)
+                     (if (not (primitive-ok? s body q class low))
+                       (values nil -1)
+                       (let ((v (make-der class low (if (fx= body q) "" (sub s body q)))))
+                         (cond
+                           ((null stk) (values v q))
+                           ((and (fx< q end) (fx= (fxand (readframe-ctag (car stk)) 18014398509481984) 0))
+                            (read-der s (fxor q (fxshl end 27)) lim1 -1 (cons v acc) stk))
+                           (t (bind ((root (? Der)) (npe i64) (nlim i64) (npk i64) (nacc (list Der)) (nstk (list ReadFrame)))
+                                    (close-frames s lim1 v (fxor p (fxshl q 27)) pk acc stk)
+                                (cond ((not (null root)) (values root npe))
+                                      ((fx< npe 0) (values nil -1))
+                                      (t (read-der s npe nlim npk nacc nstk)))))))))
+                    ((fx= body q)
+                     (if (bad-constructed? class low nil) (values nil -1)
+                       (let ((v (make-der class low nil)))
+                         (cond
+                           ((null stk) (values v q))
+                           ((and (fx< q end) (fx= (fxand (readframe-ctag (car stk)) 18014398509481984) 0))
+                            (read-der s (fxor q (fxshl end 27)) lim1 -1 (cons v acc) stk))
+                           (t (bind ((root (? Der)) (npe i64) (nlim i64) (npk i64) (nacc (list Der)) (nstk (list ReadFrame)))
+                                    (close-frames s lim1 v (fxor p (fxshl q 27)) pk acc stk)
+                                (cond ((not (null root)) (values root npe))
+                                      ((fx< npe 0) (values nil -1))
+                                      (t (read-der s npe nlim npk nacc nstk)))))))))
+                    (t (let* ((ord (if (and (fx= class 0) (fx= low 17)) 18014398509481984 0))
+                              (fr (make-readframe (fxor p (fxshl q 27)) (fxor low (fxor (fxshl class 52) ord)) pk acc)))
+                         (read-der s (fxor body (fxshl q 27)) (fx- lim1 1048576) -1 nil (cons fr stk))))))
+                (bind ((class i64) (tag i64) (constructed bool) (body i64) (q i64)) (parse-tlv-hdr s p end)
+                  (cond
+                    ((fx< q 0) (values nil -1))
+                    ((not constructed)
+                     (if (not (primitive-ok? s body q class tag))
+                       (values nil -1)
+                       (let ((v (make-der class tag (if (fx= body q) "" (sub s body q)))))
+                         (cond
+                           ((null stk) (values v q))
+                           ((and (fx< q end) (fx= (fxand (readframe-ctag (car stk)) 18014398509481984) 0))
+                            (read-der s (fxor q (fxshl end 27)) lim1 -1 (cons v acc) stk))
+                           (t (bind ((root (? Der)) (npe i64) (nlim i64) (npk i64) (nacc (list Der)) (nstk (list ReadFrame)))
+                                    (close-frames s lim1 v (fxor p (fxshl q 27)) pk acc stk)
+                                (cond ((not (null root)) (values root npe))
+                                      ((fx< npe 0) (values nil -1))
+                                      (t (read-der s npe nlim npk nacc nstk)))))))))
+                    ((fx= body q)
+                     (if (bad-constructed? class tag nil) (values nil -1)
+                       (let ((v (make-der class tag nil)))
+                         (cond
+                           ((null stk) (values v q))
+                           ((and (fx< q end) (fx= (fxand (readframe-ctag (car stk)) 18014398509481984) 0))
+                            (read-der s (fxor q (fxshl end 27)) lim1 -1 (cons v acc) stk))
+                           (t (bind ((root (? Der)) (npe i64) (nlim i64) (npk i64) (nacc (list Der)) (nstk (list ReadFrame)))
+                                    (close-frames s lim1 v (fxor p (fxshl q 27)) pk acc stk)
+                                (cond ((not (null root)) (values root npe))
+                                      ((fx< npe 0) (values nil -1))
+                                      (t (read-der s npe nlim npk nacc nstk)))))))))
+                    (t (let* ((ord (if (and (fx= class 0) (fx= tag 17)) 18014398509481984 0))
+                              (fr (make-readframe (fxor p (fxshl q 27)) (fxor tag (fxor (fxshl class 52) ord)) pk acc)))
+                         (read-der s (fxor body (fxshl q 27)) (fx- lim1 1048576) -1 nil (cons fr stk)))))))))))))
 
   ;; Read one definite-length TLV within its parent span with O(1) call stack.
-  (def- read-node ((s str) (p i64) (end i64) (depth i64) (nodes i64) (fields bool)) -> (values (? Der) i64 i64)
-    (read-loop 0 s p end depth nodes fields nil 0 0 nil -1 -1 nil nil))
+  (def- read-node ((s str) (p i64) (end i64) (depth i64) (nodes i64) (fields bool)) -> (values (? Der) i64)
+    (read-der s (fxor p (fxshl end 27)) (fxor nodes (fxor (fxshl depth 20) (if fields 1073741824 0))) -1 nil nil))
 
   ;; Decode under validated machine limits and insist on exact input exhaustion.
   (def- decode-bounded ((s str) (size i64) (depth i64) (nodes i64) (fields bool)) -> (? Der)
-    (bind (v (q i64) (_rem i64)) (read-node s 0 size depth nodes fields)
+    (bind (v (q i64)) (read-node s 0 size depth nodes fields)
       (if (fx= q size) v nil)))
 
   ;; Decode exactly one TLV within caller limits; never accept a BER envelope or trailing data.
@@ -794,10 +839,148 @@
         ((null body) next)
         (t (emit-work (cast body) nil next)))))
 
-  ;; Enforce expansion budgets before allocating the output buffer.
+  ;; Open constructed frame on the backwards DER encoder stack (3 slots: id-byte, start-used, parent remaining siblings).
+  (struct (EncFrame a) (id i64) (start-used i64) (parent-rem (list a)))
+
+  ;; Validate proper child list up to limit nodes and return its reverse; flags adjacent pointer-identical DAG nodes.
+  ;; Returns (values rev code): code 1=ok, 0=invalid (improper or >limit), 2=shared-DAG fallback to plan-node.
+  (def- (rev-kids-bounded a) ((xs a) (limit i64) (prev a) (acc (list a))) -> (values (list a) i64)
+    (cond
+      ((null xs) (values acc 1))
+      ((or (not (pairp xs)) (fx<= limit 0)) (values nil 0))
+      (t (let* (((pr (pair a a)) (cast xs)) (h (car pr)))
+           (if (or (null h) (eq h prev)) (values nil 2)
+             (rev-kids-bounded (cdr pr) (fx- limit 1) h (cons h acc)))))))
+
+  ;; Grow a right-aligned !u8-vec buffer when pos < need, preserving all already-written trailing bytes.
+  (def- grow-back-buf ((buf !u8-vec) (used i64) (need i64) (max-b i64)) -> !u8-vec
+    (let* ((cap (u8-vec-len buf)) (want (fx+ used need)) (dbl (fxshl cap 1))
+           (ncap0 (if (fx> dbl want) dbl want)) (ncap (if (fx> ncap0 max-b) max-b ncap0))
+           ((nb !u8-vec) (u8-vec-make ncap 0)))
+      (if (fx= used 0) nb (u8-vec-copy nb (fx- ncap used) buf (fx- cap used) used))))
+
+  ;; Write a long-length (>= 128) short-tag (< 31) DER header right-aligned ending at pos in buf.
+  (def- write-long-hdr-back ((buf !u8-vec) (pos i64) (id i64) (n i64)) -> !u8-vec
+    (cond
+      ((fx< n 256)
+       (u8-vec-set (u8-vec-set-u16 buf (fx- pos 3) (fxor id 33024)) (fx- pos 1) n))
+      ((fx< n 65536)
+       (u8-vec-set-u32 buf (fx- pos 4) (fxor id (fxor 33280 (fxor (fxshl (fxand n 65280) 8) (fxshl (fxand n 255) 24))))))
+      ((fx< n 16777216)
+       (u8-vec-set (u8-vec-set-u32 buf (fx- pos 5)
+                     (fxor id (fxor 33536 (fxor (fxshl (fxshr n 16) 16) (fxshl (fxand (fxshr n 8) 255) 24)))))
+                   (fx- pos 1) (fxand n 255)))
+      (t (u8-vec-set-u16 (u8-vec-set-u32 buf (fx- pos 6)
+                           (fxor id (fxor 33792 (fxor (fxshl (fxshr n 24) 16) (fxshl (fxand (fxshr n 16) 255) 24)))))
+                         (fx- pos 2) (fxor (fxand (fxshr n 8) 255) (fxshl (fxand n 255) 8))))))
+
+  ;; Single-pass 6-reg backwards DER encoder (zero Plan/PlanCtx/PlanFrame, zero per-sibling EncFrame alloc, O(1) Wasm32 stack).
+  ;; Outputs above 1 MiB fall back to the exactly sized plan path so the doubling buffer never inflates peak memory.
+  ;; um = used | (max-b << 27); dn = nodes | (depth << 20); returns "" for plan-node fallback, "!" for invalid, else DER bytes.
+  (def- (encode-fast-loop a) ((v a) (buf !u8-vec) (um i64) (dn i64) (rem (list a)) (stk (list (EncFrame a)))) -> str
+    (let ((used (fxand um 134217727))
+          (max-b (fxshr um 27)))
+      (if (null v)
+        (if (null stk)
+          (let ((cap (u8-vec-len buf))) (bytes-from-tvec buf (fx- cap used) used))
+          (let* ((f (car stk)) (content (fx- used (encframe-start-used f)))
+                 (hw (if (fx< content 128) 2 (fx+ 1 (length-width content))))
+                 (nused (fx+ used hw)))
+            (if (fx> nused (if (fx< max-b 1048576) max-b 1048576)) (if (fx> nused max-b) "!" "")
+              (let* ((cap (u8-vec-len buf))
+                     ((b1 !u8-vec) (if (fx> nused cap) (grow-back-buf buf used hw max-b) buf))
+                     (pos (fx- (u8-vec-len b1) used))
+                     (id (encframe-id f))
+                     ((b2 !u8-vec) (if (fx< content 128)
+                                     (u8-vec-set-u16 b1 (fx- pos 2) (fxor id (fxshl content 8)))
+                                     (write-long-hdr-back b1 pos id content)))
+                     (prem (encframe-parent-rem f)) (num (fx+ um hw)) (dn2 (fx+ dn 1048576)))
+                (if (null prem)
+                  (encode-fast-loop (cast nil) b2 num dn2 nil (cdr stk))
+                  (encode-fast-loop (car prem) b2 num dn2 (cdr prem) (cdr stk)))))))
+        (let ((nodes (fxand dn 1048575))
+              (depth (fxshr dn 20)))
+          (if (or (fx<= depth 0) (fx<= nodes 0) (not (and (vecp v) (fx= (len v) 4) (eq (slot v 0) '__struct_asn1/der))))
+            "!"
+            (let* (((xs (vec a)) (cast v))
+                   (c (bounded (vec-ref xs 1) 3))
+                   (tag (bounded (vec-ref xs 2) (tag-ceiling)))
+                   (p (vec-ref xs 3))
+                   (dn1 (fx- dn 1)))
+              (cond
+                ((or (fx< c 0) (fx< tag 0)) "!")
+                ((fx>= tag 31) "")
+                ((stringp p)
+                 (let* (((ps str) (cast p)) (n (len ps)))
+                   (if (or (not (form-ok? c tag nil)) (not (primitive-ok? ps 0 n c tag))) "!"
+                     (let* ((short-p (fx< n 128))
+                            (hw (if short-p 2 (fx+ 1 (length-width n))))
+                            (sz (fx+ hw n)) (nused (fx+ used sz)))
+                       (if (fx> nused (if (fx< max-b 1048576) max-b 1048576)) (if (fx> nused max-b) "!" "")
+                         (let* ((cap (u8-vec-len buf))
+                                ((b1 !u8-vec) (if (fx> nused cap) (grow-back-buf buf used sz max-b) buf))
+                                (pos (fx- (u8-vec-len b1) used))
+                                (dpos (fx- pos n))
+                                ((b2 !u8-vec)
+                                 (cond ((fx= n 0) b1)
+                                       ((fx= n 1) (u8-vec-set b1 dpos (byte ps 0)))
+                                       ((fx= n 2) (u8-vec-set-u16 b1 dpos (bytes-u16-at ps 0)))
+                                       ((fx= n 4) (u8-vec-set-u32 b1 dpos (bytes-u32-at ps 0)))
+                                       (t (u8-vec-copy-str b1 dpos ps))))
+                                (id (fxor (fxshl c 6) tag))
+                                ((b3 !u8-vec) (if short-p
+                                                (u8-vec-set-u16 b2 (fx- dpos 2) (fxor id (fxshl n 8)))
+                                                (write-long-hdr-back b2 dpos id n)))
+                                (num (fx+ um sz)))
+                           (if (null rem)
+                             (encode-fast-loop (cast nil) b3 num dn1 nil stk)
+                             (encode-fast-loop (car rem) b3 num dn1 (cdr rem) stk))))))))
+                ((and (or (null p) (pairp p)) (form-ok? c tag t))
+                 (cond
+                   ((null p)
+                    (if (or (bad-constructed? c tag nil) (fx> (fx+ used 2) max-b)) "!"
+                      (let* ((nused (fx+ used 2)) (cap (u8-vec-len buf))
+                             ((b1 !u8-vec) (if (fx> nused cap) (grow-back-buf buf used 2 max-b) buf))
+                             (pos (fx- (u8-vec-len b1) used))
+                             ((b2 !u8-vec) (u8-vec-set-u16 b1 (fx- pos 2) (fxor (fxshl c 6) (fxor 32 tag))))
+                             (num (fx+ um 2)))
+                        (if (null rem)
+                          (encode-fast-loop (cast nil) b2 num dn1 nil stk)
+                          (encode-fast-loop (car rem) b2 num dn1 (cdr rem) stk)))))
+                   ((or (fx<= depth 1) (fx<= (fx- nodes 1) 0)) "!")
+                   ;; EXTERNAL/EMBEDDED PDV/CHARACTER STRING schemas read children that are not validated yet: plan-node decides.
+                   ((and (fx= c 0) (not (or (fx= tag 16) (fx= tag 17)))) "")
+                   (t
+                    (let* (((pr (pair a a)) (cast p)) (h0 (car pr)) (t0 (cdr pr))
+                           (id (fxor (fxshl c 6) (fxor 32 tag))) (dn2 (fx- dn1 1048576))
+                           (nstk (cons (make-encframe id used rem) stk)))
+                      (cond
+                        ((null h0) "")
+                        ((null t0) (encode-fast-loop h0 buf um dn2 nil nstk))
+                        ((not (pairp t0)) "!")
+                        ((and (fx= c 0) (fx= tag 17)) "")
+                        (t (let* (((pr1 (pair a a)) (cast t0)) (h1 (car pr1)) (t1 (cdr pr1)))
+                             (cond
+                               ((or (null h1) (eq h0 h1)) "")
+                               ((null t1) (encode-fast-loop h1 buf um dn2 (cons h0 nil) nstk))
+                               (t (bind ((rev (list a)) (code i64)) (rev-kids-bounded t1 (fx- nodes 1) h1 (cons h1 (cons h0 nil)))
+                                    (cond
+                                      ((fx= code 1) (encode-fast-loop (car rev) buf um dn2 (cdr rev) nstk))
+                                      ((fx= code 2) "")
+                                      (t "!"))))))))))))
+                (t "!"))))))))
+
+  ;; Enforce expansion budgets before allocating the output buffer; fast backwards path avoids Plan tree allocations.
   (def- (encode-bounded a) ((v a) (depth i64) (bytes i64) (nodes i64) (fields bool)) -> (r/Option str)
-    (let ((p (plan-node v depth bytes nodes fields)))
-      (if (null p) (r/None) (r/Some (strbuf-to-str (emit-plan p (strbuf-new (plan-size p))))))))
+    (if (or (fx<= depth 0) (fx< bytes 2) (fx<= nodes 0))
+      (r/None)
+      (let* ((init-cap (if (fx< bytes 1024) bytes 1024))
+             (fast (encode-fast-loop v (u8-vec-make init-cap 0) (fxshl bytes 27) (fxor nodes (fxshl depth 20)) nil nil)))
+        (cond
+          ((fx>= (len fast) 2) (r/Some fast))
+          ((fx= (len fast) 1) (r/None))
+          (t (let ((p (plan-node v depth bytes nodes fields)))
+               (if (null p) (r/None) (r/Some (strbuf-to-str (emit-plan p (strbuf-new (plan-size p))))))))))))
 
   ;; Emit canonical DER using caller limits and SET ordering mode.
   (def (der-encode-opts a c) ((v a) (o c)) -> (r/Option str)
@@ -1072,11 +1255,21 @@
   (def (der-oid-value a) ((v a)) -> (r/Option str)
     (if (and (asn1-node-p v) (fx= (slot v 1) 0) (fx= (slot v 2) 6)) (oid-decode (slot v 3)) (r/None)))
 
-  ;; Scan RFC 7468 label characters and single hyphen or space separators.
+  ;; Scan RFC 7468 label characters and single hyphen or space separators with 7-byte SWAR uppercase fast path.
   (def- label-run? ((s str) (i i64) (n i64) (sep bool)) -> bool
-    (if (fx= i n) (not sep)
-      (let* ((b (byte s i)) (split (or (fx= b 32) (fx= b 45))))
-        (and (between? b 32 126) (not (and sep split)) (label-run? s (fx+ i 1) n split)))))
+    (cond
+      ((fx= i n) (not sep))
+      ((fx<= (fx+ i 7) n)
+       (let ((w (bytes-u56-at s i)))
+         ;; All 7 bytes in 'A'..'Z' (65..90): no byte >= 128, none < 65, none > 90 (so none is space 32 or hyphen 45).
+         (if (and (fx= (fxand w 36170086419038336) 0)
+                  (fx= (fxand (fx+ w 10455415605503269) 36170086419038336) 0)
+                  (fx= (fxand (fx- (fxor w 36170086419038336) 18367622009667905) 36170086419038336) 36170086419038336))
+           (label-run? s (fx+ i 7) n nil)
+           (let* ((b (byte s i)) (split (or (fx= b 32) (fx= b 45))))
+             (and (between? b 32 126) (not (and sep split)) (label-run? s (fx+ i 1) n split))))))
+      (t (let* ((b (byte s i)) (split (or (fx= b 32) (fx= b 45))))
+           (and (between? b 32 126) (not (and sep split)) (label-run? s (fx+ i 1) n split))))))
 
   ;; Bound label work and require a nonempty, exactly matched label.
   (def- (label-ok? a) ((label a)) -> bool
@@ -1104,20 +1297,25 @@
     (if (and (fx< i n) (let ((b (byte s i))) (or (fx= b 10) (fx= b 13))))
       (skip-lines s (after-line s i n) n) i))
 
-  ;; Accumulate folded Base64 in one buffer with O(N) cached LF/CR positions, keeping memory bounded even on 1-byte lines.
+  ;; Accumulate folded Base64 in one buffer with 64-col LF fast path and O(N) cached LF/CR positions.
   (def- pem-body ((s str) (i i64) (n i64) (nl i64) (cr i64) (label str) (ending str) (acc !strbuf)) -> (values (? Pem) i64)
     (if (fx= i n) (values nil i)
-      (let* ((nl1 (if (fx< nl i) (find-byte-or s i n 10) nl))
-             (cr1 (if (fx< cr i) (find-byte-or s i n 13) cr))
-             (end (if (fx< cr1 nl1) cr1 nl1))
-             (next (after-line s end n)))
-        (cond
-          ((and (fx= (fx- end i) (len ending)) (string-eq-at s i ending))
-           (match (crypto/base64-decode (strbuf-to-str acc))
-             ((r/Ok bytes) (values (vec 'pem-block label bytes) next))
-             ((r/Err _) (values nil i))))
-          ((or (fx= i end) (fx= (byte s i) 45)) (values nil i))
-          (else (pem-body s next n nl1 cr1 label ending (strbuf-push-slice! acc s i end)))))))
+      (let* ((cr1 (if (fx< cr i) (find-byte-or s i n 13) cr))
+             (nl1 (if (fx< nl i) (find-byte-or s i n 10) nl))
+             (i64p (fx+ i 64))
+             (fast64 (and (fx= nl1 i64p) (fx< i64p cr1) (not (fx= (byte s i) 45))
+                          (not (and (fx= (len ending) 64) (string-eq-at s i ending))))))
+        (if fast64
+          (pem-body s (fx+ i64p 1) n nl1 cr1 label ending (strbuf-push-slice! acc s i i64p))
+          (let* ((end (if (fx< cr1 nl1) cr1 nl1))
+                 (next (after-line s end n)))
+            (cond
+              ((and (fx= (fx- end i) (len ending)) (string-eq-at s i ending))
+               (match (b64/base64-decode (strbuf-to-str acc))
+                 ((r/Ok bytes) (values (vec 'pem-block label bytes) next))
+                 ((r/Err _) (values nil i))))
+              ((or (fx= i end) (fx= (byte s i) 45)) (values nil i))
+              (else (pem-body s next n nl1 cr1 label ending (strbuf-push-slice! acc s i end)))))))))
 
   ;; Require the BEGIN line at the current offset and carry its exact END line forward.
   (def- pem-one ((s str) (i i64) (n i64)) -> (values (? Pem) i64)
@@ -1129,7 +1327,7 @@
         (if (and (between? (fx- hi lo) 1 128) (string-eq-at s hi "-----"))
           (let ((label (sub s lo hi)))
             (if (label-ok? label)
-              (pem-body s (after-line s end n) n -1 -1 label (cat "-----END " label "-----") (strbuf-new 512))
+              (pem-body s (after-line s end n) n -1 -1 label (cat "-----END " label "-----") (strbuf-new (if (fx< (fx- n end) 1024) (fx- n end) 1024)))
               (values nil i)))
           (values nil i)))))
 
@@ -1183,7 +1381,7 @@
                  ((h1 !strbuf) (strbuf-push-str! sb "-----BEGIN "))
                  ((h2 !strbuf) (strbuf-push-str! h1 ls))
                  ((head !strbuf) (strbuf-push-str! h2 "-----\n"))
-                 ((body !strbuf) (pem-wrap (crypto/base64-encode rs) 0 chars head))
+                 ((body !strbuf) (pem-wrap (b64/base64-encode rs) 0 chars head))
                  ((t1 !strbuf) (strbuf-push-str! body "-----END "))
                  ((t2 !strbuf) (strbuf-push-str! t1 ls)))
             (r/Some (strbuf-to-str (strbuf-push-str! t2 "-----\n"))))))

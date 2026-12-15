@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 203 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 206 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -2932,11 +2932,7 @@ pub fn xa_air_opt_dp_fast_sub(one: Val, op: Val, dty: Val, args: Val, facts: Val
         let fs = xa_air_v_val_facts(vn, valtbl);
         let rfs = (if (rv == vn) { fs } else { xa_air_v_val_facts(rv, valtbl) });
         let k0 = (if al_truthy(&(xa_air_dp_vec_kind_p(fs))) { xa_air_dp_len_is_fact(fs) } else { None });
-        let k = if (!k0.is_none()) {
-            k0
-        } else {
-            (if al_truthy(&(xa_air_dp_vec_kind_p(rfs))) { xa_air_dp_len_is_fact(rfs) } else { None })
-        };
+        let k = (if (!k0.is_none()) { k0 } else { (if al_truthy(&(xa_air_dp_vec_kind_p(rfs))) { xa_air_dp_len_is_fact(rfs) } else { None }) });
         if (!k.is_none()) {
             cons(sym("imm"), k)
         } else if (al_truthy(&(xa_air_dp_packed_vec_kind_p(fs))) ||
@@ -5119,23 +5115,209 @@ pub fn xa_air_ipa_len_range_l_mod(fns: Val, mod_data: Val) -> Val {
 }
 
 /// ---- 5. Callee-Clean x86-64 `"sv-nomv"` Promotion ----
-/// Strict allowlist of runtime entries proven single-value and `gs:[224]`-neutral (either audited `peep-rt-sv-p`
-/// or noreturn fatal traps / pure scalar `rt_w1d_vec_writable`).
+/// Audited single-value, non-closure runtime entries guaranteed never to write a non-zero `gs:[224]` MV marker.
+/// Excludes all closure/HOF/JIT/try/parallel/unwind/MV entries (`rt_call_clo*`, `rt_apply*`, `rt_b_apply`,
+/// `rt_b_funcall`, `rt_b_xa_*`, `rt_b_map_fold`, `rt_b_pvec_fold`, `rt_b_pmap*`, `rt_b_pfold*`, `rt_ffi_f64_dot_norm_ptr`,
+/// `rt_unwind_return`, `rt_tail_guard`, `rt_w2s_*`, `rt_w2p_*`, `rt_pool_*`, `rt_acr_*`).
 // local
-fn xa_air_ipa_svnm_x64_rt_ok_p(rtn: Val) -> Val {
-    al_or(
-        xa_be_x64_peep_rt_sv_p(rtn),
-        || (
-            (rtn == "rt_prim_oob") ||
-            (
-                (rtn == "rt_err_i32_rng") ||
-                (
-                    (rtn == "rt_err_u8_rng") ||
-                    ((rtn == "rt_err_type") || ((rtn == "rt_err_pair") || (rtn == "rt_w1d_vec_writable")))
-                )
-            )
-        )
-    )
+fn xa_air_ipa_svnm_rt_set(xs: Val, m: Val) -> Val {
+    if xs.is_none() {
+        m
+    } else {
+        xa_air_ipa_svnm_rt_set(tail(xs), map_put(m, head(xs), true))
+    }
+}
+
+/// O(1) membership map of audited single-value non-closure runtime entries (built once per module pass).
+pub fn xa_air_ipa_svnm_x64_rt_map() -> Val {
+    xa_air_ipa_svnm_rt_set(vec![
+        "rt_prim_oob",
+        "rt_prim_oob_val",
+        "rt_err_i32_rng",
+        "rt_err_u8_rng",
+        "rt_err_type",
+        "rt_err_type_val",
+        "rt_err_pair",
+        "rt_err_pair_val",
+        "rt_err_not_num",
+        "rt_err_not_num_val",
+        "rt_err_not_str",
+        "rt_err_not_str_val",
+        "rt_err_not_vec",
+        "rt_err_arity",
+        "rt_err_notfn",
+        "rt_err_i64_val",
+        "rt_err_len_type",
+        "rt_err_str_big",
+        "rt_div_zero",
+        "rt_sb_stack_err",
+        "rt_sb_cap_err",
+        "rt_b_error",
+        "rt_fatal_str",
+        "rt_rem_slot",
+        "rt_alloc",
+        "rt_alloc_slow",
+        "rt_alloc_clo",
+        "rt_cons_slow",
+        "rt_str_alloc",
+        "rt_str_alloc_slow",
+        "rt_vec_slow",
+        "rt_f64_box",
+        "rt_i64_to_val",
+        "rt_val_to_i64",
+        "rt_val_to_raw_i64",
+        "rt_try_unbox_i64",
+        "rt_w1d_vec_writable",
+        "rt_w1d_in_nursery",
+        "rt_arena_enter",
+        "rt_arena_exit",
+        "rt_b_car",
+        "rt_b_cdr",
+        "rt_b_list",
+        "rt_b_length",
+        "rt_b_len",
+        "rt_b_nth",
+        "rt_b_elt",
+        "rt_b_append",
+        "rt_b_member",
+        "rt_b_assoc",
+        "rt_b_vec",
+        "rt_b_vec_len",
+        "rt_b_vec_set",
+        "rt_fbip_vec_set",
+        "rt_b_list_to_vec",
+        "rt_b_put",
+        "rt_b_make_map",
+        "rt_b_map_has",
+        "rt_b_map_del",
+        "rt_b_map_keys",
+        "rt_b_map_len",
+        "rt_fbip_map_put",
+        "rt_b_string_length",
+        "rt_b_string_append",
+        "rt_b_string_join",
+        "rt_b_string_ref",
+        "rt_b_char_code",
+        "rt_b_char_code_at",
+        "rt_b_string_downcase",
+        "rt_b_string_eq_at",
+        "rt_b_string_find",
+        "rt_b_symbol_to_string",
+        "rt_b_string_to_symbol",
+        "rt_b_number_to_string",
+        "rt_b_string_to_number",
+        "rt_b_int",
+        "rt_b_str",
+        "rt_b_sym",
+        "rt_b_f64",
+        "rt_b_format_sexp",
+        "rt_b_format_program",
+        "rt_b_parse_lisp",
+        "rt_b_print",
+        "rt_b_print_str",
+        "rt_b_print_err",
+        "rt_b_print_err_str",
+        "rt_b_write_stdout",
+        "rt_b_read_file",
+        "rt_b_write_file",
+        "rt_b_read_line",
+        "rt_b_bytes_write_file",
+        "rt_b_write_elf_raw",
+        "rt_b_sys_time_ns",
+        "rt_b_sys_wall_seconds",
+        "rt_b_sys_argv",
+        "rt_b_cli_args",
+        "rt_b_sys_stat",
+        "rt_b_sys_exec",
+        "rt_b_add",
+        "rt_b_sub",
+        "rt_b_mul",
+        "rt_b_lt",
+        "rt_b_gt",
+        "rt_b_le",
+        "rt_b_ge",
+        "rt_b_num_eq",
+        "rt_b_numberp",
+        "rt_b_null",
+        "rt_b_not",
+        "rt_b_pairp",
+        "rt_b_symbolp",
+        "rt_b_stringp",
+        "rt_b_functionp",
+        "rt_b_vecp",
+        "rt_b_eq",
+        "rt_b_fx_add",
+        "rt_b_fx_sub",
+        "rt_b_fx_mul",
+        "rt_b_fx_div",
+        "rt_b_fx_mod",
+        "rt_b_fx_lt",
+        "rt_b_fx_gt",
+        "rt_b_fx_le",
+        "rt_b_fx_ge",
+        "rt_b_fx_eq",
+        "rt_b_fxand",
+        "rt_b_fxor",
+        "rt_b_fxxor",
+        "rt_b_fxshl",
+        "rt_b_fxshr",
+        "rt_b_fxmulhi",
+        "rt_b_i64_vec_make",
+        "rt_b_i64_vec_len",
+        "rt_b_i64_vec_ref",
+        "rt_b_i64_vec_set",
+        "rt_fbip_i64_vec_set",
+        "rt_b_i32_vec_make",
+        "rt_b_i32_vec_len",
+        "rt_b_i32_vec_ref",
+        "rt_b_i32_vec_set",
+        "rt_fbip_i32_vec_set",
+        "rt_b_u8_vec_make",
+        "rt_b_u8_vec_len",
+        "rt_b_u8_vec_ref",
+        "rt_b_u8_vec_set",
+        "rt_fbip_u8_vec_set",
+        "rt_b_u8_vec_copy",
+        "rt_fbip_u8_vec_copy",
+        "rt_b_f64_vec_make",
+        "rt_b_f64_vec_len",
+        "rt_b_f64_vec_ref",
+        "rt_b_f64_vec_set",
+        "rt_fbip_f64_vec_set",
+        "rt_b_f32_vec_make",
+        "rt_b_f32_vec_len",
+        "rt_b_f32_vec_ref",
+        "rt_b_f32_vec_set",
+        "rt_fbip_f32_vec_set",
+        "rt_b_strbuf_make",
+        "rt_b_strbuf_push",
+        "rt_b_strbuf_push_byte",
+        "rt_b_strbuf_finish",
+        "rt_fbip_strbuf_push",
+        "rt_fbip_strbuf_push_byte",
+        "rt_b_bytes_len",
+        "rt_b_bytes_byte",
+        "rt_b_bytes_concat",
+        "rt_b_bytes_u32",
+        "rt_b_bytes_u64",
+        "rt_b_bytes_from_str",
+        "rt_b_bytes_to_str",
+        "rt_b_bytes_sub",
+        "rt_b_pvec_make",
+        "rt_b_pvec_len",
+        "rt_b_pvec_get",
+        "rt_b_pvec_set",
+        "rt_b_pvec_push",
+        "rt_b_slice_len",
+        "rt_b_slice_ref",
+        "rt_b_slice_to_string"
+    ], HashMap::new())
+}
+
+/// Strict O(1) allowlist check for runtime entries proven single-value and `gs:[224]`-neutral.
+// local
+fn xa_air_ipa_svnm_x64_rt_ok_p(rtn: Val, rt_m: Val) -> Val {
+    al_or(xa_be_x64_peep_rt_sv_p(rtn), || rt_m.contains_key(rtn))
 }
 
 /// Record callee `tgt` and, for a W13-C worker symbol, its checked fallback partner in `deps`.
@@ -5152,7 +5334,7 @@ fn xa_air_ipa_svnm_add_dep(tgt: Val, deps: Val) -> Val {
 /// Strict positive allowlist for instructions guaranteed never to dirty `gs:[224]`:
 /// non-TLS/non-syscall `l.*`, SIMD `v.*`, `h.const`, `h.refine`, direct `call`/`call.u`, and audited `call.rt`.
 // local
-fn xa_air_ipa_svnm_x64_insts(insts: Val, i: i64, n: i64, deps: Val) -> Val {
+fn xa_air_ipa_svnm_x64_insts(insts: Val, i: i64, n: i64, rt_m: Val, deps: Val) -> Val {
     if (al_eq(deps, sym("bad")) || (i >= n)) {
         deps
     } else {
@@ -5161,7 +5343,7 @@ fn xa_air_ipa_svnm_x64_insts(insts: Val, i: i64, n: i64, deps: Val) -> Val {
         let args = xa_air_inst_args(ins);
         if ((op == "call") || (op == "call.u")) {
             if (pairp(args) && al_eq(xa_air_v_op_tag(head(args)), sym("imm-sym"))) {
-                xa_air_ipa_svnm_x64_insts(insts, al_wrap((i + 1)), n, xa_air_ipa_svnm_add_dep(xa_air_v_op_arg1(head(args)).to_string(), deps))
+                xa_air_ipa_svnm_x64_insts(insts, al_wrap((i + 1)), n, rt_m, xa_air_ipa_svnm_add_dep(xa_air_v_op_arg1(head(args)).to_string(), deps))
             } else {
                 sym("bad")
             }
@@ -5171,8 +5353,8 @@ fn xa_air_ipa_svnm_x64_insts(insts: Val, i: i64, n: i64, deps: Val) -> Val {
             } else {
                 None
             };
-            if ((!rtn.is_none()) && al_truthy(&(xa_air_ipa_svnm_x64_rt_ok_p(rtn)))) {
-                xa_air_ipa_svnm_x64_insts(insts, al_wrap((i + 1)), n, deps)
+            if ((!rtn.is_none()) && al_truthy(&(xa_air_ipa_svnm_x64_rt_ok_p(rtn, rt_m)))) {
+                xa_air_ipa_svnm_x64_insts(insts, al_wrap((i + 1)), n, rt_m, deps)
             } else {
                 sym("bad")
             }
@@ -5185,11 +5367,11 @@ fn xa_air_ipa_svnm_x64_insts(insts: Val, i: i64, n: i64, deps: Val) -> Val {
                     (!info.is_none()) &&
                     (
                         (nth(0, info) == "l") &&
-                        ((!(op == "l.tc.store")) && ((!(op == "l.sys")) && (!(op == "l.gc.poll"))))
+                        ((!(op == "l.tc.store")) && ((!(op == "l.sys")) && (!(op == "l.arena.exit"))))
                     )
                 )
             }))) {
-            xa_air_ipa_svnm_x64_insts(insts, al_wrap((i + 1)), n, deps)
+            xa_air_ipa_svnm_x64_insts(insts, al_wrap((i + 1)), n, rt_m, deps)
         } else {
             sym("bad")
         }
@@ -5198,7 +5380,7 @@ fn xa_air_ipa_svnm_x64_insts(insts: Val, i: i64, n: i64, deps: Val) -> Val {
 
 /// Strict positive allowlist for blocks/terminators guaranteed never to dirty `gs:[224]`.
 // local
-fn xa_air_ipa_svnm_x64_blks(blks: Val, b: i64, nb: i64, raw_mv_p: Val, deps: Val) -> Val {
+fn xa_air_ipa_svnm_x64_blks(blks: Val, b: i64, nb: i64, raw_mv_p: Val, rt_m: Val, deps: Val) -> Val {
     if (al_eq(deps, sym("bad")) || (b >= nb)) {
         deps
     } else {
@@ -5207,7 +5389,7 @@ fn xa_air_ipa_svnm_x64_blks(blks: Val, b: i64, nb: i64, raw_mv_p: Val, deps: Val
         let d1 = if al_truthy(&(xa_air_v_has_attr_p(xa_air_blk_attrs(blk), "handler"))) {
             sym("bad")
         } else {
-            xa_air_ipa_svnm_x64_insts(insts, 0, insts.len(), deps)
+            xa_air_ipa_svnm_x64_insts(insts, 0, insts.len(), rt_m, deps)
         };
         let tm = xa_air_blk_term(blk);
         let top = (if tm.is_none() { "" } else { xa_air_term_op(tm).to_string() });
@@ -5221,13 +5403,13 @@ fn xa_air_ipa_svnm_x64_blks(blks: Val, b: i64, nb: i64, raw_mv_p: Val, deps: Val
             (top == "switch") ||
             (top == "trap") ||
             (top == "unreachable")) { d1 } else { sym("bad") }) }) }) });
-        xa_air_ipa_svnm_x64_blks(blks, al_wrap((b + 1)), nb, raw_mv_p, d2)
+        xa_air_ipa_svnm_x64_blks(blks, al_wrap((b + 1)), nb, raw_mv_p, rt_m, d2)
     }
 }
 
 /// Seed `(clean-m deps-al)` for all non-empty single-value (or `raw-mv` `<= 4` ret) functions whose direct body cannot dirty `gs:[224]`.
 // local
-fn xa_air_ipa_svnm_x64_seed(fns: Val, clean_m: Val, deps_al: Val) -> Val {
+fn xa_air_ipa_svnm_x64_seed(fns: Val, rt_m: Val, clean_m: Val, deps_al: Val) -> Val {
     if fns.is_none() {
         cons(clean_m, deps_al)
     } else {
@@ -5251,14 +5433,14 @@ fn xa_air_ipa_svnm_x64_seed(fns: Val, clean_m: Val, deps_al: Val) -> Val {
             None
         };
         let ds = if al_truthy(&(sv_p)) {
-            xa_air_ipa_svnm_x64_blks(blks, 0, nb, raw_mv_p, None)
+            xa_air_ipa_svnm_x64_blks(blks, 0, nb, raw_mv_p, rt_m, None)
         } else {
             sym("bad")
         };
         if al_eq(ds, sym("bad")) {
-            xa_air_ipa_svnm_x64_seed(tail(fns), clean_m, deps_al)
+            xa_air_ipa_svnm_x64_seed(tail(fns), rt_m, clean_m, deps_al)
         } else {
-            xa_air_ipa_svnm_x64_seed(tail(fns), map_put(clean_m, nm, true), (if ds.is_none() { deps_al } else { cons(cons(nm, ds), deps_al) }))
+            xa_air_ipa_svnm_x64_seed(tail(fns), rt_m, map_put(clean_m, nm, true), (if ds.is_none() { deps_al } else { cons(cons(nm, ds), deps_al) }))
         }
     }
 }
@@ -5288,9 +5470,7 @@ fn xa_air_ipa_svnm_x64_prune(al: Val, clean_m: Val, keep: Val, chg: Val) -> Val 
 /// Promote `"sv-nomv-a64"` functions into x86-64 `"sv-nomv"` `ok-m` when every transitive callee is single-value
 /// clean (so the function can never leave a non-zero `gs:[224]` marker and has zero MV callers).
 pub fn xa_air_ipa_svnm_x64_clean(fns: Val, a64_m: Val, ok_m: Val) -> Val {
-    let sd = xa_air_ipa_svnm_x64_seed(fns, HashMap::new(), None);
-    let clean_m = xa_air_ipa_svnm_x64_prune(tail(sd), head(sd), None, None);
-    xa_air_ipa_svnm_x64_merge(map_keys(a64_m), clean_m, ok_m)
+    xa_air_ipa_svnm_x64_merge(map_keys(a64_m), xa_air_ipa_svnm_x64_clean_map(fns), ok_m)
 }
 
 /// Add every key of `a64-m` present in `clean-m` into `ok-m`.
@@ -5316,12 +5496,16 @@ fn xa_air_ipa_svnm_upgrade_attrs(attrs: Val, acc: Val) -> Val {
     }
 }
 
+/// Compute the greatest-fixpoint map of functions whose transitive call graph never writes a non-zero `gs:[224]`.
+pub fn xa_air_ipa_svnm_x64_clean_map(fns: Val) -> Val {
+    let sd = xa_air_ipa_svnm_x64_seed(fns, xa_air_ipa_svnm_x64_rt_map(), HashMap::new(), None);
+    xa_air_ipa_svnm_x64_prune(tail(sd), head(sd), None, None)
+}
+
 /// Post-PTW pass upgrading `"sv-nomv-a64"` functions (incl. freshly expanded `nogc` `__pwf` twins) to `"sv-nomv"`
 /// once their transitive call graph is proven single-value clean.
 pub fn xa_air_ipa_svnm_promote_x64(fns: Val) -> Val {
-    let sd = xa_air_ipa_svnm_x64_seed(fns, HashMap::new(), None);
-    let clean_m = xa_air_ipa_svnm_x64_prune(tail(sd), head(sd), None, None);
-    xa_air_ipa_svnm_promote_loop(fns, clean_m, None)
+    xa_air_ipa_svnm_promote_loop(fns, xa_air_ipa_svnm_x64_clean_map(fns), None)
 }
 
 /// Upgrade each `"sv-nomv-a64"` function proven single-value clean in `clean-m` to `"sv-nomv"`.

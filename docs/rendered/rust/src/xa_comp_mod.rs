@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 123 fns, 0 structs | 5 effectful]
+// [Alien pure view (rust) | 153 fns, 0 structs | 5 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -15,6 +15,7 @@ impl<T: AlienTruthy + ?Sized> AlienTruthy for &T { fn is_alien_truthy(&self) -> 
 macro_rules! alien_truthy_always { ($($t:ty),+) => { $(impl AlienTruthy for $t { fn is_alien_truthy(&self) -> bool { true } })+ }; }
 alien_truthy_always!(i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize, f32, f64, char, str, String);
 fn al_truthy<T: AlienTruthy + ?Sized>(x: &T) -> bool { x.is_alien_truthy() }
+fn al_or<T: AlienTruthy>(a: T, b: impl FnOnce() -> T) -> T { if a.is_alien_truthy() { a } else { b() } } // first non-nil operand
 fn al_div(a: i64, b: i64) -> i64 { let q = a / b; if a % b != 0 && ((a < 0) != (b < 0)) { q - 1 } else { q } } // floored
 fn al_wrap(x: i64) -> i64 { (x << 3) >> 3 } // fixnum ops wrap at 61 bits
 
@@ -685,8 +686,36 @@ pub fn xa_cg_sym_lit(sname: Val, mod_: Val) -> Val {
     xa_cg_sym_lit_into(sname, 0, mod_)
 }
 
-/// Emit startup code interning every module symbol literal directly onto a reverse IR accumulator without copying `mod`.
-pub fn xa_init_syms_buf(symord: Val, objpfx: Val, buf: Val) -> Val {
+/// True when `s` contains no interior NUL byte (safe for NUL-terminated packed symbol-name scanning).
+// local
+fn xa_str_no_nul_p(s: String, i: i64, n: i64) -> bool {
+    if (i >= n) {
+        true
+    } else if (al_at(s, i) == 0) {
+        None
+    } else {
+        xa_str_no_nul_p(s, al_wrap((i + 1)), n)
+    }
+}
+
+/// True when every symbol name in `symord` is free of interior NUL bytes.
+// local
+fn xa_init_syms_no_nul_p(symord: Val) -> bool {
+    if symord.is_none() {
+        true
+    } else if al_truthy(&({
+        let nm = tail(head(symord));
+        xa_str_no_nul_p(nm, 0, nm.len())
+    })) {
+        xa_init_syms_no_nul_p(tail(symord))
+    } else {
+        None
+    }
+}
+
+/// Emit unrolled startup code interning every module symbol literal directly onto a reverse IR accumulator.
+// local
+fn xa_init_syms_unrolled(symord: Val, objpfx: Val, buf: Val) -> Val {
     if symord.is_none() {
         buf
     } else {
@@ -697,7 +726,59 @@ pub fn xa_init_syms_buf(symord: Val, objpfx: Val, buf: Val) -> Val {
         let slbl = (if (objpfx.len() == 0) { concat("xsym_", idstr) } else { xa_cat3(objpfx, "xsym_", idstr) });
         let nlbl = (if (objpfx.len() == 0) { concat("xsymn_", idstr) } else { xa_cat3(objpfx, "xsymn_", idstr) });
         let b1 = xa_asm(buf, lea_rip(7, nlbl), mov_ri(6, nm.len()), call("rt_intern_buf"), mov_ripr(slbl, 0));
-        xa_init_syms_buf(tail(symord), objpfx, b1)
+        xa_init_syms_unrolled(tail(symord), objpfx, b1)
+    }
+}
+
+/// Emit startup code interning every module symbol literal onto `buf`: uses one compact GC-safe loop over the
+/// contiguous `xsym_*` slots and packed `xsymn_*` C-strings when `>= 4` NUL-free symbols exist (saves ~24 B/sym),
+/// keeping `rbx` (slot byte offset = fixnum) and `r14` (name byte offset << 3 = fixnum) GC-safe across `rt_intern_buf`.
+pub fn xa_init_syms_buf(symord: Val, objpfx: Val, buf: Val) -> Val {
+    let n = xa_list_len(symord);
+    if ((n >= 4) && (al_wrap((n * 8)) <= 2147483640) && al_truthy(&(xa_init_syms_no_nul_p(symord)))) {
+        let id0 = head(head(symord)).to_string();
+        let slbl0 = (if (objpfx.len() == 0) { concat("xsym_", id0) } else { xa_cat3(objpfx, "xsym_", id0) });
+        let nlbl0 = (if (objpfx.len() == 0) { concat("xsymn_", id0) } else { xa_cat3(objpfx, "xsymn_", id0) });
+        let l_lp = concat(".Lsi_lp_", objpfx);
+        let l_ln = concat(".Lsi_ln_", objpfx);
+        let l_go = concat(".Lsi_go_", objpfx);
+        let l_dn = concat(".Lsi_dn_", objpfx);
+        xa_asm(
+            buf,
+            mov_ri(3, 0),
+            mov_ri(14, 0),
+            label(l_lp),
+            cmp_ri(3, al_wrap((n * 8))),
+            jcc("ae", l_dn),
+            lea_rip(7, nlbl0),
+            mov_rr(10, 14),
+            shr_ri(10, 3),
+            add_rr(7, 10),
+            mov_rr(10, 7),
+            label(l_ln),
+            movzx_rm8(11, 10, 0),
+            cmp_ri(11, 0),
+            jcc("e", l_go),
+            add_ri(10, 1),
+            jmp(l_ln),
+            label(l_go),
+            mov_rr(6, 10),
+            sub_rr(6, 7),
+            lea_rm(11, 6, 1),
+            shl_ri(11, 3),
+            add_rr(14, 11),
+            call("rt_intern_buf"),
+            lea_rip(11, slbl0),
+            add_rr(11, 3),
+            mov_mr(11, 0, 0),
+            add_ri(3, 8),
+            jmp(l_lp),
+            label(l_dn),
+            mov_ri(3, 7),
+            mov_ri(14, 7)
+        )
+    } else {
+        xa_init_syms_unrolled(symord, objpfx, buf)
     }
 }
 
@@ -1294,17 +1375,27 @@ pub fn xa_emit_data_symslots(symord: Val, mod_: Val, acc: Val) -> Val {
     }
 }
 
-/// Emit NUL-terminated C-string name buffers (`xsymn_*`) passed to `rt_intern_buf` at startup.
-pub fn xa_emit_data_symstrs(symord: Val, mod_: Val, acc: Val) -> Val {
+/// Emit packed NUL-terminated C-string name buffers (`xsymn_*`) without per-string padding.
+// local
+fn xa_emit_data_symstrs_loop(symord: Val, mod_: Val, acc: Val) -> Val {
     if symord.is_none() {
-        acc
+        xa_asm(acc, align8())
     } else {
         let ent = head(symord);
         let sid = head(ent);
         let nm = tail(ent);
         let nlbl = xa_obj_sym("xsymn_", sid, mod_);
-        let buf = xa_rt_data_cstr(nlbl, nm, acc);
-        xa_emit_data_symstrs(tail(symord), mod_, buf)
+        let buf = xa_rt_data_packed_cstr(nlbl, nm, acc);
+        xa_emit_data_symstrs_loop(tail(symord), mod_, buf)
+    }
+}
+
+/// Emit packed NUL-terminated C-string name buffers (`xsymn_*`) passed to `rt_intern_buf` at startup, ending 8B-aligned.
+pub fn xa_emit_data_symstrs(symord: Val, mod_: Val, acc: Val) -> Val {
+    if symord.is_none() {
+        acc
+    } else {
+        xa_emit_data_symstrs_loop(symord, mod_, acc)
     }
 }
 
@@ -1350,8 +1441,22 @@ pub fn xa_emit_data_strs(strord: Val, mod_: Val, acc: Val) -> Val {
     }
 }
 
-/// Emit static top-level function name C-strings (`xen_*`) and static closure objects (`xclo_*`) for all module functions.
-pub fn xa_emit_data_fnclos(names: Val, mod_: Val, acc: Val) -> Val {
+/// Emit packed NUL-terminated function name C-strings (`xen_*`) for `names` without per-string 8B padding.
+// local
+fn xa_emit_data_fnnames_packed(names: Val, mod_: Val, acc: Val) -> Val {
+    if names.is_none() {
+        xa_asm(acc, align8())
+    } else {
+        let fname = head(names);
+        let frec = tail(xa_sb_get(fname, xa_cmod_xcmfuns(mod_)));
+        let elbl = xa_obj_sym("xen_", head(frec), mod_);
+        xa_emit_data_fnnames_packed(tail(names), mod_, xa_rt_data_packed_cstr(elbl, fname, acc))
+    }
+}
+
+/// Emit 8-byte-aligned static closure objects (`xclo_*`) for `names`.
+// local
+fn xa_emit_data_fnbclos_only(names: Val, mod_: Val, acc: Val) -> Val {
     if names.is_none() {
         acc
     } else {
@@ -1361,11 +1466,16 @@ pub fn xa_emit_data_fnclos(names: Val, mod_: Val, acc: Val) -> Val {
         let arity = nth(1, frec);
         let flbl = xa_fn_lbl_of(fid, fname, mod_);
         let clbl = xa_clo_lbl_of(fid, fname, mod_);
-        let elbl = xa_obj_sym("xen_", fid, mod_);
-        let __th_1 = acc;
-        let __th_2 = xa_rt_data_cstr(elbl, fname, __th_1);
-        let __th_3 = xa_rt_data_bclo(clbl, flbl, arity, __th_2);
-        xa_emit_data_fnclos(tail(names), mod_, __th_3)
+        xa_emit_data_fnbclos_only(tail(names), mod_, xa_rt_data_bclo(clbl, flbl, arity, acc))
+    }
+}
+
+/// Emit static top-level function name C-strings (`xen_*`, tightly packed) and static closure objects (`xclo_*`).
+pub fn xa_emit_data_fnclos(names: Val, mod_: Val, acc: Val) -> Val {
+    if names.is_none() {
+        acc
+    } else {
+        xa_emit_data_fnbclos_only(names, mod_, xa_emit_data_fnnames_packed(names, mod_, acc))
     }
 }
 
@@ -1744,9 +1854,26 @@ pub fn xa_build_user_data(mod_: Val) -> Val {
     xa_build_user_data_opts(mod_, None, true)
 }
 
-/// Emit static function name C-strings (`xen_*`) and closures (`xclo_*`) only for labels present in `live-m`.
+/// Emit live packed `xen_*` C-strings for labels present in `live-m`.
 // local
-fn xa_emit_data_fnclos_live(names: Val, mod_: Val, live_m: Val, acc: Val) -> Val {
+fn xa_emit_data_fnnames_live(names: Val, mod_: Val, live_m: Val, acc: Val) -> Val {
+    if names.is_none() {
+        xa_asm(acc, align8())
+    } else {
+        let fname = head(names);
+        let frec = tail(xa_sb_get(fname, xa_cmod_xcmfuns(mod_)));
+        let elbl = xa_obj_sym("xen_", head(frec), mod_);
+        xa_emit_data_fnnames_live(tail(names), mod_, live_m, if al_truthy(&(xa_sb_has_p(elbl, live_m))) {
+            xa_rt_data_packed_cstr(elbl, fname, acc)
+        } else {
+            acc
+        })
+    }
+}
+
+/// Emit live `xclo_*` closure objects for labels present in `live-m`.
+// local
+fn xa_emit_data_fnbclos_live(names: Val, mod_: Val, live_m: Val, acc: Val) -> Val {
     if names.is_none() {
         acc
     } else {
@@ -1756,14 +1883,21 @@ fn xa_emit_data_fnclos_live(names: Val, mod_: Val, live_m: Val, acc: Val) -> Val
         let arity = nth(1, frec);
         let flbl = xa_fn_lbl_of(fid, fname, mod_);
         let clbl = xa_clo_lbl_of(fid, fname, mod_);
-        let elbl = xa_obj_sym("xen_", fid, mod_);
-        let a1 = (if al_truthy(&(xa_sb_has_p(elbl, live_m))) { xa_rt_data_cstr(elbl, fname, acc) } else { acc });
-        let a2 = if al_truthy(&(xa_sb_has_p(clbl, live_m))) {
-            xa_rt_data_bclo(clbl, flbl, arity, a1)
+        xa_emit_data_fnbclos_live(tail(names), mod_, live_m, if al_truthy(&(xa_sb_has_p(clbl, live_m))) {
+            xa_rt_data_bclo(clbl, flbl, arity, acc)
         } else {
-            a1
-        };
-        xa_emit_data_fnclos_live(tail(names), mod_, live_m, a2)
+            acc
+        })
+    }
+}
+
+/// Emit static function name C-strings (`xen_*`, packed) and closures (`xclo_*`) only for labels present in `live-m`.
+// local
+fn xa_emit_data_fnclos_live(names: Val, mod_: Val, live_m: Val, acc: Val) -> Val {
+    if names.is_none() {
+        acc
+    } else {
+        xa_emit_data_fnbclos_live(names, mod_, live_m, xa_emit_data_fnnames_live(names, mod_, live_m, acc))
     }
 }
 
@@ -2125,6 +2259,657 @@ fn xa_par_fill_cacc(cacc: Val, rev_idx: i64, dst: i64, out: Vec<i64>, rels_fwd: 
             xa_par_fill_str(el, el.len(), tail(cacc), rev_idx, dst, out, rels_fwd)
         } else {
             xa_par_fill_cacc(tail(cacc), al_wrap((rev_idx + 1)), al_wrap((dst - 1)), i64_vec_set(out, dst, el), rels_fwd)
+        }
+    }
+}
+
+/// Push every element of proper/improper list `xs` individually onto work stack `stk` (never pushing list spines as calls).
+// local
+fn xa_air_m4b_push_all(xs: Val, stk: Val) -> Val {
+    if xs.is_none() {
+        stk
+    } else if pairp(xs) {
+        xa_air_m4b_push_all(tail(xs), cons(head(xs), stk))
+    } else {
+        cons(xs, stk)
+    }
+}
+
+/// Push clause body expressions of a `case` form onto `stk`, skipping constant datum key lists `(car c)`.
+// local
+fn xa_air_m4b_push_case_bodies(cls: Val, stk: Val) -> Val {
+    if (!pairp(cls)) {
+        stk
+    } else {
+        let c = head(cls);
+        xa_air_m4b_push_case_bodies(tail(cls), (if (pairp(c) && pairp(tail(c))) { xa_air_m4b_push_all(tail(c), stk) } else { stk }))
+    }
+}
+
+/// True when S-expression stack `stk` contains a non-quoted call `(values ...)` or `(ffi-f64-dot-norm-ptr ...)`.
+/// Skips `(quote ...)` data and `(case expr ((keys...) body...) ...)` constant datum key lists.
+// local
+fn xa_air_m4b_sexp_has_mv_prod_p(stk: Val) -> bool {
+    if stk.is_none() {
+        None
+    } else {
+        let x = head(stk);
+        let rem = tail(stk);
+        if pairp(x) {
+            let hd = head(x);
+            let tl = tail(x);
+            if al_eq(hd, sym("quote")) {
+                xa_air_m4b_sexp_has_mv_prod_p(rem)
+            } else if al_eq(hd, sym("case")) {
+                xa_air_m4b_sexp_has_mv_prod_p((if pairp(tl) { cons(head(tl), xa_air_m4b_push_case_bodies(tail(tl), rem)) } else { rem }))
+            } else if (al_eq(hd, sym("values")) || al_eq(hd, sym("ffi-f64-dot-norm-ptr"))) {
+                true
+            } else {
+                xa_air_m4b_sexp_has_mv_prod_p(cons(hd, xa_air_m4b_push_all(tl, rem)))
+            }
+        } else {
+            xa_air_m4b_sexp_has_mv_prod_p(rem)
+        }
+    }
+}
+
+/// Collect every scanned def `(fname params retcnt caps body ...)` whose `retcnt > 1` or `body` contains `values`/`ffi-f64-dot-norm-ptr`.
+// local
+fn xa_air_m4b_collect_mv_defs(defs: Val, m: Val) -> Val {
+    if defs.is_none() {
+        m
+    } else {
+        let d = head(defs);
+        let nm = (nth(0, d)).to_string();
+        let rc = nth(2, d);
+        let body = nth(4, d);
+        xa_air_m4b_collect_mv_defs(tail(defs), if ((numberp(rc) && (rc > 1)) ||
+                al_truthy(&(xa_air_m4b_sexp_has_mv_prod_p(xa_air_m4b_push_all(body, None))))) {
+            map_put(m, nm, true)
+        } else {
+            m
+        })
+    }
+}
+
+/// True when S-expression stack `stk` calls any symbol whose string name is in `mv-m`.
+// local
+fn xa_air_m4b_sexp_calls_mvm_p(stk: Val, mv_m: Val) -> bool {
+    if stk.is_none() {
+        None
+    } else {
+        let x = head(stk);
+        let rem = tail(stk);
+        if pairp(x) {
+            let hd = head(x);
+            let tl = tail(x);
+            if al_eq(hd, sym("quote")) {
+                xa_air_m4b_sexp_calls_mvm_p(rem, mv_m)
+            } else if al_eq(hd, sym("case")) {
+                xa_air_m4b_sexp_calls_mvm_p((if pairp(tl) { cons(head(tl), xa_air_m4b_push_case_bodies(tail(tl), rem)) } else { rem }), mv_m)
+            } else if (symbolp(hd) && mv_m.contains_key(hd.to_string())) {
+                true
+            } else {
+                xa_air_m4b_sexp_calls_mvm_p(cons(hd, xa_air_m4b_push_all(tl, rem)), mv_m)
+            }
+        } else {
+            xa_air_m4b_sexp_calls_mvm_p(rem, mv_m)
+        }
+    }
+}
+
+/// Push every initializer expression from a `let`/`let*`/`letrec` binding list `bs` individually onto `stk`.
+// local
+fn xa_air_m4b_push_let_inits(bs: Val, stk: Val) -> Val {
+    if (!pairp(bs)) {
+        stk
+    } else {
+        let b = head(bs);
+        xa_air_m4b_push_let_inits(tail(bs), (if (pairp(b) && pairp(tail(b))) { xa_air_m4b_push_all(tail(b), stk) } else { stk }))
+    }
+}
+
+/// Push every clause test and body expression of a `cond` form individually onto `stk` (so `(cond (mv-prod) ...)`
+/// never misreads a bare symbol clause test as a call head).
+// local
+fn xa_air_m4b_push_cond_exprs(cls: Val, stk: Val) -> Val {
+    if (!pairp(cls)) {
+        stk
+    } else {
+        let c = head(cls);
+        xa_air_m4b_push_cond_exprs(tail(cls), (if pairp(c) { xa_air_m4b_push_all(c, stk) } else { cons(c, stk) }))
+    }
+}
+
+/// True when any symbol in `m0` escapes in non-call-head position OR any `(lambda ...)` contains an MV producer.
+/// Failing closed when an MV producer can escape as a closure guarantees no `funcall`/`apply` can invoke an MV producer.
+// local
+fn xa_air_m4b_sexp_mv_esc_p(stk: Val, m0: Val) -> bool {
+    if stk.is_none() {
+        None
+    } else {
+        let x = head(stk);
+        let rem = tail(stk);
+        if symbolp(x) {
+            if m0.contains_key(x.to_string()) {
+                true
+            } else {
+                xa_air_m4b_sexp_mv_esc_p(rem, m0)
+            }
+        } else if pairp(x) {
+            let hd = head(x);
+            let tl = tail(x);
+            if al_eq(hd, sym("quote")) {
+                xa_air_m4b_sexp_mv_esc_p(rem, m0)
+            } else if al_eq(hd, sym("cond")) {
+                xa_air_m4b_sexp_mv_esc_p(xa_air_m4b_push_cond_exprs(tl, rem), m0)
+            } else if (al_eq(hd, sym("case")) || al_eq(hd, sym("match"))) {
+                xa_air_m4b_sexp_mv_esc_p((if pairp(tl) { cons(head(tl), xa_air_m4b_push_case_bodies(tail(tl), rem)) } else { rem }), m0)
+            } else if al_eq(hd, sym("lambda")) {
+                let lb = (if pairp(tl) { tail(tl) } else { None });
+                if al_truthy(&(xa_air_m4b_sexp_has_mv_prod_p(xa_air_m4b_push_all(lb, None)))) {
+                    true
+                } else {
+                    xa_air_m4b_sexp_mv_esc_p(xa_air_m4b_push_all(lb, rem), m0)
+                }
+            } else if (al_eq(hd, sym("let")) || al_eq(hd, sym("let*")) || al_eq(hd, sym("letrec"))) {
+                let s1 = (if pairp(tl) { xa_air_m4b_push_all(tail(tl), rem) } else { rem });
+                let bs = (if pairp(tl) { head(tl) } else { None });
+                xa_air_m4b_sexp_mv_esc_p(xa_air_m4b_push_let_inits(bs, s1), m0)
+            } else if (al_eq(hd, sym("bind")) ||
+                al_eq(hd, sym("mv-let")) ||
+                al_eq(hd, sym("mv-bind")) ||
+                al_eq(hd, sym("multiple-value-bind"))) {
+                xa_air_m4b_sexp_mv_esc_p((if (pairp(tl) && pairp(tail(tl))) { xa_air_m4b_push_all(tail(tl), rem) } else { rem }), m0)
+            } else if symbolp(hd) {
+                xa_air_m4b_sexp_mv_esc_p(xa_air_m4b_push_all(tl, rem), m0)
+            } else {
+                xa_air_m4b_sexp_mv_esc_p(cons(hd, xa_air_m4b_push_all(tl, rem)), m0)
+            }
+        } else {
+            xa_air_m4b_sexp_mv_esc_p(rem, m0)
+        }
+    }
+}
+
+/// True when any def in `defs` escapes an MV producer from `m0` as a value or contains a multi-value `lambda`.
+// local
+fn xa_air_m4b_defs_mv_esc_p(defs: Val, m0: Val) -> bool {
+    if defs.is_none() {
+        None
+    } else if al_truthy(&(xa_air_m4b_sexp_mv_esc_p(xa_air_m4b_push_all(nth(4, head(defs)), None), m0))) {
+        true
+    } else {
+        xa_air_m4b_defs_mv_esc_p(tail(defs), m0)
+    }
+}
+
+/// Return the last element of a non-empty list `xs`.
+// local
+fn xa_air_m4b_last_expr(xs: Val) -> Val {
+    if (xs.is_none() || tail(xs).is_none()) {
+        head(xs)
+    } else {
+        xa_air_m4b_last_expr(tail(xs))
+    }
+}
+
+/// Push tail expressions of `cond`/`case`/`match` clause list `cls` onto `stk` (`cond-p`: 1-elem `(test)` is tail).
+// local
+fn xa_air_m4b_push_clause_tails(cls: Val, cond_p: Val, stk: Val) -> Val {
+    if cls.is_none() {
+        stk
+    } else {
+        let c = head(cls);
+        xa_air_m4b_push_clause_tails(tail(cls), cond_p, (if (!pairp(c)) { stk } else { (if pairp(tail(c)) { cons(xa_air_m4b_last_expr(tail(c)), stk) } else { (if al_truthy(&(cond_p)) { cons(head(c), stk) } else { stk }) }) }))
+    }
+}
+
+/// Collect every direct callee symbol reachable in tail position of expressions on `stk` into `m`.
+/// Any indirect/closure tailcall (`funcall`/`apply`/`lambda`/non-symbol) sets `'__indirect__` so BFS fails closed.
+// local
+fn xa_air_m4b_tail_callees(stk: Val, m: Val) -> Val {
+    if stk.is_none() {
+        m
+    } else {
+        let x = head(stk);
+        let rem = tail(stk);
+        if (!pairp(x)) {
+            xa_air_m4b_tail_callees(rem, m)
+        } else {
+            let hd = head(x);
+            let tl = tail(x);
+            if al_eq(hd, sym("quote")) {
+                xa_air_m4b_tail_callees(rem, m)
+            } else if al_eq(hd, sym("if")) {
+                let s1 = (if (pairp(tl) && pairp(tail(tl))) { cons(nth(1, tl), rem) } else { rem });
+                let s2 = if (pairp(tl) && pairp(tail(tl)) && pairp(tail(tail(tl)))) {
+                    cons(nth(2, tl), s1)
+                } else {
+                    s1
+                };
+                xa_air_m4b_tail_callees(s2, m)
+            } else if (al_eq(hd, sym("progn")) ||
+                al_eq(hd, sym("begin")) ||
+                al_eq(hd, sym("with-arena")) ||
+                al_eq(hd, sym("catch-return")) ||
+                al_eq(hd, sym("and")) ||
+                al_eq(hd, sym("or"))) {
+                xa_air_m4b_tail_callees((if pairp(tl) { cons(xa_air_m4b_last_expr(tl), rem) } else { rem }), m)
+            } else if (al_eq(hd, sym("let")) ||
+                al_eq(hd, sym("let*")) ||
+                al_eq(hd, sym("letrec")) ||
+                al_eq(hd, sym("when")) ||
+                al_eq(hd, sym("unless")) ||
+                al_eq(hd, sym("with-caps"))) {
+                xa_air_m4b_tail_callees((if (pairp(tl) && pairp(tail(tl))) { cons(xa_air_m4b_last_expr(tail(tl)), rem) } else { rem }), m)
+            } else if (al_eq(hd, sym("bind")) ||
+                al_eq(hd, sym("mv-let")) ||
+                al_eq(hd, sym("mv-bind")) ||
+                al_eq(hd, sym("multiple-value-bind"))) {
+                xa_air_m4b_tail_callees(if (pairp(tl) && pairp(tail(tl)) && pairp(tail(tail(tl)))) {
+                    cons(xa_air_m4b_last_expr(tail(tail(tl))), rem)
+                } else {
+                    rem
+                }, m)
+            } else if al_eq(hd, sym("cond")) {
+                xa_air_m4b_tail_callees(xa_air_m4b_push_clause_tails(tl, true, rem), m)
+            } else if (al_eq(hd, sym("case")) || al_eq(hd, sym("match"))) {
+                xa_air_m4b_tail_callees((if pairp(tl) { xa_air_m4b_push_clause_tails(tail(tl), None, rem) } else { rem }), m)
+            } else if al_eq(hd, sym("values")) {
+                xa_air_m4b_tail_callees(rem, m)
+            } else if (al_eq(hd, sym("funcall")) || al_eq(hd, sym("apply")) || al_eq(hd, sym("lambda"))) {
+                xa_air_m4b_tail_callees(rem, map_put(m, sym("__indirect__"), true))
+            } else if symbolp(hd) {
+                xa_air_m4b_tail_callees(rem, map_put(m, hd.to_string(), true))
+            } else {
+                xa_air_m4b_tail_callees(rem, map_put(m, sym("__indirect__"), true))
+            }
+        }
+    }
+}
+
+/// True when `nm` is a verified non-closure builtin/inline primitive safe in tail position (never an indirect jump).
+// local
+fn xa_air_m4b_safe_tail_bi_p(nm: String, rt_m: Val) -> bool {
+    let bi = xa_air_l_rt_builtin(nm);
+    al_or(
+        if pairp(bi) {
+            {
+                let rtn = nth(2, bi);
+                al_or(xa_be_x64_peep_rt_sv_p(rtn), || rt_m.contains_key(rtn))
+            }
+        } else {
+            None
+        },
+        || (
+            (nm == "cons") ||
+            (
+                (nm == "car") ||
+                (
+                    (nm == "cdr") ||
+                    (
+                        (nm == "list") ||
+                        (
+                            (nm == "vec") ||
+                            (
+                                (nm == "null") ||
+                                (
+                                    (nm == "not") ||
+                                    (
+                                        (nm == "eq") ||
+                                        (
+                                            (nm == "equal") ||
+                                            (
+                                                (nm == "error") ||
+                                                (
+                                                    (nm == "+") ||
+                                                    (
+                                                        (nm == "-") ||
+                                                        (
+                                                            (nm == "*") ||
+                                                            (
+                                                                (nm == "/") ||
+                                                                (
+                                                                    (nm == "mod") ||
+                                                                    (
+                                                                        (nm == "=") ||
+                                                                        (
+                                                                            (nm == "<") ||
+                                                                            (
+                                                                                (nm == ">") ||
+                                                                                (
+                                                                                    (nm == "<=") ||
+                                                                                    (
+                                                                                        (nm == ">=") ||
+                                                                                        (
+                                                                                            (nm == "fx+") ||
+                                                                                            (
+                                                                                                (nm == "fx-") ||
+                                                                                                (
+                                                                                                    (nm == "fx*") ||
+                                                                                                    (
+                                                                                                        (nm == "fx/") ||
+                                                                                                        (
+                                                                                                            (nm == "fxmod") ||
+                                                                                                            (
+                                                                                                                (nm == "fx=") ||
+                                                                                                                (
+                                                                                                                    (nm == "fx<") ||
+                                                                                                                    (
+                                                                                                                        (nm == "fx>") ||
+                                                                                                                        (
+                                                                                                                            (nm == "fx<=") ||
+                                                                                                                            (
+                                                                                                                                (nm == "fx>=") ||
+                                                                                                                                (
+                                                                                                                                    (nm == "f64") ||
+                                                                                                                                    (
+                                                                                                                                        (nm == "f64+") ||
+                                                                                                                                        (
+                                                                                                                                            (nm == "f64-") ||
+                                                                                                                                            (
+                                                                                                                                                (nm == "f64*") ||
+                                                                                                                                                (
+                                                                                                                                                    (nm == "f64/") ||
+                                                                                                                                                    (
+                                                                                                                                                        (nm == "f64=") ||
+                                                                                                                                                        (
+                                                                                                                                                            (nm == "f64<") ||
+                                                                                                                                                            (
+                                                                                                                                                                (nm == "f64>") ||
+                                                                                                                                                                (
+                                                                                                                                                                    (nm == "f64<=") ||
+                                                                                                                                                                    (
+                                                                                                                                                                        (nm == "f64>=") ||
+                                                                                                                                                                        (
+                                                                                                                                                                            (nm == "f64p") ||
+                                                                                                                                                                            (
+                                                                                                                                                                                (nm == "pairp") ||
+                                                                                                                                                                                (
+                                                                                                                                                                                    (nm == "symbolp") ||
+                                                                                                                                                                                    (
+                                                                                                                                                                                        (nm == "stringp") ||
+                                                                                                                                                                                        (
+                                                                                                                                                                                            (nm == "numberp") ||
+                                                                                                                                                                                            (
+                                                                                                                                                                                                (nm == "vecp") ||
+                                                                                                                                                                                                (
+                                                                                                                                                                                                    (nm == "int") ||
+                                                                                                                                                                                                    (
+                                                                                                                                                                                                        (nm == "str") ||
+                                                                                                                                                                                                        (
+                                                                                                                                                                                                            (nm == "sym") ||
+                                                                                                                                                                                                            (
+                                                                                                                                                                                                                (nm == "sub") ||
+                                                                                                                                                                                                                (
+                                                                                                                                                                                                                    (nm == "cat") ||
+                                                                                                                                                                                                                    (
+                                                                                                                                                                                                                        (nm == "len") ||
+                                                                                                                                                                                                                        (
+                                                                                                                                                                                                                            (nm == "at") ||
+                                                                                                                                                                                                                            (
+                                                                                                                                                                                                                                (nm == "put") ||
+                                                                                                                                                                                                                                (
+                                                                                                                                                                                                                                    (nm == "get") ||
+                                                                                                                                                                                                                                    (
+                                                                                                                                                                                                                                        (nm == "has") ||
+                                                                                                                                                                                                                                        (
+                                                                                                                                                                                                                                            (nm == "nth") ||
+                                                                                                                                                                                                                                            (
+                                                                                                                                                                                                                                                (nm == "reverse") ||
+                                                                                                                                                                                                                                                (
+                                                                                                                                                                                                                                                    (nm == "string-join") ||
+                                                                                                                                                                                                                                                    (
+                                                                                                                                                                                                                                                        (nm == "string-append") ||
+                                                                                                                                                                                                                                                        (
+                                                                                                                                                                                                                                                            (nm == "string-ref") ||
+                                                                                                                                                                                                                                                            (
+                                                                                                                                                                                                                                                                (nm == "char-code-at") ||
+                                                                                                                                                                                                                                                                (
+                                                                                                                                                                                                                                                                    (nm == "vec-ref") ||
+                                                                                                                                                                                                                                                                    (
+                                                                                                                                                                                                                                                                        (nm == "vec-len") ||
+                                                                                                                                                                                                                                                                        (
+                                                                                                                                                                                                                                                                            (nm == "vec-set") ||
+                                                                                                                                                                                                                                                                            (
+                                                                                                                                                                                                                                                                                (nm == "i64-vec-ref") ||
+                                                                                                                                                                                                                                                                                (
+                                                                                                                                                                                                                                                                                    (nm == "i32-vec-ref") ||
+                                                                                                                                                                                                                                                                                    ((nm == "u8-vec-ref") || ((nm == "f64-vec-ref") || (nm == "f32-vec-ref")))
+                                                                                                                                                                                                                                                                                )
+                                                                                                                                                                                                                                                                            )
+                                                                                                                                                                                                                                                                        )
+                                                                                                                                                                                                                                                                    )
+                                                                                                                                                                                                                                                                )
+                                                                                                                                                                                                                                                            )
+                                                                                                                                                                                                                                                        )
+                                                                                                                                                                                                                                                    )
+                                                                                                                                                                                                                                                )
+                                                                                                                                                                                                                                            )
+                                                                                                                                                                                                                                        )
+                                                                                                                                                                                                                                    )
+                                                                                                                                                                                                                                )
+                                                                                                                                                                                                                            )
+                                                                                                                                                                                                                        )
+                                                                                                                                                                                                                    )
+                                                                                                                                                                                                                )
+                                                                                                                                                                                                            )
+                                                                                                                                                                                                        )
+                                                                                                                                                                                                    )
+                                                                                                                                                                                                )
+                                                                                                                                                                                            )
+                                                                                                                                                                                        )
+                                                                                                                                                                                    )
+                                                                                                                                                                                )
+                                                                                                                                                                            )
+                                                                                                                                                                        )
+                                                                                                                                                                    )
+                                                                                                                                                                )
+                                                                                                                                                            )
+                                                                                                                                                        )
+                                                                                                                                                    )
+                                                                                                                                                )
+                                                                                                                                            )
+                                                                                                                                        )
+                                                                                                                                    )
+                                                                                                                                )
+                                                                                                                            )
+                                                                                                                        )
+                                                                                                                    )
+                                                                                                                )
+                                                                                                            )
+                                                                                                        )
+                                                                                                    )
+                                                                                                )
+                                                                                            )
+                                                                                        )
+                                                                                    )
+                                                                                )
+                                                                            )
+                                                                        )
+                                                                    )
+                                                                )
+                                                            )
+                                                        )
+                                                    )
+                                                )
+                                            )
+                                        )
+                                    )
+                                )
+                            )
+                        )
+                    )
+                )
+            )
+        )
+    )
+}
+
+/// Extract a bound variable name string from a parameter/binding entry (`sym` or `(sym type ...)`), else `nil`.
+// local
+fn xa_air_m4b_bvar_name(b: Val) -> Val {
+    if stringp(b) {
+        b
+    } else if symbolp(b) {
+        b.to_string()
+    } else if (pairp(b) && stringp(head(b))) {
+        head(b)
+    } else if (pairp(b) && symbolp(head(b))) {
+        head(b).to_string()
+    } else {
+        None
+    }
+}
+
+/// Add every variable name in parameter/binding list `xs` into `m`.
+// local
+fn xa_air_m4b_add_bvars(xs: Val, m: Val) -> Val {
+    if (!pairp(xs)) {
+        m
+    } else {
+        let vn = xa_air_m4b_bvar_name(head(xs));
+        xa_air_m4b_add_bvars(tail(xs), (if vn.is_none() { m } else { map_put(m, vn, true) }))
+    }
+}
+
+/// Conservatively collect every lexically bound variable name across `stk` into `m` so shadowed tail calls fail closed.
+// local
+fn xa_air_m4b_collect_bvars(stk: Val, m: Val) -> Val {
+    if stk.is_none() {
+        m
+    } else {
+        let x = head(stk);
+        let rem = tail(stk);
+        if (!pairp(x)) {
+            xa_air_m4b_collect_bvars(rem, m)
+        } else {
+            let hd = head(x);
+            let tl = tail(x);
+            if al_eq(hd, sym("quote")) {
+                xa_air_m4b_collect_bvars(rem, m)
+            } else if (al_eq(hd, sym("let")) ||
+                al_eq(hd, sym("let*")) ||
+                al_eq(hd, sym("letrec")) ||
+                al_eq(hd, sym("bind")) ||
+                al_eq(hd, sym("mv-let")) ||
+                al_eq(hd, sym("mv-bind")) ||
+                al_eq(hd, sym("multiple-value-bind")) ||
+                al_eq(hd, sym("lambda"))) {
+                let m1 = (if pairp(tl) { xa_air_m4b_add_bvars(head(tl), m) } else { m });
+                xa_air_m4b_collect_bvars(xa_air_m4b_push_all(tl, rem), m1)
+            } else {
+                xa_air_m4b_collect_bvars(cons(hd, xa_air_m4b_push_all(tl, rem)), m)
+            }
+        }
+    }
+}
+
+/// True when every symbol in `ks` is unshadowed by `bvars` and is a known module def in `bmap` or verified builtin.
+// local
+fn xa_air_m4b_tcs_known_p(ks: Val, bmap: Val, rt_m: Val, bvars: Val) -> bool {
+    if ks.is_none() {
+        true
+    } else if bvars.contains_key(head(ks)) {
+        None
+    } else if (bmap.contains_key(head(ks)) || al_truthy(&(xa_air_m4b_safe_tail_bi_p(head(ks), rt_m)))) {
+        xa_air_m4b_tcs_known_p(tail(ks), bmap, rt_m, bvars)
+    } else {
+        None
+    }
+}
+
+/// Build `(name -> (params . body))` lookup map for scanned def list `defs`.
+// local
+fn xa_air_m4b_def_body_map(defs: Val, m: Val) -> Val {
+    if defs.is_none() {
+        m
+    } else {
+        let d = head(defs);
+        xa_air_m4b_def_body_map(tail(defs), map_put(m, (nth(0, d)).to_string(), cons(nth(1, d), nth(4, d))))
+    }
+}
+
+/// Add every def in `defs` that calls any function in `mv-prod` into `acc` (seed for forward tailcall closure).
+// local
+fn xa_air_m4b_seed_mv_callers(defs: Val, mv_prod: Val, acc: Val) -> Val {
+    if defs.is_none() {
+        acc
+    } else {
+        let d = head(defs);
+        let nm = (nth(0, d)).to_string();
+        let body = nth(4, d);
+        xa_air_m4b_seed_mv_callers(tail(defs), mv_prod, if (mv_prod.contains_key(nm) ||
+                al_truthy(&(xa_air_m4b_sexp_calls_mvm_p(xa_air_m4b_push_all(body, None), mv_prod)))) {
+            map_put(acc, nm, true)
+        } else {
+            acc
+        })
+    }
+}
+
+/// Forward-only BFS tailcall closure from worklist `wl` over `bmap`: fails closed (`nil`) on indirect/shadowed/unknown calls.
+// local
+fn xa_air_m4b_tail_bfs(wl: Val, bmap: Val, rt_m: Val, excl: Val) -> Val {
+    if wl.is_none() {
+        excl
+    } else {
+        let nm = head(wl);
+        let rem = tail(wl);
+        let ent = bmap.get(nm);
+        if ent.is_none() {
+            xa_air_m4b_tail_bfs(rem, bmap, rt_m, excl)
+        } else {
+            let body = tail(ent);
+            let bvars = xa_air_m4b_collect_bvars(xa_air_m4b_push_all(body, None), xa_air_m4b_add_bvars(head(ent), HashMap::new()));
+            let tcs = xa_air_m4b_tail_callees((if pairp(body) { vec![xa_air_m4b_last_expr(body)] } else { None }), HashMap::new());
+            let ks = map_keys(tcs);
+            if (tcs.contains_key(sym("__indirect__")) ||
+                (!(al_truthy(&(xa_air_m4b_tcs_known_p(ks, bmap, rt_m, bvars)))))) {
+                None
+            } else {
+                let r = xa_air_m4b_tail_bfs_add(ks, bmap, excl, rem);
+                xa_air_m4b_tail_bfs(tail(r), bmap, rt_m, head(r))
+            }
+        }
+    }
+}
+
+/// Insert unseen module-def tail-callee names `ks` into `(excl . wl)`.
+// local
+fn xa_air_m4b_tail_bfs_add(ks: Val, bmap: Val, excl: Val, wl: Val) -> Val {
+    if ks.is_none() {
+        cons(excl, wl)
+    } else {
+        let k = head(ks);
+        if (excl.contains_key(k) || (!bmap.contains_key(k))) {
+            xa_air_m4b_tail_bfs_add(tail(ks), bmap, excl, wl)
+        } else {
+            xa_air_m4b_tail_bfs_add(tail(ks), bmap, map_put(excl, k, true), cons(k, wl))
+        }
+    }
+}
+
+/// Build `(excl-m . rt-m)` context for closed-world standalone ELF `"sv-clean-x64"` tagging, failing closed (`nil`)
+/// whenever any MV producer escapes as a closure, any `lambda` produces MV, or any MV caller reaches an indirect,
+/// lexically shadowed, or unknown tailcall.
+pub fn xa_air_m4b_build_mv_excl_map(defs: Val, top_defs: Val) -> Val {
+    let m0 = xa_air_m4b_collect_mv_defs(top_defs, xa_air_m4b_collect_mv_defs(defs, HashMap::new()));
+    let rt_m = xa_air_ipa_svnm_x64_rt_map();
+    if (m0.len() == 0) {
+        cons(m0, rt_m)
+    } else if (al_truthy(&(xa_air_m4b_defs_mv_esc_p(defs, m0))) ||
+        al_truthy(&(xa_air_m4b_defs_mv_esc_p(top_defs, m0)))) {
+        None
+    } else {
+        let m1 = xa_air_m4b_seed_mv_callers(top_defs, m0, xa_air_m4b_seed_mv_callers(defs, m0, m0));
+        let bmap = xa_air_m4b_def_body_map(top_defs, xa_air_m4b_def_body_map(defs, HashMap::new()));
+        let closed = xa_air_m4b_tail_bfs(map_keys(m1), bmap, rt_m, m1);
+        if closed.is_none() {
+            None
+        } else {
+            cons(closed, rt_m)
         }
     }
 }

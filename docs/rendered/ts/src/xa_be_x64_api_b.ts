@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 211 fns, 0 structs | 3 effectful]
+// [Alien pure view (ts) | 224 fns, 0 structs | 3 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -40,6 +40,10 @@ function al_at(v: any, i: any): any { // at: string -> byte code; negative i cou
 function al_len(v: any): any { // len: nil -> 0n, strings are byte strings (UTF-8 byte count), vectors by element count (BigInt)
   if (v === null) return 0n;
   return BigInt(typeof v === "string" ? al_bytes(v).length : (v instanceof Map ? v.size : v.length));
+}
+function al_sub(s: any, i: any, j: any): any { // sub: byte-string slice. APPROXIMATE: a cut inside a multi-byte character decodes to U+FFFD (JS strings cannot hold raw bytes)
+  if (typeof s !== "string") return s.slice(al_idx(i), al_idx(j));
+  return new TextDecoder().decode(al_bytes(s).slice(al_idx(i), al_idx(j)));
 }
 function al_vec_ref(v: any, i: any): any { // negative i counts from the end; out of range is an error
   const k = i < 0 ? v.length + al_idx(i) : al_idx(i);
@@ -904,13 +908,389 @@ export function xaBeX64IpraSiteMask(ins: unknown, mi: unknown, ipraM: unknown, v
   }
 }
 
+/**
+ * True when `insts[i..n)` uses ONLY strictly audited single-value ops, direct calls outside `mv-m`, and
+ * positive-allowlisted runtime entries in `rt-m` (rejects all closure/HOF/JIT/try/parallel/unwind/MV entries).
+ */
+// local
+function xaAirIpaSvnmLocalInstsOkP(insts: unknown, i: bigint, n: bigint, mvM: unknown, rtM: unknown): boolean {
+  if ((i >= n)) {
+    return true;
+  } else {
+    const ins = al_vec_ref(insts, i);
+    const ds = xaAirInstDsts(ins);
+    const op = al_str(xaAirInstOp(ins));
+    const args = xaAirInstArgs(ins);
+    if ((pairp(ds) && pairp(tail(ds)))) {
+      return null;
+    } else if ((al_equal(op, "call") || al_equal(op, "call.u"))) {
+      const cnm = (
+        (pairp(args) && al_eq(xaAirVOpTag(head(args)), sym("imm-sym")))
+          ? al_str(xaAirVOpArg1(head(args)))
+          : ""
+      );
+      if ((al_equal(cnm, "") || mvM.has(cnm))) {
+        return null;
+      } else {
+        return xaAirIpaSvnmLocalInstsOkP(insts, al_wrap((i + 1n)), n, mvM, rtM);
+      }
+    } else if (al_equal(op, "call.rt")) {
+      const rtn = (
+        (pairp(args) && al_eq(xaAirVOpTag(head(args)), sym("imm-sym")))
+          ? al_str(xaAirVOpArg1(head(args)))
+          : ""
+      );
+      if (((!(al_equal(rtn, ""))) && (al_truthy(xaBeX64PeepRtSvP(rtn)) || rtM.has(rtn)))) {
+        return xaAirIpaSvnmLocalInstsOkP(insts, al_wrap((i + 1n)), n, mvM, rtM);
+      } else {
+        return null;
+      }
+    } else if ((al_equal(op, "h.const") ||
+      al_equal(op, "h.refine") ||
+      al_truthy(stringEqAt(op, 0n, "v.")) ||
+      al_truthy((() => {
+        const info = xaAirOpInfo(op);
+        return (
+          al_bool((!(info === null))) &&
+          (
+            al_equal(nth(0n, info), "l") &&
+            (
+              al_bool((!(al_equal(op, "l.tc.store")))) &&
+              (al_bool((!(al_equal(op, "l.sys")))) && al_bool((!(al_equal(op, "l.arena.exit")))))
+            )
+          )
+        );
+      })()))) {
+      return xaAirIpaSvnmLocalInstsOkP(insts, al_wrap((i + 1n)), n, mvM, rtM);
+    } else {
+      return null;
+    }
+  }
+}
+
+/** True when every block in `blks[b..nb)` has only single-value returns/calls, no `mv-m` calls/tailcalls, and no `handler`. */
+// local
+function xaAirIpaSvnmLocalBlksOkP(blks: unknown, b: bigint, nb: bigint, mvM: unknown, rtM: unknown): boolean {
+  if ((b >= nb)) {
+    return true;
+  } else {
+    const blk = al_vec_ref(blks, b);
+    const ins = xaAirBlkInsts(blk);
+    const tm = xaAirBlkTerm(blk);
+    const top = ((tm === null) ? "" : al_str(xaAirTermOp(tm)));
+    const targs = ((tm === null) ? null : xaAirTermArgs(tm));
+    if (al_truthy(xaAirVHasAttrP(xaAirBlkAttrs(blk), "handler"))) {
+      return null;
+    } else if ((al_equal(top, "tailcall") || al_equal(top, "tailcall.u"))) {
+      if ((pairp(targs) &&
+        al_eq(xaAirVOpTag(head(targs)), sym("imm-sym")) &&
+        (!mvM.has(al_str(xaAirVOpArg1(head(targs))))) &&
+        al_truthy(xaAirIpaSvnmLocalInstsOkP(ins, 0n, al_len(ins), mvM, rtM)))) {
+        return xaAirIpaSvnmLocalBlksOkP(blks, al_wrap((b + 1n)), nb, mvM, rtM);
+      } else {
+        return null;
+      }
+    } else if (((al_equal(top, "ret") && (xaListLen(targs) <= 1n)) ||
+      al_equal(top, "jump") ||
+      al_equal(top, "br") ||
+      al_equal(top, "switch") ||
+      al_equal(top, "trap") ||
+      al_equal(top, "unreachable"))) {
+      if (al_truthy(xaAirIpaSvnmLocalInstsOkP(ins, 0n, al_len(ins), mvM, rtM))) {
+        return xaAirIpaSvnmLocalBlksOkP(blks, al_wrap((b + 1n)), nb, mvM, rtM);
+      } else {
+        return null;
+      }
+    } else {
+      return null;
+    }
+  }
+}
+
+/** True when any `".lambda"` prefix of `nm` starting at `pos` appears in `mv-m`. */
+// local
+function xaAirM4bInMvmDot(nm: string, pos: bigint, mvM: unknown): boolean {
+  const p = stringFind(nm, ".lambda", pos);
+  if ((p < 0n)) {
+    return null;
+  } else if (((p > 0n) && mvM.has(al_sub(nm, 0n, p)))) {
+    return true;
+  } else {
+    return xaAirM4bInMvmDot(nm, al_wrap((p + 1n)), mvM);
+  }
+}
+
+/** True when any `"_"`-delimited owner prefix of `"__air_lam_<owner>_..."` starting at `pos` appears in `mv-m`. */
+// local
+function xaAirM4bInMvmAirlam(nm: string, pos: bigint, mvM: unknown): boolean {
+  const p = stringFind(nm, "_", pos);
+  if ((p < 0n)) {
+    return null;
+  } else if (((p > 10n) && mvM.has(al_sub(nm, 10n, p)))) {
+    return true;
+  } else {
+    return xaAirM4bInMvmAirlam(nm, al_wrap((p + 1n)), mvM);
+  }
+}
+
+/** True when `nm` or any lifted-lambda owner prefix (`<owner>.lambda*` or `__air_lam_<owner>_*`) appears in `mv-m`. */
+// local
+function xaAirM4bInMvmP(nm: string, mvM: unknown): boolean {
+  return (
+    mvM.has(nm)
+      ? true
+      : al_or(
+        xaAirM4bInMvmDot(nm, 0n, mvM),
+        () => (
+          (al_len(nm) > 10n)
+            ? (al_truthy(stringEqAt(nm, 0n, "__air_lam_")) ? xaAirM4bInMvmAirlam(nm, 10n, mvM) : null)
+            : null
+        )
+      )
+  );
+}
+
+/**
+ * Tag one AIR-L function with `"sv-clean-x64"` inside a closed-world standalone ELF when outside `mv-m` (which holds
+ * every MV producer, every MV caller, every transitive tail-callee of any MV caller, and every non-clean callee when
+ * closures could be called by an MV caller) and locally proven single-value clean under positive allowlist `rt-m`.
+ */
+export function xaAirIpaSvnmTagOneX64(fn: unknown, mvCtx: unknown): unknown {
+  const mvM = head(mvCtx);
+  const rtM = tail(mvCtx);
+  const nm = al_str(xaAirFnName(fn));
+  const at = xaAirFnAttrs(fn);
+  const blks = xaAirFnBlocks(fn);
+  const nb = al_len(blks);
+  if (((nb > 0n) &&
+    (!(al_truthy(xaAirM4bInMvmP(nm, mvM)))) &&
+    (xaListLen(xaAirFnRets(fn)) <= 1n) &&
+    (!(al_truthy(xaAirVHasAttrP(at, "sv-nomv")))) &&
+    (!(al_truthy(xaAirVHasAttrP(at, "sv-clean-x64")))) &&
+    (!(al_truthy(xaAirVHasAttrP(at, "entry")))) &&
+    (!(al_truthy(xaAirVHasAttrP(at, "ffi-export")))) &&
+    (!(al_truthy(xaAirVHasAttrP(at, "no-tc")))) &&
+    (!(al_truthy(xaAirVHasAttrP(at, "raw-mv")))) &&
+    (!(al_truthy(xaAirVHasAttrP(at, "var-results")))) &&
+    (!(al_truthy(xaAirVHasAttrP(at, "isr")))) &&
+    (!(al_truthy(xaAirVHasAttrP(at, "noguard")))) &&
+    al_truthy(xaAirIpaSvnmLocalBlksOkP(blks, 0n, nb, mvM, rtM)))) {
+    return xaAirMkFn(
+      xaAirFnName(fn),
+      xaAirFnParams(fn),
+      xaAirFnRets(fn),
+      xaAirFnEffects(fn),
+      xaAirFnCaps(fn),
+      blks,
+      xaAirFnValtbl(fn),
+      xaAirFnValord(fn),
+      xaAirFnBlkidx(fn),
+      cons("sv-clean-x64", at)
+    );
+  } else {
+    return fn;
+  }
+}
+
+/** True when any instruction in `insts[i..n)` invokes `rt_ffi_f64_dot_norm_ptr` or has >1 destinations. */
+// local
+function xaAirIpaSvnmInstsMvP(insts: unknown, i: bigint, n: bigint): boolean {
+  if ((i >= n)) {
+    return null;
+  } else {
+    const ins = al_vec_ref(insts, i);
+    const ds = xaAirInstDsts(ins);
+    if ((pairp(ds) && pairp(tail(ds)))) {
+      return true;
+    } else {
+      const op = al_str(xaAirInstOp(ins));
+      const args = xaAirInstArgs(ins);
+      if ((al_equal(op, "call.rt") &&
+        pairp(args) &&
+        al_eq(xaAirVOpTag(head(args)), sym("imm-sym")) &&
+        al_equal(al_str(xaAirVOpArg1(head(args))), "rt_ffi_f64_dot_norm_ptr"))) {
+        return true;
+      } else {
+        return xaAirIpaSvnmInstsMvP(insts, al_wrap((i + 1n)), n);
+      }
+    }
+  }
+}
+
+/** True when any block of `blks[b..nb)` returns >1 values or executes a multi-value call. */
+// local
+function xaAirIpaSvnmBlksMvP(blks: unknown, b: bigint, nb: bigint): boolean {
+  if ((b >= nb)) {
+    return null;
+  } else {
+    const blk = al_vec_ref(blks, b);
+    const tm = xaAirBlkTerm(blk);
+    const top = ((tm === null) ? "" : al_str(xaAirTermOp(tm)));
+    if ((al_equal(top, "ret") && (xaListLen(xaAirTermArgs(tm)) > 1n))) {
+      return true;
+    } else {
+      const ins = xaAirBlkInsts(blk);
+      if (al_truthy(xaAirIpaSvnmInstsMvP(ins, 0n, al_len(ins)))) {
+        return true;
+      } else {
+        return xaAirIpaSvnmBlksMvP(blks, al_wrap((b + 1n)), nb);
+      }
+    }
+  }
+}
+
+/** True when any function in `fns` declares or emits multi-value returns or multi-result calls. */
+// local
+function xaAirIpaSvnmAnyMvP(fns: unknown): boolean {
+  if ((fns === null)) {
+    return null;
+  } else {
+    const fn = head(fns);
+    const at = xaAirFnAttrs(fn);
+    const blks = xaAirFnBlocks(fn);
+    if (((xaListLen(xaAirFnRets(fn)) > 1n) ||
+      al_truthy(xaAirVHasAttrP(at, "raw-mv")) ||
+      al_truthy(xaAirVHasAttrP(at, "var-results")) ||
+      al_truthy(xaAirIpaSvnmBlksMvP(blks, 0n, al_len(blks))))) {
+      return true;
+    } else {
+      return xaAirIpaSvnmAnyMvP(tail(fns));
+    }
+  }
+}
+
+/** Record direct tailcall targets of one non-clean function's blocks into `bad-tc`. */
+// local
+function xaAirIpaSvnmDirtyTcBlks(blks: unknown, b: bigint, nb: bigint, badTc: unknown): unknown {
+  if ((b >= nb)) {
+    return badTc;
+  } else {
+    const tm = xaAirBlkTerm(al_vec_ref(blks, b));
+    const top = ((tm === null) ? "" : al_str(xaAirTermOp(tm)));
+    const targs = ((tm === null) ? null : xaAirTermArgs(tm));
+    const m1 = (
+      ((al_equal(top, "tailcall") || al_equal(top, "tailcall.u")) &&
+        pairp(targs) &&
+        al_eq(xaAirVOpTag(head(targs)), sym("imm-sym")))
+        ? mapPut(badTc, al_str(xaAirVOpArg1(head(targs))), true)
+        : badTc
+    );
+    return xaAirIpaSvnmDirtyTcBlks(blks, al_wrap((b + 1n)), nb, m1);
+  }
+}
+
+/** Collect direct tailcall targets of every function in `fns` outside `clean-m`. */
+// local
+function xaAirIpaSvnmDirtyTc(fns: unknown, cleanM: unknown, badTc: unknown): unknown {
+  if ((fns === null)) {
+    return badTc;
+  } else {
+    const fn = head(fns);
+    const nm = al_str(xaAirFnName(fn));
+    return xaAirIpaSvnmDirtyTc(tail(fns), cleanM, (
+      cleanM.has(nm)
+        ? badTc
+        : (() => {
+          const blks = xaAirFnBlocks(fn);
+          return xaAirIpaSvnmDirtyTcBlks(blks, 0n, al_len(blks), badTc);
+        })()
+    ));
+  }
+}
+
+/** Attach `"sv-clean-x64"` to eligible callee-clean functions not tailcalled from non-clean callers. */
+// local
+function xaAirIpaSvnmTagCleanLoop(fns: unknown, cleanM: unknown, badTc: unknown, acc: unknown): unknown {
+  if ((fns === null)) {
+    return reverse(acc);
+  } else {
+    const fn = head(fns);
+    const nm = al_str(xaAirFnName(fn));
+    const at = xaAirFnAttrs(fn);
+    const ok = (
+      al_bool(cleanM.has(nm)) &&
+      (
+        al_bool((!badTc.has(nm))) &&
+        (
+          al_bool((!(al_truthy(xaAirVHasAttrP(at, "sv-nomv"))))) &&
+          (
+            al_bool((!(al_truthy(xaAirVHasAttrP(at, "sv-clean-x64"))))) &&
+            (
+              al_bool((!(al_truthy(xaAirVHasAttrP(at, "entry"))))) &&
+              (
+                al_bool((!(al_truthy(xaAirVHasAttrP(at, "ffi-export"))))) &&
+                (
+                  al_bool((!(al_truthy(xaAirVHasAttrP(at, "no-tc"))))) &&
+                  (
+                    al_bool((!(al_truthy(xaAirVHasAttrP(at, "raw-mv"))))) &&
+                    (
+                      al_bool((!(al_truthy(xaAirVHasAttrP(at, "var-results"))))) &&
+                      (
+                        al_bool((!(al_truthy(xaAirVHasAttrP(at, "isr"))))) &&
+                        al_bool((!(al_truthy(xaAirVHasAttrP(at, "noguard")))))
+                      )
+                    )
+                  )
+                )
+              )
+            )
+          )
+        )
+      )
+    );
+    return xaAirIpaSvnmTagCleanLoop(tail(fns), cleanM, badTc, cons(
+      (
+        al_truthy(ok)
+          ? xaAirMkFn(
+            xaAirFnName(fn),
+            xaAirFnParams(fn),
+            xaAirFnRets(fn),
+            xaAirFnEffects(fn),
+            xaAirFnCaps(fn),
+            xaAirFnBlocks(fn),
+            xaAirFnValtbl(fn),
+            xaAirFnValord(fn),
+            xaAirFnBlkidx(fn),
+            cons("sv-clean-x64", at)
+          )
+          : fn
+      ),
+      acc
+    ));
+  }
+}
+
+/**
+ * Whole-module `-O1`/`-O2` x86-64 `"sv-clean-x64"` tagger: in single-value modules with zero multi-value returns or
+ * multi-result calls, tags every callee-clean function (not tailcalled from a non-clean caller) so `xa-be-x64` elides
+ * dead 13-byte `mov qword gs:[224], 0` epilogue clears without changing optimizer attributes.
+ */
+export function xaAirIpaSvnmTagCleanX64(fns: unknown): unknown {
+  if (((fns === null) || al_truthy(xaAirIpaSvnmAnyMvP(fns)))) {
+    return fns;
+  } else {
+    const cleanM = xaAirIpaSvnmX64CleanMap(fns);
+    if ((al_len(cleanM) === 0n)) {
+      return fns;
+    } else {
+      return xaAirIpaSvnmTagCleanLoop(fns, cleanM, xaAirIpaSvnmDirtyTc(fns, cleanM, new Map()), null);
+    }
+  }
+}
+
 /** Compile one AIR-L function with optional module-wide single-value, GC, and no-heap-regs facts. */
 export function xaBeX64CompileFnWithFactsNhr(airLFn: unknown, fnLblMap: unknown, dataMap: unknown, cmod: unknown, fastRaP: unknown, checkP: unknown, target: unknown, svM: unknown, nogcFns: unknown, nhrCtx: unknown): unknown {
   return xaBeX64CompileFnWithFactsIpra(airLFn, fnLblMap, dataMap, cmod, fastRaP, checkP, target, svM, nogcFns, nhrCtx, null);
 }
 
 /** As xa-be-x64-compile-fn-with-facts-nhr, also narrowing the clobbers of raw leaf calls to the callee masks in `ipra-m`. */
-export function xaBeX64CompileFnWithFactsIpra(airLFn: unknown, fnLblMap: unknown, dataMap: unknown, cmod: unknown, fastRaP: unknown, checkP: unknown, target: unknown, svM: unknown, nogcFns: unknown, nhrCtx: unknown, ipraM: unknown): unknown {
+export function xaBeX64CompileFnWithFactsIpra(airLFn0: unknown, fnLblMap: unknown, dataMap: unknown, cmod: unknown, fastRaP: unknown, checkP: unknown, target: unknown, svM: unknown, nogcFns: unknown, nhrCtx: unknown, ipraM: unknown): unknown {
+  const mvM = (
+    ((!(fnLblMap === null)) && fnLblMap.has(sym("xa-mv-excl-map")))
+      ? (fnLblMap.get(sym("xa-mv-excl-map")) ?? null)
+      : null
+  );
+  const airLFn = ((!(mvM === null)) ? xaAirIpaSvnmTagOneX64(airLFn0, mvM) : airLFn0);
   const wideSite = xaBeX64WideAbiSite(airLFn);
   if ((wideSite === null)) {
     return xaBeX64CompileFnRaSvTdIpra(airLFn, fnLblMap, dataMap, cmod, fastRaP, checkP, target, svM, null, nogcFns, nhrCtx, ipraM);

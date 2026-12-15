@@ -66,9 +66,9 @@ function al_mod(a, b) { // integer floored modulo: result has the sign of b
 }
 const al_wrap = (x) => BigInt.asIntN(61, x); // fixnum ops wrap at 61 bits (BigInt operand required)
 
-/** Smallest cons-cell count shipped as a global-DAG static image; 16 packs medium quoted lists off the startup heap. */
+/** Smallest cons-cell count shipped as a global-DAG static image; 4 packs small quoted lists off `xa_init_program`. */
 function xaQsMinCells() {
-  return 16n;
+  return 4n;
 }
 
 /** Whether the global static quote DAG totals 64Ki+ cells, the compiler-sized case `xa-qs-prefault-ir` serves. */
@@ -181,8 +181,15 @@ function xaQsRewriteIr(ir, lbls, acc) {
 // local
 function xaQsAtomInfo(x, qmod, wideM, wideRev, nwide) {
   if (f64p(x)) {
-    const pr = xaCmodAddQuote(x, qmod);
-    return [xaObjSym("xq_", head(pr), tail(pr)), 2n, tail(pr), wideM, wideRev, nwide];
+    const fk = ("f64:" + al_str(xaBeA64F64ToBits(x)));
+    const hit = (wideM.get(fk) ?? null);
+    if ((!(hit === null))) {
+      return [hit, 2n, qmod, wideM, wideRev, nwide];
+    } else {
+      const pr = xaCmodAddQuote(x, qmod);
+      const lbl = xaObjSym("xq_", head(pr), tail(pr));
+      return [lbl, 2n, tail(pr), mapPut(wideM, fk, lbl), wideRev, nwide];
+    }
   } else if (numberp(x)) {
     if (al_truthy(xaFixnumFits(x))) {
       const hit = (wideM.get(x) ?? null);

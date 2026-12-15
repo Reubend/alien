@@ -2122,6 +2122,7 @@ def xa_compile_air_m4b_cmod_elf_plan(cmod0, prof, chk):
             d_sp = xa_air_split_top_defs(nth(1, tail(sr)), top_fn, None, None)
             defs = head(d_sp)
             top_defs = tail(d_sp)
+            fn_lbl_map0_2 = map_put(fn_lbl_map0, sym("xa-mv-excl-map"), xa_air_m4b_build_mv_excl_map(defs, top_defs))
             pre_jit_p = xa_air_m4b_pre_jit_p(cmod0)
             cmodp = xa_par_preintern_loop(
                 xa_cmod_xcmtops(cmod0),
@@ -2170,7 +2171,7 @@ def xa_compile_air_m4b_cmod_elf_plan(cmod0, prof, chk):
             )
             k_user = xa_list_len(u_chunks)
             if al_truthy(pre_jit_p):
-                u_tasks = xa_air_m4b_mk_def_tasks(u_chunks, 0, id0, cmodw, fn_sigs, fn_lbl_map0, top_fn, wopts, sym("def"), None)
+                u_tasks = xa_air_m4b_mk_def_tasks(u_chunks, 0, id0, cmodw, fn_sigs, fn_lbl_map0_2, top_fn, wopts, sym("def"), None)
                 top_task = (
                     None
                     if (top_defs is None)
@@ -2183,7 +2184,7 @@ def xa_compile_air_m4b_cmod_elf_plan(cmod0, prof, chk):
                             top_defs,
                             cmodw,
                             fn_sigs,
-                            fn_lbl_map0,
+                            fn_lbl_map0_2,
                             top_fn,
                             wopts
                         ]
@@ -2193,11 +2194,11 @@ def xa_compile_air_m4b_cmod_elf_plan(cmod0, prof, chk):
             else:
                 u_tasks = (
                     cons(
-                        [0, (id0 + 10000000), 1000000, head(u_chunks), cmodw, fn_sigs, fn_lbl_map0, top_fn, wopts_rc],
-                        xa_air_m4b_mk_def_tasks(tail(u_chunks), 1, id0, cmodw, fn_sigs, fn_lbl_map0, top_fn, wopts, None, None)
+                        [0, (id0 + 10000000), 1000000, head(u_chunks), cmodw, fn_sigs, fn_lbl_map0_2, top_fn, wopts_rc],
+                        xa_air_m4b_mk_def_tasks(tail(u_chunks), 1, id0, cmodw, fn_sigs, fn_lbl_map0_2, top_fn, wopts, None, None)
                     )
                     if al_truthy(has_rc)
-                    else xa_air_m4b_mk_def_tasks(u_chunks, 0, id0, cmodw, fn_sigs, fn_lbl_map0, top_fn, wopts, None, None)
+                    else xa_air_m4b_mk_def_tasks(u_chunks, 0, id0, cmodw, fn_sigs, fn_lbl_map0_2, top_fn, wopts, None, None)
                 )
                 has_top = al_bool((not (top_defs is None)))
                 all_tasks = xa_air_list_to_vec(
@@ -2212,7 +2213,7 @@ def xa_compile_air_m4b_cmod_elf_plan(cmod0, prof, chk):
                                     top_defs,
                                     cmodw,
                                     fn_sigs,
-                                    fn_lbl_map0,
+                                    fn_lbl_map0_2,
                                     top_fn,
                                     wopts
                                 ]
@@ -4688,11 +4689,12 @@ def xa_air_m4b_opt_hmod_par_small(hmod, no_inline_p, o2_p, chk):
     f0 = xa_air_wproof_l_check_pre_ipa(mid, None)
     f1 = xa_air_ipa_len_range_l_mod(f0, mod_data)
     f1b = xa_air_opt_l_inline_ro_loop_fns(f1)
-    f2 = (
+    f2a = (
         xa_air_ipa_svnm_promote_x64(f1b)
         if (al_truthy(o2_p) and al_truthy(xa_air_any_o2_non_size_p(f1b)))
         else f1b
     )
+    f2 = xa_air_ipa_svnm_tag_clean_x64(f2a)
     ro_fns = xa_air_pwf_ro_fns(f2, {})
     f2p = (
         xa_air_m4b_par_map_ord(f2, sym("lpost"), ro_fns, 16)

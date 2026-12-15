@@ -1166,6 +1166,7 @@ fun xatCompilerModules(): Any? {
         "xa_be_a64_prog_b",
         "xa_be_a64_media_leaf",
         "xa_be_a64_r5_leaf",
+        "xa_be_a64_r5_leaf_b",
         "xa_be_a64_tramp",
         "xa_be_wasm",
         "xa_be_wasm_isel",

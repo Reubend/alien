@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 123 fns, 0 structs | 5 effectful]
+// [Alien pure view (cpp) | 153 fns, 0 structs | 5 effectful]
 
 #include <any>
 #include <cstddef>
@@ -189,6 +189,7 @@ template <typename T> inline bool al_is_null(const T& x) {
   else { (void)x; return false; }
 }
 template <typename T> inline bool al_truthy(const T& x) { return !al_is_null(x); }
+template <typename A, typename F> inline AlVal al_or(const A& a, F&& b) { return al_truthy(a) ? AlVal(a) : AlVal(b()); }
 template <typename F1, typename F2> inline auto al_if(bool c, F1&& a, F2&& b) {
   using R1 = std::decay_t<std::invoke_result_t<F1>>;
   using R2 = std::decay_t<std::invoke_result_t<F2>>;
@@ -457,6 +458,15 @@ template <typename M, typename K, typename V> inline auto al_put(const M& m, con
     return r;
   } else { (void)m; (void)k; (void)v; return AlMap{}; }
 }
+template <typename M, typename K> inline bool al_has(const M& m, const K& k) {
+  using DM = std::decay_t<M>;
+  if constexpr (requires { typename DM::key_type; m.find(static_cast<typename DM::key_type>(k)); }) {
+    return m.find(static_cast<typename DM::key_type>(k)) != m.end();
+  } else if constexpr (std::is_same_v<DM, AlVal>) {
+    if (const auto* mp = m.template try_as<std::unordered_map<AlVal, AlVal>>()) return al_has(*mp, k);
+    return false;
+  } else { (void)m; (void)k; return false; }
+}
 template <typename M> inline auto al_map_keys(const M& m) {
   using DM = std::decay_t<M>;
   if constexpr (requires { typename DM::key_type; }) {
@@ -518,6 +528,7 @@ using XaCompPred = std::function<bool(A)>;
 [[nodiscard]] AlVal xa_build_user_data_shaken(auto mod, auto live_m);
 [[nodiscard]] AlVal xa_par_add_event_defs(auto evts, auto tbl, auto acc);
 [[nodiscard]] AlVal xa_par_fill_cacc(auto cacc, int64_t rev_idx, int64_t dst, std::vector<int64_t> out, auto rels_fwd);
+[[nodiscard]] AlVal xa_air_m4b_tail_bfs_add(auto ks, auto bmap, auto excl, auto wl);
 
 /// Escape a string for embedding in a JSON literal (delegating to `xa-std-jx-loop`).
 [[nodiscard]] AlVal xa_json_esc_str(auto s) {
@@ -1213,8 +1224,36 @@ using XaCompPred = std::function<bool(A)>;
   return xa_cg_sym_lit_into(sname, int64_t{0}, mod);
 }
 
-/// Emit startup code interning every module symbol literal directly onto a reverse IR accumulator without copying `mod`.
-[[nodiscard]] AlVal xa_init_syms_buf(auto symord, auto objpfx, auto buf) {
+/// True when `s` contains no interior NUL byte (safe for NUL-terminated packed symbol-name scanning).
+// local
+[[nodiscard]] bool xa_str_no_nul_p(std::string s, int64_t i, int64_t n) {
+  if (i >= n) {
+    return true;
+  } else if (al_at(s, i) == int64_t{0}) {
+    return false;
+  } else {
+    return xa_str_no_nul_p(s, al_fx_add(i, int64_t{1}), n);
+  }
+}
+
+/// True when every symbol name in `symord` is free of interior NUL bytes.
+// local
+[[nodiscard]] bool xa_init_syms_no_nul_p(auto symord) {
+  if (al_is_null(symord)) {
+    return true;
+  } else if (al_truthy([&]() -> AlVal {
+    const auto nm = al_tail(al_head(symord));
+    return xa_str_no_nul_p(nm, int64_t{0}, al_len(nm));
+  }())) {
+    return xa_init_syms_no_nul_p(al_tail(symord));
+  } else {
+    return false;
+  }
+}
+
+/// Emit unrolled startup code interning every module symbol literal directly onto a reverse IR accumulator.
+// local
+[[nodiscard]] AlVal xa_init_syms_unrolled(auto symord, auto objpfx, auto buf) {
   if (al_is_null(symord)) {
     return buf;
   } else {
@@ -1231,7 +1270,61 @@ using XaCompPred = std::function<bool(A)>;
       call("rt_intern_buf"),
       mov_ripr(slbl, int64_t{0})
     );
-    return xa_init_syms_buf(al_tail(symord), objpfx, b1);
+    return xa_init_syms_unrolled(al_tail(symord), objpfx, b1);
+  }
+}
+
+/// Emit startup code interning every module symbol literal onto `buf`: uses one compact GC-safe loop over the
+/// contiguous `xsym_*` slots and packed `xsymn_*` C-strings when `>= 4` NUL-free symbols exist (saves ~24 B/sym),
+/// keeping `rbx` (slot byte offset = fixnum) and `r14` (name byte offset << 3 = fixnum) GC-safe across `rt_intern_buf`.
+[[nodiscard]] AlVal xa_init_syms_buf(auto symord, auto objpfx, auto buf) {
+  const auto n = xa_list_len(symord);
+  if ((n >= int64_t{4}) &&
+    (al_fx_mul(n, int64_t{8}) <= int64_t{2147483640}) &&
+    xa_init_syms_no_nul_p(symord)) {
+    const auto id0 = al_str(al_head(al_head(symord)));
+    const auto slbl0 = al_if((al_len(objpfx) == int64_t{0}), [&]() { return al_cat("xsym_", id0); }, [&]() { return xa_cat3(objpfx, "xsym_", id0); });
+    const auto nlbl0 = al_if((al_len(objpfx) == int64_t{0}), [&]() { return al_cat("xsymn_", id0); }, [&]() { return xa_cat3(objpfx, "xsymn_", id0); });
+    const auto l_lp = al_cat(".Lsi_lp_", objpfx);
+    const auto l_ln = al_cat(".Lsi_ln_", objpfx);
+    const auto l_go = al_cat(".Lsi_go_", objpfx);
+    const auto l_dn = al_cat(".Lsi_dn_", objpfx);
+    return xa_asm(
+      buf,
+      mov_ri(int64_t{3}, int64_t{0}),
+      mov_ri(int64_t{14}, int64_t{0}),
+      label(l_lp),
+      cmp_ri(int64_t{3}, al_fx_mul(n, int64_t{8})),
+      jcc("ae", l_dn),
+      lea_rip(int64_t{7}, nlbl0),
+      mov_rr(int64_t{10}, int64_t{14}),
+      shr_ri(int64_t{10}, int64_t{3}),
+      add_rr(int64_t{7}, int64_t{10}),
+      mov_rr(int64_t{10}, int64_t{7}),
+      label(l_ln),
+      movzx_rm8(int64_t{11}, int64_t{10}, int64_t{0}),
+      cmp_ri(int64_t{11}, int64_t{0}),
+      jcc("e", l_go),
+      add_ri(int64_t{10}, int64_t{1}),
+      jmp(l_ln),
+      label(l_go),
+      mov_rr(int64_t{6}, int64_t{10}),
+      sub_rr(int64_t{6}, int64_t{7}),
+      lea_rm(int64_t{11}, int64_t{6}, int64_t{1}),
+      shl_ri(int64_t{11}, int64_t{3}),
+      add_rr(int64_t{14}, int64_t{11}),
+      call("rt_intern_buf"),
+      lea_rip(int64_t{11}, slbl0),
+      add_rr(int64_t{11}, int64_t{3}),
+      mov_mr(int64_t{11}, int64_t{0}, int64_t{0}),
+      add_ri(int64_t{3}, int64_t{8}),
+      jmp(l_lp),
+      label(l_dn),
+      mov_ri(int64_t{3}, int64_t{7}),
+      mov_ri(int64_t{14}, int64_t{7})
+    );
+  } else {
+    return xa_init_syms_unrolled(symord, objpfx, buf);
   }
 }
 
@@ -2129,17 +2222,27 @@ using XaCompPred = std::function<bool(A)>;
   }
 }
 
-/// Emit NUL-terminated C-string name buffers (`xsymn_*`) passed to `rt_intern_buf` at startup.
-[[nodiscard]] AlVal xa_emit_data_symstrs(auto symord, auto mod, auto acc) {
+/// Emit packed NUL-terminated C-string name buffers (`xsymn_*`) without per-string padding.
+// local
+[[nodiscard]] AlVal xa_emit_data_symstrs_loop(auto symord, auto mod, auto acc) {
   if (al_is_null(symord)) {
-    return acc;
+    return xa_asm(acc, align8());
   } else {
     const auto ent = al_head(symord);
     const auto sid = al_head(ent);
     const auto nm = al_tail(ent);
     const auto nlbl = xa_obj_sym("xsymn_", sid, mod);
-    const auto buf = xa_rt_data_cstr(nlbl, nm, acc);
-    return xa_emit_data_symstrs(al_tail(symord), mod, buf);
+    const auto buf = xa_rt_data_packed_cstr(nlbl, nm, acc);
+    return xa_emit_data_symstrs_loop(al_tail(symord), mod, buf);
+  }
+}
+
+/// Emit packed NUL-terminated C-string name buffers (`xsymn_*`) passed to `rt_intern_buf` at startup, ending 8B-aligned.
+[[nodiscard]] AlVal xa_emit_data_symstrs(auto symord, auto mod, auto acc) {
+  if (al_is_null(symord)) {
+    return acc;
+  } else {
+    return xa_emit_data_symstrs_loop(symord, mod, acc);
   }
 }
 
@@ -2185,8 +2288,26 @@ using XaCompPred = std::function<bool(A)>;
   }
 }
 
-/// Emit static top-level function name C-strings (`xen_*`) and static closure objects (`xclo_*`) for all module functions.
-[[nodiscard]] AlVal xa_emit_data_fnclos(auto names, auto mod, auto acc) {
+/// Emit packed NUL-terminated function name C-strings (`xen_*`) for `names` without per-string 8B padding.
+// local
+[[nodiscard]] AlVal xa_emit_data_fnnames_packed(auto names, auto mod, auto acc) {
+  if (al_is_null(names)) {
+    return xa_asm(acc, align8());
+  } else {
+    const auto fname = al_head(names);
+    const auto frec = al_tail(xa_sb_get(fname, xa_cmod_xcmfuns(mod)));
+    const auto elbl = xa_obj_sym("xen_", al_head(frec), mod);
+    return xa_emit_data_fnnames_packed(
+      al_tail(names),
+      mod,
+      xa_rt_data_packed_cstr(elbl, fname, acc)
+    );
+  }
+}
+
+/// Emit 8-byte-aligned static closure objects (`xclo_*`) for `names`.
+// local
+[[nodiscard]] AlVal xa_emit_data_fnbclos_only(auto names, auto mod, auto acc) {
   if (al_is_null(names)) {
     return acc;
   } else {
@@ -2196,11 +2317,16 @@ using XaCompPred = std::function<bool(A)>;
     const auto arity = al_nth(int64_t{1}, frec);
     const auto flbl = xa_fn_lbl_of(fid, fname, mod);
     const auto clbl = xa_clo_lbl_of(fid, fname, mod);
-    const auto elbl = xa_obj_sym("xen_", fid, mod);
-    [[maybe_unused]] const auto _x_th_1 = acc;
-    [[maybe_unused]] const auto _x_th_2 = xa_rt_data_cstr(elbl, fname, _x_th_1);
-    [[maybe_unused]] const auto _x_th_3 = xa_rt_data_bclo(clbl, flbl, arity, _x_th_2);
-    return xa_emit_data_fnclos(al_tail(names), mod, _x_th_3);
+    return xa_emit_data_fnbclos_only(al_tail(names), mod, xa_rt_data_bclo(clbl, flbl, arity, acc));
+  }
+}
+
+/// Emit static top-level function name C-strings (`xen_*`, tightly packed) and static closure objects (`xclo_*`).
+[[nodiscard]] AlVal xa_emit_data_fnclos(auto names, auto mod, auto acc) {
+  if (al_is_null(names)) {
+    return acc;
+  } else {
+    return xa_emit_data_fnbclos_only(names, mod, xa_emit_data_fnnames_packed(names, mod, acc));
   }
 }
 
@@ -2621,9 +2747,27 @@ using XaCompPred = std::function<bool(A)>;
   return xa_build_user_data_opts(mod, nullptr, true);
 }
 
-/// Emit static function name C-strings (`xen_*`) and closures (`xclo_*`) only for labels present in `live-m`.
+/// Emit live packed `xen_*` C-strings for labels present in `live-m`.
 // local
-[[nodiscard]] AlVal xa_emit_data_fnclos_live(auto names, auto mod, auto live_m, auto acc) {
+[[nodiscard]] AlVal xa_emit_data_fnnames_live(auto names, auto mod, auto live_m, auto acc) {
+  if (al_is_null(names)) {
+    return xa_asm(acc, align8());
+  } else {
+    const auto fname = al_head(names);
+    const auto frec = al_tail(xa_sb_get(fname, xa_cmod_xcmfuns(mod)));
+    const auto elbl = xa_obj_sym("xen_", al_head(frec), mod);
+    return xa_emit_data_fnnames_live(
+      al_tail(names),
+      mod,
+      live_m,
+      al_if(al_truthy(xa_sb_has_p(elbl, live_m)), [&]() { return xa_rt_data_packed_cstr(elbl, fname, acc); }, [&]() { return acc; })
+    );
+  }
+}
+
+/// Emit live `xclo_*` closure objects for labels present in `live-m`.
+// local
+[[nodiscard]] AlVal xa_emit_data_fnbclos_live(auto names, auto mod, auto live_m, auto acc) {
   if (al_is_null(names)) {
     return acc;
   } else {
@@ -2633,10 +2777,27 @@ using XaCompPred = std::function<bool(A)>;
     const auto arity = al_nth(int64_t{1}, frec);
     const auto flbl = xa_fn_lbl_of(fid, fname, mod);
     const auto clbl = xa_clo_lbl_of(fid, fname, mod);
-    const auto elbl = xa_obj_sym("xen_", fid, mod);
-    const auto a1 = al_if(al_truthy(xa_sb_has_p(elbl, live_m)), [&]() { return xa_rt_data_cstr(elbl, fname, acc); }, [&]() { return acc; });
-    const auto a2 = al_if(al_truthy(xa_sb_has_p(clbl, live_m)), [&]() { return xa_rt_data_bclo(clbl, flbl, arity, a1); }, [&]() { return a1; });
-    return xa_emit_data_fnclos_live(al_tail(names), mod, live_m, a2);
+    return xa_emit_data_fnbclos_live(
+      al_tail(names),
+      mod,
+      live_m,
+      al_if(al_truthy(xa_sb_has_p(clbl, live_m)), [&]() { return xa_rt_data_bclo(clbl, flbl, arity, acc); }, [&]() { return acc; })
+    );
+  }
+}
+
+/// Emit static function name C-strings (`xen_*`, packed) and closures (`xclo_*`) only for labels present in `live-m`.
+// local
+[[nodiscard]] AlVal xa_emit_data_fnclos_live(auto names, auto mod, auto live_m, auto acc) {
+  if (al_is_null(names)) {
+    return acc;
+  } else {
+    return xa_emit_data_fnbclos_live(
+      names,
+      mod,
+      live_m,
+      xa_emit_data_fnnames_live(names, mod, live_m, acc)
+    );
   }
 }
 
@@ -3012,6 +3173,580 @@ using XaCompPred = std::function<bool(A)>;
         al_vec_set(out, dst, el),
         rels_fwd
       );
+    }
+  }
+}
+
+/// Push every element of proper/improper list `xs` individually onto work stack `stk` (never pushing list spines as calls).
+// local
+[[nodiscard]] AlVal xa_air_m4b_push_all(auto xs, auto stk) {
+  if (al_is_null(xs)) {
+    return stk;
+  } else if (al_is_pair(xs)) {
+    return xa_air_m4b_push_all(al_tail(xs), al_cons(al_head(xs), stk));
+  } else {
+    return al_cons(xs, stk);
+  }
+}
+
+/// Push clause body expressions of a `case` form onto `stk`, skipping constant datum key lists `(car c)`.
+// local
+[[nodiscard]] AlVal xa_air_m4b_push_case_bodies(auto cls, auto stk) {
+  if (!al_is_pair(cls)) {
+    return stk;
+  } else {
+    const auto c = al_head(cls);
+    return xa_air_m4b_push_case_bodies(
+      al_tail(cls),
+      al_if((al_is_pair(c) && al_is_pair(al_tail(c))), [&]() { return xa_air_m4b_push_all(al_tail(c), stk); }, [&]() { return stk; })
+    );
+  }
+}
+
+/// True when S-expression stack `stk` contains a non-quoted call `(values ...)` or `(ffi-f64-dot-norm-ptr ...)`.
+/// Skips `(quote ...)` data and `(case expr ((keys...) body...) ...)` constant datum key lists.
+// local
+[[nodiscard]] bool xa_air_m4b_sexp_has_mv_prod_p(auto stk) {
+  if (al_is_null(stk)) {
+    return false;
+  } else {
+    const auto x = al_head(stk);
+    const auto rem = al_tail(stk);
+    if (al_is_pair(x)) {
+      const auto hd = al_head(x);
+      const auto tl = al_tail(x);
+      if (al_eq(hd, al_sym("quote"))) {
+        return xa_air_m4b_sexp_has_mv_prod_p(rem);
+      } else if (al_eq(hd, al_sym("case"))) {
+        return xa_air_m4b_sexp_has_mv_prod_p(al_if(al_is_pair(tl), [&]() { return al_cons(al_head(tl), xa_air_m4b_push_case_bodies(al_tail(tl), rem)); }, [&]() { return rem; }));
+      } else if (al_eq(hd, al_sym("values")) || al_eq(hd, al_sym("ffi-f64-dot-norm-ptr"))) {
+        return true;
+      } else {
+        return xa_air_m4b_sexp_has_mv_prod_p(al_cons(hd, xa_air_m4b_push_all(tl, rem)));
+      }
+    } else {
+      return xa_air_m4b_sexp_has_mv_prod_p(rem);
+    }
+  }
+}
+
+/// Collect every scanned def `(fname params retcnt caps body ...)` whose `retcnt > 1` or `body` contains `values`/`ffi-f64-dot-norm-ptr`.
+// local
+[[nodiscard]] AlVal xa_air_m4b_collect_mv_defs(auto defs, auto m) {
+  if (al_is_null(defs)) {
+    return m;
+  } else {
+    const auto d = al_head(defs);
+    const auto nm = al_str(al_nth(int64_t{0}, d));
+    const auto rc = al_nth(int64_t{2}, d);
+    const auto body = al_nth(int64_t{4}, d);
+    return xa_air_m4b_collect_mv_defs(
+      al_tail(defs),
+      [&]() -> AlVal {
+        if ((al_is_int(rc) && (rc > int64_t{1})) ||
+          xa_air_m4b_sexp_has_mv_prod_p(xa_air_m4b_push_all(body, nullptr))) {
+          return al_put(m, nm, true);
+        } else {
+          return m;
+        }
+      }()
+    );
+  }
+}
+
+/// True when S-expression stack `stk` calls any symbol whose string name is in `mv-m`.
+// local
+[[nodiscard]] bool xa_air_m4b_sexp_calls_mvm_p(auto stk, auto mv_m) {
+  if (al_is_null(stk)) {
+    return false;
+  } else {
+    const auto x = al_head(stk);
+    const auto rem = al_tail(stk);
+    if (al_is_pair(x)) {
+      const auto hd = al_head(x);
+      const auto tl = al_tail(x);
+      if (al_eq(hd, al_sym("quote"))) {
+        return xa_air_m4b_sexp_calls_mvm_p(rem, mv_m);
+      } else if (al_eq(hd, al_sym("case"))) {
+        return xa_air_m4b_sexp_calls_mvm_p(
+          al_if(al_is_pair(tl), [&]() { return al_cons(al_head(tl), xa_air_m4b_push_case_bodies(al_tail(tl), rem)); }, [&]() { return rem; }),
+          mv_m
+        );
+      } else if (al_is_sym(hd) && al_has(mv_m, al_str(hd))) {
+        return true;
+      } else {
+        return xa_air_m4b_sexp_calls_mvm_p(al_cons(hd, xa_air_m4b_push_all(tl, rem)), mv_m);
+      }
+    } else {
+      return xa_air_m4b_sexp_calls_mvm_p(rem, mv_m);
+    }
+  }
+}
+
+/// Push every initializer expression from a `let`/`let*`/`letrec` binding list `bs` individually onto `stk`.
+// local
+[[nodiscard]] AlVal xa_air_m4b_push_let_inits(auto bs, auto stk) {
+  if (!al_is_pair(bs)) {
+    return stk;
+  } else {
+    const auto b = al_head(bs);
+    return xa_air_m4b_push_let_inits(
+      al_tail(bs),
+      al_if((al_is_pair(b) && al_is_pair(al_tail(b))), [&]() { return xa_air_m4b_push_all(al_tail(b), stk); }, [&]() { return stk; })
+    );
+  }
+}
+
+/// Push every clause test and body expression of a `cond` form individually onto `stk` (so `(cond (mv-prod) ...)`
+/// never misreads a bare symbol clause test as a call head).
+// local
+[[nodiscard]] AlVal xa_air_m4b_push_cond_exprs(auto cls, auto stk) {
+  if (!al_is_pair(cls)) {
+    return stk;
+  } else {
+    const auto c = al_head(cls);
+    return xa_air_m4b_push_cond_exprs(
+      al_tail(cls),
+      al_if(al_is_pair(c), [&]() { return xa_air_m4b_push_all(c, stk); }, [&]() { return al_cons(c, stk); })
+    );
+  }
+}
+
+/// True when any symbol in `m0` escapes in non-call-head position OR any `(lambda ...)` contains an MV producer.
+/// Failing closed when an MV producer can escape as a closure guarantees no `funcall`/`apply` can invoke an MV producer.
+// local
+[[nodiscard]] bool xa_air_m4b_sexp_mv_esc_p(auto stk, auto m0) {
+  if (al_is_null(stk)) {
+    return false;
+  } else {
+    const auto x = al_head(stk);
+    const auto rem = al_tail(stk);
+    if (al_is_sym(x)) {
+      if (al_has(m0, al_str(x))) {
+        return true;
+      } else {
+        return xa_air_m4b_sexp_mv_esc_p(rem, m0);
+      }
+    } else if (al_is_pair(x)) {
+      const auto hd = al_head(x);
+      const auto tl = al_tail(x);
+      if (al_eq(hd, al_sym("quote"))) {
+        return xa_air_m4b_sexp_mv_esc_p(rem, m0);
+      } else if (al_eq(hd, al_sym("cond"))) {
+        return xa_air_m4b_sexp_mv_esc_p(xa_air_m4b_push_cond_exprs(tl, rem), m0);
+      } else if (al_eq(hd, al_sym("case")) || al_eq(hd, al_sym("match"))) {
+        return xa_air_m4b_sexp_mv_esc_p(
+          al_if(al_is_pair(tl), [&]() { return al_cons(al_head(tl), xa_air_m4b_push_case_bodies(al_tail(tl), rem)); }, [&]() { return rem; }),
+          m0
+        );
+      } else if (al_eq(hd, al_sym("lambda"))) {
+        const auto lb = al_if(al_is_pair(tl), [&]() { return al_tail(tl); }, [&]() { return nullptr; });
+        if (xa_air_m4b_sexp_has_mv_prod_p(xa_air_m4b_push_all(lb, nullptr))) {
+          return true;
+        } else {
+          return xa_air_m4b_sexp_mv_esc_p(xa_air_m4b_push_all(lb, rem), m0);
+        }
+      } else if (al_eq(hd, al_sym("let")) || al_eq(hd, al_sym("let*")) || al_eq(hd, al_sym("letrec"))) {
+        const auto s1 = al_if(al_is_pair(tl), [&]() { return xa_air_m4b_push_all(al_tail(tl), rem); }, [&]() { return rem; });
+        const auto bs = al_if(al_is_pair(tl), [&]() { return al_head(tl); }, [&]() { return nullptr; });
+        return xa_air_m4b_sexp_mv_esc_p(xa_air_m4b_push_let_inits(bs, s1), m0);
+      } else if (al_eq(hd, al_sym("bind")) ||
+        al_eq(hd, al_sym("mv-let")) ||
+        al_eq(hd, al_sym("mv-bind")) ||
+        al_eq(hd, al_sym("multiple-value-bind"))) {
+        return xa_air_m4b_sexp_mv_esc_p(
+          al_if((al_is_pair(tl) && al_is_pair(al_tail(tl))), [&]() { return xa_air_m4b_push_all(al_tail(tl), rem); }, [&]() { return rem; }),
+          m0
+        );
+      } else if (al_is_sym(hd)) {
+        return xa_air_m4b_sexp_mv_esc_p(xa_air_m4b_push_all(tl, rem), m0);
+      } else {
+        return xa_air_m4b_sexp_mv_esc_p(al_cons(hd, xa_air_m4b_push_all(tl, rem)), m0);
+      }
+    } else {
+      return xa_air_m4b_sexp_mv_esc_p(rem, m0);
+    }
+  }
+}
+
+/// True when any def in `defs` escapes an MV producer from `m0` as a value or contains a multi-value `lambda`.
+// local
+[[nodiscard]] bool xa_air_m4b_defs_mv_esc_p(auto defs, auto m0) {
+  if (al_is_null(defs)) {
+    return false;
+  } else if (xa_air_m4b_sexp_mv_esc_p(
+    xa_air_m4b_push_all(al_nth(int64_t{4}, al_head(defs)), nullptr),
+    m0
+  )) {
+    return true;
+  } else {
+    return xa_air_m4b_defs_mv_esc_p(al_tail(defs), m0);
+  }
+}
+
+/// Return the last element of a non-empty list `xs`.
+// local
+[[nodiscard]] AlVal xa_air_m4b_last_expr(auto xs) {
+  if (al_is_null(xs) || al_is_null(al_tail(xs))) {
+    return al_head(xs);
+  } else {
+    return xa_air_m4b_last_expr(al_tail(xs));
+  }
+}
+
+/// Push tail expressions of `cond`/`case`/`match` clause list `cls` onto `stk` (`cond-p`: 1-elem `(test)` is tail).
+// local
+[[nodiscard]] AlVal xa_air_m4b_push_clause_tails(auto cls, auto cond_p, auto stk) {
+  if (al_is_null(cls)) {
+    return stk;
+  } else {
+    const auto c = al_head(cls);
+    return xa_air_m4b_push_clause_tails(
+      al_tail(cls),
+      cond_p,
+      [&]() -> AlVal {
+        if (!al_is_pair(c)) {
+          return stk;
+        } else if (al_is_pair(al_tail(c))) {
+          return al_cons(xa_air_m4b_last_expr(al_tail(c)), stk);
+        } else if (al_truthy(cond_p)) {
+          return al_cons(al_head(c), stk);
+        } else {
+          return stk;
+        }
+      }()
+    );
+  }
+}
+
+/// Collect every direct callee symbol reachable in tail position of expressions on `stk` into `m`.
+/// Any indirect/closure tailcall (`funcall`/`apply`/`lambda`/non-symbol) sets `'__indirect__` so BFS fails closed.
+// local
+[[nodiscard]] AlVal xa_air_m4b_tail_callees(auto stk, auto m) {
+  if (al_is_null(stk)) {
+    return m;
+  } else {
+    const auto x = al_head(stk);
+    const auto rem = al_tail(stk);
+    if (!al_is_pair(x)) {
+      return xa_air_m4b_tail_callees(rem, m);
+    } else {
+      const auto hd = al_head(x);
+      const auto tl = al_tail(x);
+      if (al_eq(hd, al_sym("quote"))) {
+        return xa_air_m4b_tail_callees(rem, m);
+      } else if (al_eq(hd, al_sym("if"))) {
+        const auto s1 = al_if((al_is_pair(tl) && al_is_pair(al_tail(tl))), [&]() { return al_cons(al_nth(int64_t{1}, tl), rem); }, [&]() { return rem; });
+        const auto s2 = al_if((al_is_pair(tl) && al_is_pair(al_tail(tl)) && al_is_pair(al_tail(al_tail(tl)))), [&]() { return al_cons(al_nth(int64_t{2}, tl), s1); }, [&]() { return s1; });
+        return xa_air_m4b_tail_callees(s2, m);
+      } else if (al_eq(hd, al_sym("progn")) ||
+        al_eq(hd, al_sym("begin")) ||
+        al_eq(hd, al_sym("with-arena")) ||
+        al_eq(hd, al_sym("catch-return")) ||
+        al_eq(hd, al_sym("and")) ||
+        al_eq(hd, al_sym("or"))) {
+        return xa_air_m4b_tail_callees(
+          al_if(al_is_pair(tl), [&]() { return al_cons(xa_air_m4b_last_expr(tl), rem); }, [&]() { return rem; }),
+          m
+        );
+      } else if (al_eq(hd, al_sym("let")) ||
+        al_eq(hd, al_sym("let*")) ||
+        al_eq(hd, al_sym("letrec")) ||
+        al_eq(hd, al_sym("when")) ||
+        al_eq(hd, al_sym("unless")) ||
+        al_eq(hd, al_sym("with-caps"))) {
+        return xa_air_m4b_tail_callees(
+          al_if((al_is_pair(tl) && al_is_pair(al_tail(tl))), [&]() { return al_cons(xa_air_m4b_last_expr(al_tail(tl)), rem); }, [&]() { return rem; }),
+          m
+        );
+      } else if (al_eq(hd, al_sym("bind")) ||
+        al_eq(hd, al_sym("mv-let")) ||
+        al_eq(hd, al_sym("mv-bind")) ||
+        al_eq(hd, al_sym("multiple-value-bind"))) {
+        return xa_air_m4b_tail_callees(
+          al_if((al_is_pair(tl) && al_is_pair(al_tail(tl)) && al_is_pair(al_tail(al_tail(tl)))), [&]() { return al_cons(xa_air_m4b_last_expr(al_tail(al_tail(tl))), rem); }, [&]() { return rem; }),
+          m
+        );
+      } else if (al_eq(hd, al_sym("cond"))) {
+        return xa_air_m4b_tail_callees(xa_air_m4b_push_clause_tails(tl, true, rem), m);
+      } else if (al_eq(hd, al_sym("case")) || al_eq(hd, al_sym("match"))) {
+        return xa_air_m4b_tail_callees(
+          al_if(al_is_pair(tl), [&]() { return xa_air_m4b_push_clause_tails(al_tail(tl), nullptr, rem); }, [&]() { return rem; }),
+          m
+        );
+      } else if (al_eq(hd, al_sym("values"))) {
+        return xa_air_m4b_tail_callees(rem, m);
+      } else if (al_eq(hd, al_sym("funcall")) || al_eq(hd, al_sym("apply")) || al_eq(hd, al_sym("lambda"))) {
+        return xa_air_m4b_tail_callees(rem, al_put(m, al_sym("__indirect__"), true));
+      } else if (al_is_sym(hd)) {
+        return xa_air_m4b_tail_callees(rem, al_put(m, al_str(hd), true));
+      } else {
+        return xa_air_m4b_tail_callees(rem, al_put(m, al_sym("__indirect__"), true));
+      }
+    }
+  }
+}
+
+/// True when `nm` is a verified non-closure builtin/inline primitive safe in tail position (never an indirect jump).
+// local
+[[nodiscard]] bool xa_air_m4b_safe_tail_bi_p(std::string nm, auto rt_m) {
+  const auto bi = xa_air_l_rt_builtin(nm);
+  return ((al_is_pair(bi) &&
+      al_truthy([&]() -> AlVal {
+        const auto rtn = al_nth(int64_t{2}, bi);
+        return al_or(xa_be_x64_peep_rt_sv_p(rtn), [&]() -> AlVal { return al_has(rt_m, rtn); });
+      }())) ||
+    al_equal(nm, "cons") ||
+    al_equal(nm, "car") ||
+    al_equal(nm, "cdr") ||
+    al_equal(nm, "list") ||
+    al_equal(nm, "vec") ||
+    al_equal(nm, "null") ||
+    al_equal(nm, "not") ||
+    al_equal(nm, "eq") ||
+    al_equal(nm, "equal") ||
+    al_equal(nm, "error") ||
+    al_equal(nm, "+") ||
+    al_equal(nm, "-") ||
+    al_equal(nm, "*") ||
+    al_equal(nm, "/") ||
+    al_equal(nm, "mod") ||
+    al_equal(nm, "=") ||
+    al_equal(nm, "<") ||
+    al_equal(nm, ">") ||
+    al_equal(nm, "<=") ||
+    al_equal(nm, ">=") ||
+    al_equal(nm, "fx+") ||
+    al_equal(nm, "fx-") ||
+    al_equal(nm, "fx*") ||
+    al_equal(nm, "fx/") ||
+    al_equal(nm, "fxmod") ||
+    al_equal(nm, "fx=") ||
+    al_equal(nm, "fx<") ||
+    al_equal(nm, "fx>") ||
+    al_equal(nm, "fx<=") ||
+    al_equal(nm, "fx>=") ||
+    al_equal(nm, "f64") ||
+    al_equal(nm, "f64+") ||
+    al_equal(nm, "f64-") ||
+    al_equal(nm, "f64*") ||
+    al_equal(nm, "f64/") ||
+    al_equal(nm, "f64=") ||
+    al_equal(nm, "f64<") ||
+    al_equal(nm, "f64>") ||
+    al_equal(nm, "f64<=") ||
+    al_equal(nm, "f64>=") ||
+    al_equal(nm, "f64p") ||
+    al_equal(nm, "pairp") ||
+    al_equal(nm, "symbolp") ||
+    al_equal(nm, "stringp") ||
+    al_equal(nm, "numberp") ||
+    al_equal(nm, "vecp") ||
+    al_equal(nm, "int") ||
+    al_equal(nm, "str") ||
+    al_equal(nm, "sym") ||
+    al_equal(nm, "sub") ||
+    al_equal(nm, "cat") ||
+    al_equal(nm, "len") ||
+    al_equal(nm, "at") ||
+    al_equal(nm, "put") ||
+    al_equal(nm, "get") ||
+    al_equal(nm, "has") ||
+    al_equal(nm, "nth") ||
+    al_equal(nm, "reverse") ||
+    al_equal(nm, "string-join") ||
+    al_equal(nm, "string-append") ||
+    al_equal(nm, "string-ref") ||
+    al_equal(nm, "char-code-at") ||
+    al_equal(nm, "vec-ref") ||
+    al_equal(nm, "vec-len") ||
+    al_equal(nm, "vec-set") ||
+    al_equal(nm, "i64-vec-ref") ||
+    al_equal(nm, "i32-vec-ref") ||
+    al_equal(nm, "u8-vec-ref") ||
+    al_equal(nm, "f64-vec-ref") ||
+    al_equal(nm, "f32-vec-ref"));
+}
+
+/// Extract a bound variable name string from a parameter/binding entry (`sym` or `(sym type ...)`), else `nil`.
+// local
+[[nodiscard]] AlVal xa_air_m4b_bvar_name(auto b) {
+  if (al_is_str(b)) {
+    return b;
+  } else if (al_is_sym(b)) {
+    return al_str(b);
+  } else if (al_is_pair(b) && al_is_str(al_head(b))) {
+    return al_head(b);
+  } else if (al_is_pair(b) && al_is_sym(al_head(b))) {
+    return al_str(al_head(b));
+  } else {
+    return nullptr;
+  }
+}
+
+/// Add every variable name in parameter/binding list `xs` into `m`.
+// local
+[[nodiscard]] AlVal xa_air_m4b_add_bvars(auto xs, auto m) {
+  if (!al_is_pair(xs)) {
+    return m;
+  } else {
+    const auto vn = xa_air_m4b_bvar_name(al_head(xs));
+    return xa_air_m4b_add_bvars(
+      al_tail(xs),
+      al_if(al_is_null(vn), [&]() { return m; }, [&]() { return al_put(m, vn, true); })
+    );
+  }
+}
+
+/// Conservatively collect every lexically bound variable name across `stk` into `m` so shadowed tail calls fail closed.
+// local
+[[nodiscard]] AlVal xa_air_m4b_collect_bvars(auto stk, auto m) {
+  if (al_is_null(stk)) {
+    return m;
+  } else {
+    const auto x = al_head(stk);
+    const auto rem = al_tail(stk);
+    if (!al_is_pair(x)) {
+      return xa_air_m4b_collect_bvars(rem, m);
+    } else {
+      const auto hd = al_head(x);
+      const auto tl = al_tail(x);
+      if (al_eq(hd, al_sym("quote"))) {
+        return xa_air_m4b_collect_bvars(rem, m);
+      } else if (al_eq(hd, al_sym("let")) ||
+        al_eq(hd, al_sym("let*")) ||
+        al_eq(hd, al_sym("letrec")) ||
+        al_eq(hd, al_sym("bind")) ||
+        al_eq(hd, al_sym("mv-let")) ||
+        al_eq(hd, al_sym("mv-bind")) ||
+        al_eq(hd, al_sym("multiple-value-bind")) ||
+        al_eq(hd, al_sym("lambda"))) {
+        const auto m1 = al_if(al_is_pair(tl), [&]() { return xa_air_m4b_add_bvars(al_head(tl), m); }, [&]() { return m; });
+        return xa_air_m4b_collect_bvars(xa_air_m4b_push_all(tl, rem), m1);
+      } else {
+        return xa_air_m4b_collect_bvars(al_cons(hd, xa_air_m4b_push_all(tl, rem)), m);
+      }
+    }
+  }
+}
+
+/// True when every symbol in `ks` is unshadowed by `bvars` and is a known module def in `bmap` or verified builtin.
+// local
+[[nodiscard]] bool xa_air_m4b_tcs_known_p(auto ks, auto bmap, auto rt_m, auto bvars) {
+  if (al_is_null(ks)) {
+    return true;
+  } else if (al_has(bvars, al_head(ks))) {
+    return false;
+  } else if (al_has(bmap, al_head(ks)) || xa_air_m4b_safe_tail_bi_p(al_head(ks), rt_m)) {
+    return xa_air_m4b_tcs_known_p(al_tail(ks), bmap, rt_m, bvars);
+  } else {
+    return false;
+  }
+}
+
+/// Build `(name -> (params . body))` lookup map for scanned def list `defs`.
+// local
+[[nodiscard]] AlVal xa_air_m4b_def_body_map(auto defs, auto m) {
+  if (al_is_null(defs)) {
+    return m;
+  } else {
+    const auto d = al_head(defs);
+    return xa_air_m4b_def_body_map(
+      al_tail(defs),
+      al_put(m, al_str(al_nth(int64_t{0}, d)), al_cons(al_nth(int64_t{1}, d), al_nth(int64_t{4}, d)))
+    );
+  }
+}
+
+/// Add every def in `defs` that calls any function in `mv-prod` into `acc` (seed for forward tailcall closure).
+// local
+[[nodiscard]] AlVal xa_air_m4b_seed_mv_callers(auto defs, auto mv_prod, auto acc) {
+  if (al_is_null(defs)) {
+    return acc;
+  } else {
+    const auto d = al_head(defs);
+    const auto nm = al_str(al_nth(int64_t{0}, d));
+    const auto body = al_nth(int64_t{4}, d);
+    return xa_air_m4b_seed_mv_callers(
+      al_tail(defs),
+      mv_prod,
+      [&]() -> AlVal {
+        if (al_has(mv_prod, nm) ||
+          xa_air_m4b_sexp_calls_mvm_p(xa_air_m4b_push_all(body, nullptr), mv_prod)) {
+          return al_put(acc, nm, true);
+        } else {
+          return acc;
+        }
+      }()
+    );
+  }
+}
+
+/// Forward-only BFS tailcall closure from worklist `wl` over `bmap`: fails closed (`nil`) on indirect/shadowed/unknown calls.
+// local
+[[nodiscard]] AlVal xa_air_m4b_tail_bfs(auto wl, auto bmap, auto rt_m, auto excl) {
+  if (al_is_null(wl)) {
+    return excl;
+  } else {
+    const auto nm = al_head(wl);
+    const auto rem = al_tail(wl);
+    const auto ent = al_get(bmap, nm);
+    if (al_is_null(ent)) {
+      return xa_air_m4b_tail_bfs(rem, bmap, rt_m, excl);
+    } else {
+      const auto body = al_tail(ent);
+      const auto bvars = xa_air_m4b_collect_bvars(
+        xa_air_m4b_push_all(body, nullptr),
+        xa_air_m4b_add_bvars(al_head(ent), AlMap{})
+      );
+      const auto tcs = xa_air_m4b_tail_callees(
+        al_if(al_is_pair(body), [&]() { return al_list(xa_air_m4b_last_expr(body)); }, [&]() { return nullptr; }),
+        AlMap{}
+      );
+      const auto ks = al_map_keys(tcs);
+      if (al_has(tcs, al_sym("__indirect__")) || (!(xa_air_m4b_tcs_known_p(ks, bmap, rt_m, bvars)))) {
+        return nullptr;
+      } else {
+        const auto r = xa_air_m4b_tail_bfs_add(ks, bmap, excl, rem);
+        return xa_air_m4b_tail_bfs(al_tail(r), bmap, rt_m, al_head(r));
+      }
+    }
+  }
+}
+
+/// Insert unseen module-def tail-callee names `ks` into `(excl . wl)`.
+// local
+[[nodiscard]] AlVal xa_air_m4b_tail_bfs_add(auto ks, auto bmap, auto excl, auto wl) {
+  if (al_is_null(ks)) {
+    return al_cons(excl, wl);
+  } else {
+    const auto k = al_head(ks);
+    if (al_has(excl, k) || (!(al_has(bmap, k)))) {
+      return xa_air_m4b_tail_bfs_add(al_tail(ks), bmap, excl, wl);
+    } else {
+      return xa_air_m4b_tail_bfs_add(al_tail(ks), bmap, al_put(excl, k, true), al_cons(k, wl));
+    }
+  }
+}
+
+/// Build `(excl-m . rt-m)` context for closed-world standalone ELF `"sv-clean-x64"` tagging, failing closed (`nil`)
+/// whenever any MV producer escapes as a closure, any `lambda` produces MV, or any MV caller reaches an indirect,
+/// lexically shadowed, or unknown tailcall.
+[[nodiscard]] AlVal xa_air_m4b_build_mv_excl_map(auto defs, auto top_defs) {
+  const auto m0 = xa_air_m4b_collect_mv_defs(top_defs, xa_air_m4b_collect_mv_defs(defs, AlMap{}));
+  const auto rt_m = xa_air_ipa_svnm_x64_rt_map();
+  if (al_len(m0) == int64_t{0}) {
+    return al_cons(m0, rt_m);
+  } else if (xa_air_m4b_defs_mv_esc_p(defs, m0) || xa_air_m4b_defs_mv_esc_p(top_defs, m0)) {
+    return nullptr;
+  } else {
+    const auto m1 = xa_air_m4b_seed_mv_callers(top_defs, m0, xa_air_m4b_seed_mv_callers(defs, m0, m0));
+    const auto bmap = xa_air_m4b_def_body_map(top_defs, xa_air_m4b_def_body_map(defs, AlMap{}));
+    const auto closed = xa_air_m4b_tail_bfs(al_map_keys(m1), bmap, rt_m, m1);
+    if (al_is_null(closed)) {
+      return nullptr;
+    } else {
+      return al_cons(closed, rt_m);
     }
   }
 }

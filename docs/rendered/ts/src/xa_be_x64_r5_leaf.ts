@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 106 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 111 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -537,13 +537,20 @@ function xaR5xColorYccOnto(acc: unknown): unknown {
     jmp("Lr5c_420_16lp"),
     label("Lr5c_16_dm2"),
     cmpRi(0n, 2n),
-    jcc("ne", "Lr5c_420_16lp"),
+    jcc("ne", "Lr5c_16_dm3"),
     subRr(10n, 3n),
     subRr(13n, 3n),
+    jmp("Lr5c_420_16lp"),
+    label("Lr5c_16_dm3"),
+    cmpRi(0n, 3n),
+    jcc("ne", "Lr5c_420_16lp")
+  );
+  const c0g2 = xaAsm(
+    xaR5xVmem(xaR5xVmem(xaR5xVmem(xaR5xVmem(c0g, 1n, 0n, 2n, 111n, 0n, 4n, 0n), 1n, 0n, 2n, 111n, 1n, 4n, 16n), 1n, 0n, 2n, 127n, 1n, 4n, 0n), 1n, 0n, 2n, 127n, 0n, 4n, 16n),
     label("Lr5c_420_16lp")
   );
   const c0h = xaAsm(
-    xaR5xIjgYcc16Rgb24(xaR5xVmem(xaR5xUp42016(xaR5xUp42016(c0g, 1n, 1n, 10n), 2n, 12n, 13n), 2n, 1n, 1n, 48n, 0n, 2n, 0n)),
+    xaR5xIjgYcc16Rgb24(xaR5xVmem(xaR5xUp42016(xaR5xUp42016(c0g2, 1n, 1n, 10n), 2n, 12n, 13n), 2n, 1n, 1n, 48n, 0n, 2n, 0n)),
     addRi(2n, 16n),
     addRi(1n, 8n),
     addRi(10n, 8n),
@@ -1958,20 +1965,78 @@ function xaR5xJpegFl64SubOnto(acc: unknown): unknown {
 
 /**
  * Emit ONE full 16-pixel row of RGB24 -> 16B Y at [ydst] + 8 horizontal Cb pairs in `cdst` (14 or 6) + 8 Cr pairs in `rdst` (15 or 7).
- * Reuses RG_lo & RG_hi across Y and Cb (-64 VEX ops/MCU!). When add-cb!=0, accumulates Cb directly into ymm14 (freeing ymm6!).
+ * Shared AVX2 RGB24 -> 16x i16 (R=ymm3, G=ymm4, B=ymm5) deinterleaver over loaded (ymm0=lo16B, ymm1=hi8B).
  */
 // local
-function xaR5xRgb16Row(acc: unknown, src: unknown, ydst: unknown, cdst: unknown, rdst: unknown): unknown {
-  const a0 = xaR5xVex(xaR5xVex(xaR5xVmem(xaR5xVmem(xaR5xVex(xaR5xVmem(xaR5xVmem(acc, 1n, 0n, 2n, 111n, 0n, src, 0n), 1n, 0n, 2n, 111n, 2n, src, 24n), 3n, 0n, 1n, 0n, 56n, 0n, 2n, 1n), 1n, 0n, 2n, 126n, 1n, src, 16n), 1n, 0n, 2n, 126n, 2n, src, 40n), 3n, 0n, 1n, 1n, 56n, 1n, 2n, 1n), 1n, 0n, 1n, 7n, 239n, 7n, 7n, -1n);
-  const a1 = xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVmem(xaR5xVex(xaR5xVmem(a0, 2n, 1n, 1n, 90n, 2n, 4n, 1024n), 2n, 0n, 1n, 0n, 0n, 3n, 2n, -1n), 2n, 1n, 1n, 90n, 2n, 4n, 1040n), 2n, 0n, 1n, 1n, 0n, 4n, 2n, -1n), 1n, 0n, 1n, 3n, 235n, 3n, 4n, -1n), 1n, 0n, 1n, 3n, 96n, 3n, 7n, -1n);
+function xaR5xRgbDeint(acc: unknown): unknown {
+  const a1 = xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVmem(xaR5xVex(xaR5xVmem(acc, 2n, 1n, 1n, 90n, 2n, 4n, 1024n), 2n, 0n, 1n, 0n, 0n, 3n, 2n, -1n), 2n, 1n, 1n, 90n, 2n, 4n, 1040n), 2n, 0n, 1n, 1n, 0n, 4n, 2n, -1n), 1n, 0n, 1n, 3n, 235n, 3n, 4n, -1n), 1n, 0n, 1n, 3n, 96n, 3n, 7n, -1n);
   const a2 = xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVmem(xaR5xVex(xaR5xVmem(a1, 2n, 1n, 1n, 90n, 2n, 4n, 1056n), 2n, 0n, 1n, 0n, 0n, 4n, 2n, -1n), 2n, 1n, 1n, 90n, 2n, 4n, 1072n), 2n, 0n, 1n, 1n, 0n, 5n, 2n, -1n), 1n, 0n, 1n, 4n, 235n, 4n, 5n, -1n), 1n, 0n, 1n, 4n, 96n, 4n, 7n, -1n);
-  const a3 = xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVmem(xaR5xVex(xaR5xVmem(a2, 2n, 1n, 1n, 90n, 2n, 4n, 1088n), 2n, 0n, 1n, 0n, 0n, 5n, 2n, -1n), 2n, 1n, 1n, 90n, 2n, 4n, 1104n), 2n, 0n, 1n, 1n, 0n, 6n, 2n, -1n), 1n, 0n, 1n, 5n, 235n, 5n, 6n, -1n), 1n, 0n, 1n, 5n, 96n, 5n, 7n, -1n);
-  const ay0 = xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(a3, 1n, 0n, 1n, 3n, 97n, 0n, 4n, -1n), 1n, 0n, 1n, 0n, 245n, 1n, 10n, -1n), 1n, 0n, 1n, 5n, 97n, 2n, 7n, -1n), 1n, 0n, 1n, 2n, 114n, 6n, 2n, 15n), 1n, 0n, 1n, 1n, 254n, 1n, 2n, -1n), 1n, 0n, 1n, 1n, 254n, 1n, 13n, -1n), 1n, 0n, 1n, 1n, 114n, 2n, 1n, 16n), 1n, 0n, 1n, 5n, 97n, 2n, 4n, -1n);
-  const ay1 = xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(ay0, 1n, 0n, 1n, 0n, 245n, 0n, 8n, -1n), 1n, 0n, 1n, 2n, 245n, 2n, 9n, -1n), 1n, 0n, 1n, 0n, 254n, 0n, 2n, -1n), 1n, 0n, 1n, 0n, 254n, 0n, 12n, -1n), 1n, 0n, 1n, 0n, 114n, 2n, 0n, 16n);
-  const ay2 = xaR5xVmem(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(ay1, 1n, 0n, 1n, 3n, 105n, 2n, 4n, -1n), 1n, 0n, 1n, 5n, 105n, 6n, 4n, -1n), 1n, 0n, 1n, 2n, 245n, 2n, 8n, -1n), 1n, 0n, 1n, 6n, 245n, 6n, 9n, -1n), 1n, 0n, 1n, 2n, 254n, 2n, 6n, -1n), 1n, 0n, 1n, 2n, 254n, 2n, 12n, -1n), 1n, 0n, 1n, 2n, 114n, 2n, 2n, 16n), 2n, 0n, 1n, 0n, 43n, 0n, 2n, -1n), 1n, 0n, 1n, 0n, 103n, 0n, 0n, -1n), 3n, 1n, 1n, 0n, 0n, 0n, 0n, 216n), 1n, 0n, 2n, 127n, 0n, ydst, 0n);
+  return xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVmem(xaR5xVex(xaR5xVmem(a2, 2n, 1n, 1n, 90n, 2n, 4n, 1088n), 2n, 0n, 1n, 0n, 0n, 5n, 2n, -1n), 2n, 1n, 1n, 90n, 2n, 4n, 1104n), 2n, 0n, 1n, 1n, 0n, 6n, 2n, -1n), 1n, 0n, 1n, 5n, 235n, 5n, 6n, -1n), 1n, 0n, 1n, 5n, 96n, 5n, 7n, -1n);
+}
+
+/** Shared AVX2 YCbCr 16-pixel dot helper: computes Cb_lo->ymm1, Y_lo->ymm0, Y_hi->ymm2 from (R=3,G=4,B=5,zero=7). */
+// local
+function xaR5xRgbYcbLo(acc: unknown): unknown {
+  return xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(acc, 1n, 0n, 1n, 3n, 97n, 0n, 4n, -1n), 1n, 0n, 1n, 0n, 245n, 1n, 10n, -1n), 1n, 0n, 1n, 5n, 97n, 2n, 7n, -1n), 1n, 0n, 1n, 2n, 114n, 6n, 2n, 15n), 1n, 0n, 1n, 1n, 254n, 1n, 2n, -1n), 1n, 0n, 1n, 1n, 254n, 1n, 13n, -1n), 1n, 0n, 1n, 1n, 114n, 2n, 1n, 16n), 1n, 0n, 1n, 5n, 97n, 2n, 4n, -1n), 1n, 0n, 1n, 0n, 245n, 0n, 8n, -1n), 1n, 0n, 1n, 2n, 245n, 2n, 9n, -1n), 1n, 0n, 1n, 0n, 254n, 0n, 2n, -1n), 1n, 0n, 1n, 0n, 254n, 0n, 12n, -1n), 1n, 0n, 1n, 0n, 114n, 2n, 0n, 16n), 1n, 0n, 1n, 3n, 105n, 2n, 4n, -1n), 1n, 0n, 1n, 5n, 105n, 6n, 4n, -1n), 1n, 0n, 1n, 2n, 245n, 2n, 8n, -1n), 1n, 0n, 1n, 6n, 245n, 6n, 9n, -1n), 1n, 0n, 1n, 2n, 254n, 2n, 6n, -1n), 1n, 0n, 1n, 2n, 254n, 2n, 12n, -1n), 1n, 0n, 1n, 2n, 114n, 2n, 2n, 16n);
+}
+
+/** Reuses RG_lo & RG_hi across Y and Cb (-64 VEX ops/MCU!). When add-cb!=0, accumulates Cb directly into ymm14 (freeing ymm6!). */
+// local
+function xaR5xRgb16Row(acc: unknown, src: unknown, ydst: unknown, cdst: unknown, rdst: unknown): unknown {
+  const a3 = xaR5xRgbDeint(xaR5xVex(xaR5xVex(xaR5xVmem(xaR5xVmem(xaR5xVex(xaR5xVmem(xaR5xVmem(acc, 1n, 0n, 2n, 111n, 0n, src, 0n), 1n, 0n, 2n, 111n, 2n, src, 24n), 3n, 0n, 1n, 0n, 56n, 0n, 2n, 1n), 1n, 0n, 2n, 126n, 1n, src, 16n), 1n, 0n, 2n, 126n, 2n, src, 40n), 3n, 0n, 1n, 1n, 56n, 1n, 2n, 1n), 1n, 0n, 1n, 7n, 239n, 7n, 7n, -1n));
+  const ay2 = xaR5xVmem(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xRgbYcbLo(a3), 2n, 0n, 1n, 0n, 43n, 0n, 2n, -1n), 1n, 0n, 1n, 0n, 103n, 0n, 0n, -1n), 3n, 1n, 1n, 0n, 0n, 0n, 0n, 216n), 1n, 0n, 2n, 127n, 0n, ydst, 0n);
   const ac1 = xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(ay2, 1n, 0n, 1n, 3n, 105n, 0n, 4n, -1n), 1n, 0n, 1n, 0n, 245n, 0n, 10n, -1n), 1n, 0n, 1n, 5n, 105n, 2n, 7n, -1n), 1n, 0n, 1n, 2n, 114n, 6n, 2n, 15n), 1n, 0n, 1n, 0n, 254n, 0n, 2n, -1n), 1n, 0n, 1n, 0n, 254n, 0n, 13n, -1n), 1n, 0n, 1n, 0n, 114n, 2n, 0n, 16n), 2n, 0n, 1n, 1n, 2n, cdst, 0n, -1n);
   const ar0 = xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(ac1, 1n, 0n, 1n, 4n, 97n, 0n, 5n, -1n), 1n, 0n, 1n, 0n, 245n, 0n, 11n, -1n), 1n, 0n, 1n, 3n, 97n, 2n, 7n, -1n), 1n, 0n, 1n, 2n, 114n, 6n, 2n, 15n), 1n, 0n, 1n, 0n, 254n, 0n, 2n, -1n), 1n, 0n, 1n, 0n, 254n, 0n, 13n, -1n), 1n, 0n, 1n, 0n, 114n, 2n, 0n, 16n);
   return xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(ar0, 1n, 0n, 1n, 4n, 105n, 1n, 5n, -1n), 1n, 0n, 1n, 1n, 245n, 1n, 11n, -1n), 1n, 0n, 1n, 3n, 105n, 2n, 7n, -1n), 1n, 0n, 1n, 2n, 114n, 6n, 2n, 15n), 1n, 0n, 1n, 1n, 254n, 1n, 2n, -1n), 1n, 0n, 1n, 1n, 254n, 1n, 13n, -1n), 1n, 0n, 1n, 1n, 114n, 2n, 1n, 16n), 2n, 0n, 1n, 0n, 2n, rdst, 1n, -1n);
+}
+
+/** Helper: pack (ymm_lo, ymm_hi) 32-bit values -> 16B [row 2r (8B) | row 2r+1 (8B)] and store to [dst+0]. */
+// local
+function xaR5xRgb8St16(acc: unknown, lo: unknown, hi: unknown, dst: unknown): unknown {
+  return xaR5xVmem(xaR5xVex(xaR5xVex(xaR5xVex(acc, 2n, 0n, 1n, lo, 43n, lo, hi, -1n), 1n, 0n, 1n, lo, 103n, lo, lo, -1n), 3n, 1n, 1n, 0n, 0n, lo, lo, 216n), 1n, 0n, 2n, 127n, lo, dst, 0n);
+}
+
+/** Inline 8x8 RGB24 -> 192B L1-hot stack [rsp+640..831] (Y[64]|Cb[64]|Cr[64]) via 256-bit AVX2 (2 rows/iter, 4 iters). */
+// local
+function xaR5xRgb8L1Onto(acc: unknown): unknown {
+  const a0 = xaR5xVsplat32(xaR5xVsplat32(xaR5xVsplat32(xaR5xVsplat32(xaR5xVsplat32(xaR5xVsplat32(xaAsm(
+    acc,
+    label("Lr5j_rgb8_l1"),
+    movRm(0n, 4n, 432n),
+    movRr(2n, 0n),
+    shlRi(2n, 4n),
+    shlRi(0n, 3n),
+    addRr(2n, 0n),
+    movRm(0n, 4n, 392n),
+    addRr(2n, 0n),
+    movRm(11n, 4n, 400n),
+    movRr(1n, 2n),
+    addRr(1n, 11n),
+    movRr(6n, 4n),
+    addRi(6n, 640n),
+    movRr(7n, 4n),
+    addRi(7n, 704n),
+    movRr(9n, 4n),
+    addRi(9n, 768n),
+    movRi(3n, 4n)
+  ), 8n, 0n, xaR5xP16(19595n, 5703n)), 9n, 0n, xaR5xP16(7471n, 32767n)), 10n, 0n, xaR5xP16(-11059n, -21709n)), 11n, 0n, xaR5xP16(-27439n, -5329n)), 12n, 0n, 32768n), 13n, 0n, 8421375n);
+  const a4 = xaR5xRgbDeint(xaR5xVex(xaR5xVex(xaR5xVmem(xaR5xVmem(xaR5xVex(xaR5xVmem(xaR5xVmem(xaAsm(a0, label("Lr5j_r8_lp")), 1n, 0n, 2n, 111n, 0n, 2n, 0n), 1n, 0n, 2n, 111n, 2n, 1n, 0n), 3n, 0n, 1n, 0n, 56n, 0n, 2n, 1n), 1n, 0n, 2n, 126n, 1n, 2n, 16n), 1n, 0n, 2n, 126n, 2n, 1n, 16n), 3n, 0n, 1n, 1n, 56n, 1n, 2n, 1n), 1n, 0n, 1n, 7n, 239n, 7n, 7n, -1n));
+  const ay = xaR5xRgb8St16(xaR5xRgbYcbLo(a4), 0n, 2n, 6n);
+  const ac = xaR5xRgb8St16(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(ay, 1n, 0n, 1n, 3n, 105n, 0n, 4n, -1n), 1n, 0n, 1n, 0n, 245n, 0n, 10n, -1n), 1n, 0n, 1n, 5n, 105n, 2n, 7n, -1n), 1n, 0n, 1n, 2n, 114n, 6n, 2n, 15n), 1n, 0n, 1n, 0n, 254n, 0n, 2n, -1n), 1n, 0n, 1n, 0n, 254n, 0n, 13n, -1n), 1n, 0n, 1n, 0n, 114n, 2n, 0n, 16n), 1n, 0n, 7n);
+  const ar = xaR5xRgb8St16(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(ac, 1n, 0n, 1n, 4n, 97n, 0n, 5n, -1n), 1n, 0n, 1n, 0n, 245n, 0n, 11n, -1n), 1n, 0n, 1n, 3n, 97n, 2n, 7n, -1n), 1n, 0n, 1n, 2n, 114n, 6n, 2n, 15n), 1n, 0n, 1n, 0n, 254n, 0n, 2n, -1n), 1n, 0n, 1n, 0n, 254n, 0n, 13n, -1n), 1n, 0n, 1n, 0n, 114n, 2n, 0n, 16n), 1n, 0n, 1n, 4n, 105n, 1n, 5n, -1n), 1n, 0n, 1n, 1n, 245n, 1n, 11n, -1n), 1n, 0n, 1n, 3n, 105n, 2n, 7n, -1n), 1n, 0n, 1n, 2n, 114n, 6n, 2n, 15n), 1n, 0n, 1n, 1n, 254n, 1n, 2n, -1n), 1n, 0n, 1n, 1n, 254n, 1n, 13n, -1n), 1n, 0n, 1n, 1n, 114n, 2n, 1n, 16n), 0n, 1n, 9n);
+  return xaAsm(
+    ar,
+    movRm(11n, 4n, 400n),
+    shlRi(11n, 1n),
+    addRr(2n, 11n),
+    addRr(1n, 11n),
+    addRi(6n, 16n),
+    addRi(7n, 16n),
+    addRi(9n, 16n),
+    subRi(3n, 1n),
+    jcc("ne", "Lr5j_r8_lp"),
+    jmp("Lr5j_r16_dn")
+  );
 }
 
 /**
@@ -2616,7 +2681,7 @@ function xaR5xJpegEncHuffBlk(acc: unknown): unknown {
 
 /**
  * Emit flt 15 (fused MCU-row pure-VEX AVX2 FDCT + 16-bit vpmulhuw quant + 64-bit Huffman/Token encoder).
- * Modes: 0=Gray8 fast, 1=Y420 fast, 4=Gray8 opt, 5=Y420 opt, 11=Fused RGB24->L1-Y420 fast, 15=Fused RGB24->L1-Y420 opt!
+ * Modes: 0=Gray8 fast, 1=Y420 fast, 4=Gray8 opt, 5=Y420 opt, 11=Fused RGB24->Y420 fast, 12=Y444 strip, 13=Fused RGB24->Y444, 15=Fused RGB24->Y420 opt!
  */
 // local
 function xaR5xJpegEncRowOnto(acc: unknown): unknown {
@@ -2681,6 +2746,10 @@ function xaR5xJpegEncRowOnto(acc: unknown): unknown {
     addRr(14n, 6n),
     movRm32(0n, 6n, 4n),
     subRi(0n, 3072n),
+    cmpRi(9n, 12n),
+    jcc("e", "Lr5j_rsv"),
+    cmpRi(9n, 13n),
+    jcc("e", "Lr5j_rsv"),
     movRr(1n, 9n),
     andRi(1n, 4n),
     cmpRi(1n, 0n),
@@ -2712,6 +2781,10 @@ function xaR5xJpegEncRowOnto(acc: unknown): unknown {
     cmpRr(14n, 1n),
     jcc("a", "Lr5j_enc_done"),
     movRm(0n, 4n, 416n),
+    cmpRi(0n, 13n),
+    jcc("e", "Lr5j_rgb8_l1"),
+    cmpRi(0n, 12n),
+    jcc("e", "Lr5j_r16_dn"),
     andRi(0n, 8n),
     cmpRi(0n, 0n),
     jcc("ne", "Lr5j_rgb16_l1"),
@@ -2723,6 +2796,10 @@ function xaR5xJpegEncRowOnto(acc: unknown): unknown {
     movRm(1n, 4n, 400n),
     movRm(2n, 4n, 392n),
     movRm(6n, 4n, 416n),
+    cmpRi(6n, 12n),
+    jcc("e", "Lr5j_y444_blk"),
+    cmpRi(6n, 13n),
+    jcc("e", "Lr5j_y444_blk"),
     andRi(6n, 1n),
     cmpRi(6n, 0n),
     jcc("ne", "Lr5j_y420_blk"),
@@ -2731,6 +2808,35 @@ function xaR5xJpegEncRowOnto(acc: unknown): unknown {
     xorRr(6n, 6n),
     movMr(4n, 448n, 6n),
     movRr(8n, 15n),
+    jmp("Lr5j_blk_go"),
+    label("Lr5j_y444_blk"),
+    movRm(7n, 4n, 440n),
+    movRm(6n, 4n, 416n),
+    cmpRi(6n, 12n),
+    jcc("e", "Lr5j_y444_s"),
+    movRr(2n, 7n),
+    shlRi(2n, 6n),
+    addRr(2n, 4n),
+    addRi(2n, 640n),
+    movRi(1n, 8n),
+    jmp("Lr5j_y444_q"),
+    label("Lr5j_y444_s"),
+    shlRi(0n, 3n),
+    addRr(2n, 0n),
+    movRr(6n, 1n),
+    shlRi(6n, 3n),
+    cmpRi(7n, 0n),
+    jcc("e", "Lr5j_y444_q"),
+    addRr(2n, 6n),
+    cmpRi(7n, 1n),
+    jcc("e", "Lr5j_y444_q"),
+    addRr(2n, 6n),
+    label("Lr5j_y444_q"),
+    movMr(4n, 448n, 7n),
+    movRr(8n, 15n),
+    cmpRi(7n, 0n),
+    jcc("e", "Lr5j_blk_go"),
+    addRi(8n, 384n),
     jmp("Lr5j_blk_go"),
     label("Lr5j_y420_blk"),
     movRm(6n, 4n, 416n),
@@ -2783,22 +2889,34 @@ function xaR5xJpegEncRowOnto(acc: unknown): unknown {
   const a0q = xaAsm(
     xaR5xJpegEncFdctQ(a0b),
     movRm(6n, 4n, 416n),
+    cmpRi(6n, 12n),
+    jcc("e", "Lr5j_q_fast"),
+    cmpRi(6n, 13n),
+    jcc("e", "Lr5j_q_fast"),
     andRi(6n, 4n),
     cmpRi(6n, 0n),
-    jcc("ne", "Lr5j_tok_blk")
+    jcc("ne", "Lr5j_tok_blk"),
+    label("Lr5j_q_fast")
   );
   const a1 = xaR5xJpegEncTokBlk(xaAsm(xaR5xJpegEncHuffBlk(a0q), jmp("Lr5j_blk_done")));
-  return xaR5xRgb16L1Onto(xaR5xJpegFl64SubOnto(xaAsm(
+  return xaR5xRgb8L1Onto(xaR5xRgb16L1Onto(xaR5xJpegFl64SubOnto(xaAsm(
     a1,
     label("Lr5j_blk_done"),
     movRm(6n, 4n, 416n),
+    movRi(0n, 3n),
+    cmpRi(6n, 12n),
+    jcc("e", "Lr5j_bd_c"),
+    cmpRi(6n, 13n),
+    jcc("e", "Lr5j_bd_c"),
     andRi(6n, 1n),
     cmpRi(6n, 0n),
     jcc("e", "Lr5j_mcu_next"),
+    movRi(0n, 6n),
+    label("Lr5j_bd_c"),
     movRm(7n, 4n, 440n),
     addRi(7n, 1n),
     movMr(4n, 440n, 7n),
-    cmpRi(7n, 6n),
+    cmpRr(7n, 0n),
     jcc("b", "Lr5j_blk_lp"),
     label("Lr5j_mcu_next"),
     movRm(0n, 4n, 432n),
@@ -2812,6 +2930,10 @@ function xaR5xJpegEncRowOnto(acc: unknown): unknown {
     label("Lr5j_enc_done"),
     addRi(13n, 64n),
     movRm(6n, 4n, 416n),
+    cmpRi(6n, 12n),
+    jcc("e", "Lr5j_enc_dr"),
+    cmpRi(6n, 13n),
+    jcc("e", "Lr5j_enc_dr"),
     andRi(6n, 4n),
     cmpRi(6n, 0n),
     jcc("ne", "Lr5j_enc_st"),
@@ -2863,7 +2985,7 @@ function xaR5xJpegEncRowOnto(acc: unknown): unknown {
     pop(5n),
     movRi(0n, 1n),
     jmp(29n)
-  )));
+  ))));
 }
 
 /** Emit IN-REGISTER 1D AVX2 IDCT core from 8 xmm inputs (i0..i7) -> packed i16 output rows in xmm0..xmm7 (zero stack!). */
@@ -3311,7 +3433,147 @@ function xaR5xJdecBlkHuff(acc: unknown): unknown {
   return a9;
 }
 
-/** Emit flt 15 mode=2 (Baseline 4:2:0 JPEG MCU-row decoder: fused Huffman + DC-only + AVX2 8x8/4x4/2x2/1x1 IDCT). */
+/** Helper: emit block address & table selection for flt=16 modes 0..3 (4:2:0 1/1..1/8), 4 (4:4:4), 5 (4:2:2), 6 (Gray). */
+// local
+function xaR5xJdecBlkAddr(acc: unknown): unknown {
+  return xaAsm(
+    acc,
+    label("Lr5j_db_lp"),
+    movRm(0n, 4n, 432n),
+    movRm(11n, 4n, 400n),
+    movRm(6n, 4n, 384n),
+    movRm(7n, 4n, 440n),
+    movRm(9n, 4n, 376n),
+    cmpRi(9n, 4n),
+    jcc("ae", "Lr5j_db_ext"),
+    cmpRi(7n, 4n),
+    jcc("ae", "Lr5j_db_c"),
+    movRi(1n, 4n),
+    subRr(1n, 9n),
+    shlRcl(0n),
+    addRr(6n, 0n),
+    subRi(1n, 1n),
+    movRi(2n, 1n),
+    shlRcl(2n),
+    movMr(4n, 368n, 2n),
+    movRr(2n, 7n),
+    andRi(2n, 1n),
+    shlRcl(2n),
+    addRr(6n, 2n),
+    cmpRi(7n, 2n),
+    jcc("b", "Lr5j_db_y0"),
+    movRr(2n, 11n),
+    shlRcl(2n),
+    addRr(6n, 2n),
+    label("Lr5j_db_y0"),
+    movMr(4n, 528n, 6n),
+    movMr(4n, 536n, 11n),
+    xorRr(2n, 2n),
+    movMr(4n, 520n, 2n),
+    movRr(2n, 15n),
+    addRi(2n, 16384n),
+    movMr(4n, 544n, 2n),
+    movMr(4n, 552n, 15n),
+    movRr(2n, 15n),
+    addRi(2n, 16896n),
+    movMr(4n, 560n, 2n),
+    jmp("Lr5j_db_go"),
+    label("Lr5j_db_ext"),
+    movRi(2n, 8n),
+    movMr(4n, 368n, 2n),
+    cmpRi(9n, 5n),
+    jcc("e", "Lr5j_db_m5"),
+    shlRi(0n, 3n),
+    addRr(6n, 0n),
+    cmpRi(7n, 0n),
+    jcc("e", "Lr5j_db_y0"),
+    movRr(2n, 11n),
+    shlRi(2n, 3n),
+    addRr(6n, 2n),
+    cmpRi(7n, 1n),
+    jcc("e", "Lr5j_db_m41"),
+    addRr(6n, 11n),
+    label("Lr5j_db_m41"),
+    shlRi(11n, 1n),
+    addRi(7n, 3n),
+    jmp("Lr5j_db_c2"),
+    label("Lr5j_db_m5"),
+    cmpRi(7n, 2n),
+    jcc("ae", "Lr5j_db_m5c"),
+    shlRi(0n, 4n),
+    addRr(6n, 0n),
+    movRr(2n, 7n),
+    shlRi(2n, 3n),
+    addRr(6n, 2n),
+    jmp("Lr5j_db_y0"),
+    label("Lr5j_db_m5c"),
+    shlRi(0n, 3n),
+    addRr(6n, 0n),
+    movRr(2n, 11n),
+    shlRi(2n, 3n),
+    addRr(6n, 2n),
+    cmpRi(7n, 2n),
+    jcc("e", "Lr5j_db_m51"),
+    movRr(2n, 11n),
+    shlRi(2n, 2n),
+    addRr(6n, 2n),
+    label("Lr5j_db_m51"),
+    shrRi(11n, 1n),
+    addRi(7n, 2n),
+    jmp("Lr5j_db_c2"),
+    label("Lr5j_db_c"),
+    cmpRi(9n, 0n),
+    jcc("ne", "Lr5j_db_cs"),
+    shlRi(0n, 3n),
+    addRr(6n, 0n),
+    movRr(2n, 11n),
+    shlRi(2n, 4n),
+    addRr(6n, 2n),
+    cmpRi(7n, 4n),
+    jcc("e", "Lr5j_db_cb"),
+    movRr(2n, 11n),
+    shlRi(2n, 2n),
+    addRr(6n, 2n),
+    label("Lr5j_db_cb"),
+    shrRi(11n, 1n),
+    movRi(2n, 8n),
+    movMr(4n, 368n, 2n),
+    jmp("Lr5j_db_c2"),
+    label("Lr5j_db_cs"),
+    movRi(1n, 4n),
+    subRr(1n, 9n),
+    shlRcl(0n),
+    addRr(6n, 0n),
+    movRr(2n, 11n),
+    shlRcl(2n),
+    addRr(6n, 2n),
+    cmpRi(7n, 4n),
+    jcc("e", "Lr5j_db_cs1"),
+    addRr(6n, 11n),
+    label("Lr5j_db_cs1"),
+    movRi(2n, 1n),
+    shlRcl(2n),
+    movMr(4n, 368n, 2n),
+    shlRi(11n, 1n),
+    label("Lr5j_db_c2"),
+    movMr(4n, 528n, 6n),
+    movMr(4n, 536n, 11n),
+    subRi(7n, 3n),
+    movMr(4n, 520n, 7n),
+    movRr(2n, 15n),
+    addRi(2n, 16640n),
+    movMr(4n, 544n, 2n),
+    movRr(2n, 15n),
+    addRi(2n, 8192n),
+    movMr(4n, 552n, 2n),
+    movRr(2n, 15n),
+    addRi(2n, 17920n),
+    movMr(4n, 560n, 2n),
+    label("Lr5j_db_go")
+  );
+}
+
+/** Emit flt 15 mode=2 (Baseline JPEG MCU-row decoder: modes 0..3=4:2:0, 4=4:4:4, 5=4:2:2, 6=Gray). */
 // local
 function xaR5xJpegDecRowOnto(acc: unknown): unknown {
   const a0 = xaR5xSt32s(xaR5xSt32s(xaAsm(
@@ -3355,11 +3617,11 @@ function xaR5xJpegDecRowOnto(acc: unknown): unknown {
     4096n,
     524288n
   ]);
-  const a0b = xaAsm(
+  const a0b = xaR5xJdecBlkAddr(xaAsm(
     a0,
     movRr(0n, 11n),
     shrRi(0n, 4n),
-    andRi(0n, 3n),
+    andRi(0n, 15n),
     movMr(4n, 376n, 0n),
     movRr(0n, 11n),
     shrRi(0n, 8n),
@@ -3411,95 +3673,8 @@ function xaR5xJpegDecRowOnto(acc: unknown): unknown {
     movRm(0n, 4n, 512n),
     movMr(4n, 488n, 0n),
     xorRr(0n, 0n),
-    movMr(4n, 440n, 0n),
-    label("Lr5j_db_lp"),
-    movRm(0n, 4n, 432n),
-    movRm(11n, 4n, 400n),
-    movRm(6n, 4n, 384n),
-    movRm(7n, 4n, 440n),
-    movRm(9n, 4n, 376n),
-    cmpRi(7n, 4n),
-    jcc("ae", "Lr5j_db_c"),
-    movRi(1n, 4n),
-    subRr(1n, 9n),
-    shlRcl(0n),
-    addRr(6n, 0n),
-    subRi(1n, 1n),
-    movRi(2n, 1n),
-    shlRcl(2n),
-    movMr(4n, 368n, 2n),
-    movRr(2n, 7n),
-    andRi(2n, 1n),
-    shlRcl(2n),
-    addRr(6n, 2n),
-    cmpRi(7n, 2n),
-    jcc("b", "Lr5j_db_y0"),
-    movRr(2n, 11n),
-    shlRcl(2n),
-    addRr(6n, 2n),
-    label("Lr5j_db_y0"),
-    movMr(4n, 528n, 6n),
-    movMr(4n, 536n, 11n),
-    xorRr(2n, 2n),
-    movMr(4n, 520n, 2n),
-    movRr(2n, 15n),
-    addRi(2n, 16384n),
-    movMr(4n, 544n, 2n),
-    movMr(4n, 552n, 15n),
-    movRr(2n, 15n),
-    addRi(2n, 16896n),
-    movMr(4n, 560n, 2n),
-    jmp("Lr5j_db_go"),
-    label("Lr5j_db_c"),
-    cmpRi(9n, 0n),
-    jcc("ne", "Lr5j_db_cs"),
-    shlRi(0n, 3n),
-    addRr(6n, 0n),
-    movRr(2n, 11n),
-    shlRi(2n, 4n),
-    addRr(6n, 2n),
-    cmpRi(7n, 4n),
-    jcc("e", "Lr5j_db_cb"),
-    movRr(2n, 11n),
-    shlRi(2n, 2n),
-    addRr(6n, 2n),
-    label("Lr5j_db_cb"),
-    shrRi(11n, 1n),
-    movRi(2n, 8n),
-    movMr(4n, 368n, 2n),
-    jmp("Lr5j_db_c2"),
-    label("Lr5j_db_cs"),
-    movRi(1n, 4n),
-    subRr(1n, 9n),
-    shlRcl(0n),
-    addRr(6n, 0n),
-    movRr(2n, 11n),
-    shlRcl(2n),
-    addRr(6n, 2n),
-    cmpRi(7n, 4n),
-    jcc("e", "Lr5j_db_cs1"),
-    addRr(6n, 11n),
-    label("Lr5j_db_cs1"),
-    movRi(2n, 1n),
-    shlRcl(2n),
-    movMr(4n, 368n, 2n),
-    shlRi(11n, 1n),
-    label("Lr5j_db_c2"),
-    movMr(4n, 528n, 6n),
-    movMr(4n, 536n, 11n),
-    subRi(7n, 3n),
-    movMr(4n, 520n, 7n),
-    movRr(2n, 15n),
-    addRi(2n, 16640n),
-    movMr(4n, 544n, 2n),
-    movRr(2n, 15n),
-    addRi(2n, 8192n),
-    movMr(4n, 552n, 2n),
-    movRr(2n, 15n),
-    addRi(2n, 17920n),
-    movMr(4n, 560n, 2n),
-    label("Lr5j_db_go")
-  );
+    movMr(4n, 440n, 0n)
+  ));
   const a1 = xaR5xJdecBlkHuff(a0b);
   const a2 = xaAsm(
     a1,
@@ -3578,10 +3753,24 @@ function xaR5xJpegDecRowOnto(acc: unknown): unknown {
   const a5 = xaAsm(
     a3,
     label("Lr5j_db_next"),
+    movRm(9n, 4n, 376n),
+    movRi(0n, 6n),
+    cmpRi(9n, 4n),
+    jcc("b", "Lr5j_db_n2"),
+    movRi(0n, 3n),
+    cmpRi(9n, 5n),
+    jcc("ne", "Lr5j_db_n1"),
+    movRi(0n, 4n),
+    jmp("Lr5j_db_n2"),
+    label("Lr5j_db_n1"),
+    cmpRi(9n, 6n),
+    jcc("ne", "Lr5j_db_n2"),
+    movRi(0n, 1n),
+    label("Lr5j_db_n2"),
     movRm(7n, 4n, 440n),
     addRi(7n, 1n),
     movMr(4n, 440n, 7n),
-    cmpRi(7n, 6n),
+    cmpRr(7n, 0n),
     jcc("b", "Lr5j_db_lp"),
     movRm(0n, 4n, 432n),
     addRi(0n, 1n),

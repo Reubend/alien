@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 211 fns, 0 structs | 3 effectful]
+// [Alien pure view (go) | 224 fns, 0 structs | 3 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -120,6 +120,16 @@ func alLen(v any) int64 {
 		return n
 	default:
 		return 0
+	}
+}
+func alSub(s any, i, j int64) any {
+	switch x := s.(type) {
+	case string:
+		return x[i:j]
+	case []any:
+		return x[i:j]
+	default:
+		return nil
 	}
 }
 func alStr(x any) string {
@@ -1006,6 +1016,340 @@ func xaBeX64IpraSiteMask(ins any, mi any, ipraM any, valtbl any) any {
 	}
 }
 
+// True when `insts[i..n)` uses ONLY strictly audited single-value ops, direct calls outside `mv-m`, and
+// positive-allowlisted runtime entries in `rt-m` (rejects all closure/HOF/JIT/try/parallel/unwind/MV entries).
+// local
+func xaAirIpaSvnmLocalInstsOkP(insts any, i int64, n int64, mvM any, rtM any) bool {
+	if (i >= n) {
+		return true
+	} else {
+		ins := alVecRef(insts, i)
+		ds := xaAirInstDsts(ins)
+		op := alStr(xaAirInstOp(ins))
+		args := xaAirInstArgs(ins)
+		if (pairp(ds) && pairp(alTail(ds))) {
+			return nil
+		} else if (alEqual(op, "call") || alEqual(op, "call.u")) {
+			cnm := func() any { if (pairp(args) && alEq(xaAirVOpTag(alHead(args)), alSym("imm-sym"))) { return alStr(xaAirVOpArg1(alHead(args))) }; return "" }()
+			if (alEqual(cnm, "") || alHas(mvM, cnm)) {
+				return nil
+			} else {
+				return xaAirIpaSvnmLocalInstsOkP(insts, alWrap((i + 1)), n, mvM, rtM)
+			}
+		} else if alEqual(op, "call.rt") {
+			rtn := func() any { if (pairp(args) && alEq(xaAirVOpTag(alHead(args)), alSym("imm-sym"))) { return alStr(xaAirVOpArg1(alHead(args))) }; return "" }()
+			if ((!(alEqual(rtn, ""))) && (alTruthy(xaBeX64PeepRtSvP(rtn)) || alHas(rtM, rtn))) {
+				return xaAirIpaSvnmLocalInstsOkP(insts, alWrap((i + 1)), n, mvM, rtM)
+			} else {
+				panic("non-exhaustive")
+			}
+		} else if (alEqual(op, "h.const") ||
+			alEqual(op, "h.refine") ||
+			alTruthy(stringEqAt(op, 0, "v.")) ||
+			alTruthy(func() any {
+				info := xaAirOpInfo(op)
+				return ((!(info == nil)) &&
+					alEqual(nth(0, info), "l") &&
+					(!(alEqual(op, "l.tc.store"))) &&
+					(!(alEqual(op, "l.sys"))) &&
+					(!(alEqual(op, "l.arena.exit"))))
+			}())) {
+			return xaAirIpaSvnmLocalInstsOkP(insts, alWrap((i + 1)), n, mvM, rtM)
+		} else {
+			return nil
+		}
+	}
+}
+
+// True when every block in `blks[b..nb)` has only single-value returns/calls, no `mv-m` calls/tailcalls, and no `handler`.
+// local
+func xaAirIpaSvnmLocalBlksOkP(blks any, b int64, nb int64, mvM any, rtM any) bool {
+	if (b >= nb) {
+		return true
+	} else {
+		blk := alVecRef(blks, b)
+		ins := xaAirBlkInsts(blk)
+		tm := xaAirBlkTerm(blk)
+		top := func() any { if (tm == nil) { return "" }; return alStr(xaAirTermOp(tm)) }()
+		targs := func() any { if (tm == nil) { return nil }; return xaAirTermArgs(tm) }()
+		if alTruthy(xaAirVHasAttrP(xaAirBlkAttrs(blk), "handler")) {
+			return nil
+		} else if (alEqual(top, "tailcall") || alEqual(top, "tailcall.u")) {
+			if (pairp(targs) &&
+				alEq(xaAirVOpTag(alHead(targs)), alSym("imm-sym")) &&
+				(!(alHas(mvM, alStr(xaAirVOpArg1(alHead(targs)))))) &&
+				alTruthy(xaAirIpaSvnmLocalInstsOkP(ins, 0, alLen(ins), mvM, rtM))) {
+				return xaAirIpaSvnmLocalBlksOkP(blks, alWrap((b + 1)), nb, mvM, rtM)
+			} else {
+				panic("non-exhaustive")
+			}
+		} else if ((alEqual(top, "ret") && (xaListLen(targs) <= 1)) ||
+			alEqual(top, "jump") ||
+			alEqual(top, "br") ||
+			alEqual(top, "switch") ||
+			alEqual(top, "trap") ||
+			alEqual(top, "unreachable")) {
+			if alTruthy(xaAirIpaSvnmLocalInstsOkP(ins, 0, alLen(ins), mvM, rtM)) {
+				return xaAirIpaSvnmLocalBlksOkP(blks, alWrap((b + 1)), nb, mvM, rtM)
+			} else {
+				panic("non-exhaustive")
+			}
+		} else {
+			return nil
+		}
+	}
+}
+
+// True when any `".lambda"` prefix of `nm` starting at `pos` appears in `mv-m`.
+// local
+func xaAirM4bInMvmDot(nm string, pos int64, mvM any) bool {
+	p := stringFind(nm, ".lambda", pos)
+	if (p < 0) {
+		return nil
+	} else if ((p > 0) && alHas(mvM, alSub(nm, 0, p))) {
+		return true
+	} else {
+		return xaAirM4bInMvmDot(nm, alWrap((p + 1)), mvM)
+	}
+}
+
+// True when any `"_"`-delimited owner prefix of `"__air_lam_<owner>_..."` starting at `pos` appears in `mv-m`.
+// local
+func xaAirM4bInMvmAirlam(nm string, pos int64, mvM any) bool {
+	p := stringFind(nm, "_", pos)
+	if (p < 0) {
+		return nil
+	} else if ((p > 10) && alHas(mvM, alSub(nm, 10, p))) {
+		return true
+	} else {
+		return xaAirM4bInMvmAirlam(nm, alWrap((p + 1)), mvM)
+	}
+}
+
+// True when `nm` or any lifted-lambda owner prefix (`<owner>.lambda*` or `__air_lam_<owner>_*`) appears in `mv-m`.
+// local
+func xaAirM4bInMvmP(nm string, mvM any) bool {
+	return (alHas(mvM, nm) ||
+		alTruthy(xaAirM4bInMvmDot(nm, 0, mvM)) ||
+		((alLen(nm) > 10) &&
+			alTruthy(stringEqAt(nm, 0, "__air_lam_")) &&
+			alTruthy(xaAirM4bInMvmAirlam(nm, 10, mvM))))
+}
+
+// Tag one AIR-L function with `"sv-clean-x64"` inside a closed-world standalone ELF when outside `mv-m` (which holds
+// every MV producer, every MV caller, every transitive tail-callee of any MV caller, and every non-clean callee when
+// closures could be called by an MV caller) and locally proven single-value clean under positive allowlist `rt-m`.
+func xaAirIpaSvnmTagOneX64(fn any, mvCtx any) any {
+	mvM := alHead(mvCtx)
+	rtM := alTail(mvCtx)
+	nm := alStr(xaAirFnName(fn))
+	at := xaAirFnAttrs(fn)
+	blks := xaAirFnBlocks(fn)
+	nb := alLen(blks)
+	if ((nb > 0) &&
+		(!(alTruthy(xaAirM4bInMvmP(nm, mvM)))) &&
+		(xaListLen(xaAirFnRets(fn)) <= 1) &&
+		(!(alTruthy(xaAirVHasAttrP(at, "sv-nomv")))) &&
+		(!(alTruthy(xaAirVHasAttrP(at, "sv-clean-x64")))) &&
+		(!(alTruthy(xaAirVHasAttrP(at, "entry")))) &&
+		(!(alTruthy(xaAirVHasAttrP(at, "ffi-export")))) &&
+		(!(alTruthy(xaAirVHasAttrP(at, "no-tc")))) &&
+		(!(alTruthy(xaAirVHasAttrP(at, "raw-mv")))) &&
+		(!(alTruthy(xaAirVHasAttrP(at, "var-results")))) &&
+		(!(alTruthy(xaAirVHasAttrP(at, "isr")))) &&
+		(!(alTruthy(xaAirVHasAttrP(at, "noguard")))) &&
+		alTruthy(xaAirIpaSvnmLocalBlksOkP(blks, 0, nb, mvM, rtM))) {
+		return xaAirMkFn(
+			xaAirFnName(fn),
+			xaAirFnParams(fn),
+			xaAirFnRets(fn),
+			xaAirFnEffects(fn),
+			xaAirFnCaps(fn),
+			blks,
+			xaAirFnValtbl(fn),
+			xaAirFnValord(fn),
+			xaAirFnBlkidx(fn),
+			alCons("sv-clean-x64", at),
+		)
+	} else {
+		return fn
+	}
+}
+
+// True when any instruction in `insts[i..n)` invokes `rt_ffi_f64_dot_norm_ptr` or has >1 destinations.
+// local
+func xaAirIpaSvnmInstsMvP(insts any, i int64, n int64) bool {
+	if (i >= n) {
+		return nil
+	} else {
+		ins := alVecRef(insts, i)
+		ds := xaAirInstDsts(ins)
+		if (pairp(ds) && pairp(alTail(ds))) {
+			return true
+		} else {
+			op := alStr(xaAirInstOp(ins))
+			args := xaAirInstArgs(ins)
+			if (alEqual(op, "call.rt") &&
+				pairp(args) &&
+				alEq(xaAirVOpTag(alHead(args)), alSym("imm-sym")) &&
+				alEqual(alStr(xaAirVOpArg1(alHead(args))), "rt_ffi_f64_dot_norm_ptr")) {
+				return true
+			} else {
+				return xaAirIpaSvnmInstsMvP(insts, alWrap((i + 1)), n)
+			}
+		}
+	}
+}
+
+// True when any block of `blks[b..nb)` returns >1 values or executes a multi-value call.
+// local
+func xaAirIpaSvnmBlksMvP(blks any, b int64, nb int64) bool {
+	if (b >= nb) {
+		return nil
+	} else {
+		blk := alVecRef(blks, b)
+		tm := xaAirBlkTerm(blk)
+		top := func() any { if (tm == nil) { return "" }; return alStr(xaAirTermOp(tm)) }()
+		if (alEqual(top, "ret") && (xaListLen(xaAirTermArgs(tm)) > 1)) {
+			return true
+		} else {
+			ins := xaAirBlkInsts(blk)
+			if alTruthy(xaAirIpaSvnmInstsMvP(ins, 0, alLen(ins))) {
+				return true
+			} else {
+				return xaAirIpaSvnmBlksMvP(blks, alWrap((b + 1)), nb)
+			}
+		}
+	}
+}
+
+// True when any function in `fns` declares or emits multi-value returns or multi-result calls.
+// local
+func xaAirIpaSvnmAnyMvP(fns any) bool {
+	if (fns == nil) {
+		return nil
+	} else {
+		fn := alHead(fns)
+		at := xaAirFnAttrs(fn)
+		blks := xaAirFnBlocks(fn)
+		if ((xaListLen(xaAirFnRets(fn)) > 1) ||
+			alTruthy(xaAirVHasAttrP(at, "raw-mv")) ||
+			alTruthy(xaAirVHasAttrP(at, "var-results")) ||
+			alTruthy(xaAirIpaSvnmBlksMvP(blks, 0, alLen(blks)))) {
+			return true
+		} else {
+			return xaAirIpaSvnmAnyMvP(alTail(fns))
+		}
+	}
+}
+
+// Record direct tailcall targets of one non-clean function's blocks into `bad-tc`.
+// local
+func xaAirIpaSvnmDirtyTcBlks(blks any, b int64, nb int64, badTc any) any {
+	if (b >= nb) {
+		return badTc
+	} else {
+		tm := xaAirBlkTerm(alVecRef(blks, b))
+		top := func() any { if (tm == nil) { return "" }; return alStr(xaAirTermOp(tm)) }()
+		targs := func() any { if (tm == nil) { return nil }; return xaAirTermArgs(tm) }()
+		m1 := func() any {
+			if ((alEqual(top, "tailcall") || alEqual(top, "tailcall.u")) &&
+				pairp(targs) &&
+				alEq(xaAirVOpTag(alHead(targs)), alSym("imm-sym"))) {
+				return alPut(badTc, alStr(xaAirVOpArg1(alHead(targs))), true)
+			} else {
+				return badTc
+			}
+		}()
+		return xaAirIpaSvnmDirtyTcBlks(blks, alWrap((b + 1)), nb, m1)
+	}
+}
+
+// Collect direct tailcall targets of every function in `fns` outside `clean-m`.
+// local
+func xaAirIpaSvnmDirtyTc(fns any, cleanM any, badTc any) any {
+	if (fns == nil) {
+		return badTc
+	} else {
+		fn := alHead(fns)
+		nm := alStr(xaAirFnName(fn))
+		return xaAirIpaSvnmDirtyTc(
+			alTail(fns),
+			cleanM,
+			func() any {
+				if alHas(cleanM, nm) {
+					return badTc
+				} else {
+					blks := xaAirFnBlocks(fn)
+					return xaAirIpaSvnmDirtyTcBlks(blks, 0, alLen(blks), badTc)
+				}
+			}(),
+		)
+	}
+}
+
+// Attach `"sv-clean-x64"` to eligible callee-clean functions not tailcalled from non-clean callers.
+// local
+func xaAirIpaSvnmTagCleanLoop(fns any, cleanM any, badTc any, acc any) any {
+	if (fns == nil) {
+		return reverse(acc)
+	} else {
+		fn := alHead(fns)
+		nm := alStr(xaAirFnName(fn))
+		at := xaAirFnAttrs(fn)
+		ok := (alHas(cleanM, nm) &&
+			(!(alHas(badTc, nm))) &&
+			(!(alTruthy(xaAirVHasAttrP(at, "sv-nomv")))) &&
+			(!(alTruthy(xaAirVHasAttrP(at, "sv-clean-x64")))) &&
+			(!(alTruthy(xaAirVHasAttrP(at, "entry")))) &&
+			(!(alTruthy(xaAirVHasAttrP(at, "ffi-export")))) &&
+			(!(alTruthy(xaAirVHasAttrP(at, "no-tc")))) &&
+			(!(alTruthy(xaAirVHasAttrP(at, "raw-mv")))) &&
+			(!(alTruthy(xaAirVHasAttrP(at, "var-results")))) &&
+			(!(alTruthy(xaAirVHasAttrP(at, "isr")))) &&
+			(!(alTruthy(xaAirVHasAttrP(at, "noguard")))))
+		return xaAirIpaSvnmTagCleanLoop(
+			alTail(fns),
+			cleanM,
+			badTc,
+			alCons(func() any {
+				if alTruthy(ok) {
+					return xaAirMkFn(
+						xaAirFnName(fn),
+						xaAirFnParams(fn),
+						xaAirFnRets(fn),
+						xaAirFnEffects(fn),
+						xaAirFnCaps(fn),
+						xaAirFnBlocks(fn),
+						xaAirFnValtbl(fn),
+						xaAirFnValord(fn),
+						xaAirFnBlkidx(fn),
+						alCons("sv-clean-x64", at),
+					)
+				} else {
+					return fn
+				}
+			}(), acc),
+		)
+	}
+}
+
+// Whole-module `-O1`/`-O2` x86-64 `"sv-clean-x64"` tagger: in single-value modules with zero multi-value returns or
+// multi-result calls, tags every callee-clean function (not tailcalled from a non-clean caller) so `xa-be-x64` elides
+// dead 13-byte `mov qword gs:[224], 0` epilogue clears without changing optimizer attributes.
+func xaAirIpaSvnmTagCleanX64(fns any) any {
+	if ((fns == nil) || alTruthy(xaAirIpaSvnmAnyMvP(fns))) {
+		return fns
+	} else {
+		cleanM := xaAirIpaSvnmX64CleanMap(fns)
+		if (alLen(cleanM) == 0) {
+			return fns
+		} else {
+			return xaAirIpaSvnmTagCleanLoop(fns, cleanM, xaAirIpaSvnmDirtyTc(fns, cleanM, map[any]any{}), nil)
+		}
+	}
+}
+
 // Compile one AIR-L function with optional module-wide single-value, GC, and no-heap-regs facts.
 func xaBeX64CompileFnWithFactsNhr(airLFn any, fnLblMap any, dataMap any, cmod any, fastRaP any, checkP any, target any, svM any, nogcFns any, nhrCtx any) any {
 	return xaBeX64CompileFnWithFactsIpra(
@@ -1024,7 +1368,9 @@ func xaBeX64CompileFnWithFactsNhr(airLFn any, fnLblMap any, dataMap any, cmod an
 }
 
 // As xa-be-x64-compile-fn-with-facts-nhr, also narrowing the clobbers of raw leaf calls to the callee masks in `ipra-m`.
-func xaBeX64CompileFnWithFactsIpra(airLFn any, fnLblMap any, dataMap any, cmod any, fastRaP any, checkP any, target any, svM any, nogcFns any, nhrCtx any, ipraM any) any {
+func xaBeX64CompileFnWithFactsIpra(airLFn0 any, fnLblMap any, dataMap any, cmod any, fastRaP any, checkP any, target any, svM any, nogcFns any, nhrCtx any, ipraM any) any {
+	mvM := func() any { if ((!(fnLblMap == nil)) && alHas(fnLblMap, alSym("xa-mv-excl-map"))) { return alGet(fnLblMap, alSym("xa-mv-excl-map")) }; return nil }()
+	airLFn := func() any { if (!(mvM == nil)) { return xaAirIpaSvnmTagOneX64(airLFn0, mvM) }; return airLFn0 }()
 	wideSite := xaBeX64WideAbiSite(airLFn)
 	if (wideSite == nil) {
 		return xaBeX64CompileFnRaSvTdIpra(

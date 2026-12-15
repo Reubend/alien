@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 123 fns, 0 structs | 5 effectful]
+// [Alien pure view (go) | 153 fns, 0 structs | 5 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -11,6 +11,7 @@ type AlPair struct {
 
 func alSym(s string) AlSym { return AlSym(s) }
 func alTruthy(x any) bool { return x != nil && x != false } // only nil is false (0, "", [] are true)
+func alOr(a any, b func() any) any { if alTruthy(a) { return a }; return b() }
 func alEq(a, b any) (eq bool) {
 	switch a.(type) {
 	case []any, map[any]any:
@@ -158,6 +159,7 @@ func alPut(m any, k, v any) any {
 	}
 	return m
 }
+func alHas(m any, k any) bool { if mp, ok := m.(map[any]any); ok { _, ok := mp[k]; return ok }; panic("map-has: expected map") }
 
 // List of strings used across compiler-driver symbol, export, and path tables.
 type XaCompStrList = []string
@@ -861,8 +863,36 @@ func xaCgSymLit(sname any, mod any) any {
 	return xaCgSymLitInto(sname, 0, mod)
 }
 
-// Emit startup code interning every module symbol literal directly onto a reverse IR accumulator without copying `mod`.
-func xaInitSymsBuf(symord any, objpfx any, buf any) any {
+// True when `s` contains no interior NUL byte (safe for NUL-terminated packed symbol-name scanning).
+// local
+func xaStrNoNulP(s string, i int64, n int64) bool {
+	if (i >= n) {
+		return true
+	} else if (alAt(s, i) == 0) {
+		return nil
+	} else {
+		return xaStrNoNulP(s, alWrap((i + 1)), n)
+	}
+}
+
+// True when every symbol name in `symord` is free of interior NUL bytes.
+// local
+func xaInitSymsNoNulP(symord any) bool {
+	if (symord == nil) {
+		return true
+	} else if alTruthy(func() any {
+		nm := alTail(alHead(symord))
+		return xaStrNoNulP(nm, 0, alLen(nm))
+	}()) {
+		return xaInitSymsNoNulP(alTail(symord))
+	} else {
+		return nil
+	}
+}
+
+// Emit unrolled startup code interning every module symbol literal directly onto a reverse IR accumulator.
+// local
+func xaInitSymsUnrolled(symord any, objpfx any, buf any) any {
 	if (symord == nil) {
 		return buf
 	} else {
@@ -873,7 +903,59 @@ func xaInitSymsBuf(symord any, objpfx any, buf any) any {
 		slbl := func() any { if (alLen(objpfx) == 0) { return alCat("xsym_", idstr) }; return xaCat3(objpfx, "xsym_", idstr) }()
 		nlbl := func() any { if (alLen(objpfx) == 0) { return alCat("xsymn_", idstr) }; return xaCat3(objpfx, "xsymn_", idstr) }()
 		b1 := xaAsm(buf, leaRip(7, nlbl), movRi(6, alLen(nm)), call("rt_intern_buf"), movRipr(slbl, 0))
-		return xaInitSymsBuf(alTail(symord), objpfx, b1)
+		return xaInitSymsUnrolled(alTail(symord), objpfx, b1)
+	}
+}
+
+// Emit startup code interning every module symbol literal onto `buf`: uses one compact GC-safe loop over the
+// contiguous `xsym_*` slots and packed `xsymn_*` C-strings when `>= 4` NUL-free symbols exist (saves ~24 B/sym),
+// keeping `rbx` (slot byte offset = fixnum) and `r14` (name byte offset << 3 = fixnum) GC-safe across `rt_intern_buf`.
+func xaInitSymsBuf(symord any, objpfx any, buf any) any {
+	n := xaListLen(symord)
+	if ((n >= 4) && (alWrap((n * 8)) <= 2147483640) && alTruthy(xaInitSymsNoNulP(symord))) {
+		id0 := alStr(alHead(alHead(symord)))
+		slbl0 := func() any { if (alLen(objpfx) == 0) { return alCat("xsym_", id0) }; return xaCat3(objpfx, "xsym_", id0) }()
+		nlbl0 := func() any { if (alLen(objpfx) == 0) { return alCat("xsymn_", id0) }; return xaCat3(objpfx, "xsymn_", id0) }()
+		lLp := alCat(".Lsi_lp_", objpfx)
+		lLn := alCat(".Lsi_ln_", objpfx)
+		lGo := alCat(".Lsi_go_", objpfx)
+		lDn := alCat(".Lsi_dn_", objpfx)
+		return xaAsm(
+			buf,
+			movRi(3, 0),
+			movRi(14, 0),
+			label(lLp),
+			cmpRi(3, alWrap((n * 8))),
+			jcc("ae", lDn),
+			leaRip(7, nlbl0),
+			movRr(10, 14),
+			shrRi(10, 3),
+			addRr(7, 10),
+			movRr(10, 7),
+			label(lLn),
+			movzxRm8(11, 10, 0),
+			cmpRi(11, 0),
+			jcc("e", lGo),
+			addRi(10, 1),
+			jmp(lLn),
+			label(lGo),
+			movRr(6, 10),
+			subRr(6, 7),
+			leaRm(11, 6, 1),
+			shlRi(11, 3),
+			addRr(14, 11),
+			call("rt_intern_buf"),
+			leaRip(11, slbl0),
+			addRr(11, 3),
+			movMr(11, 0, 0),
+			addRi(3, 8),
+			jmp(lLp),
+			label(lDn),
+			movRi(3, 7),
+			movRi(14, 7),
+		)
+	} else {
+		return xaInitSymsUnrolled(symord, objpfx, buf)
 	}
 }
 
@@ -1611,17 +1693,27 @@ func xaEmitDataSymslots(symord any, mod any, acc any) any {
 	}
 }
 
-// Emit NUL-terminated C-string name buffers (`xsymn_*`) passed to `rt_intern_buf` at startup.
-func xaEmitDataSymstrs(symord any, mod any, acc any) any {
+// Emit packed NUL-terminated C-string name buffers (`xsymn_*`) without per-string padding.
+// local
+func xaEmitDataSymstrsLoop(symord any, mod any, acc any) any {
 	if (symord == nil) {
-		return acc
+		return xaAsm(acc, align8())
 	} else {
 		ent := alHead(symord)
 		sid := alHead(ent)
 		nm := alTail(ent)
 		nlbl := xaObjSym("xsymn_", sid, mod)
-		buf := xaRtDataCstr(nlbl, nm, acc)
-		return xaEmitDataSymstrs(alTail(symord), mod, buf)
+		buf := xaRtDataPackedCstr(nlbl, nm, acc)
+		return xaEmitDataSymstrsLoop(alTail(symord), mod, buf)
+	}
+}
+
+// Emit packed NUL-terminated C-string name buffers (`xsymn_*`) passed to `rt_intern_buf` at startup, ending 8B-aligned.
+func xaEmitDataSymstrs(symord any, mod any, acc any) any {
+	if (symord == nil) {
+		return acc
+	} else {
+		return xaEmitDataSymstrsLoop(symord, mod, acc)
 	}
 }
 
@@ -1667,8 +1759,22 @@ func xaEmitDataStrs(strord any, mod any, acc any) any {
 	}
 }
 
-// Emit static top-level function name C-strings (`xen_*`) and static closure objects (`xclo_*`) for all module functions.
-func xaEmitDataFnclos(names any, mod any, acc any) any {
+// Emit packed NUL-terminated function name C-strings (`xen_*`) for `names` without per-string 8B padding.
+// local
+func xaEmitDataFnnamesPacked(names any, mod any, acc any) any {
+	if (names == nil) {
+		return xaAsm(acc, align8())
+	} else {
+		fname := alHead(names)
+		frec := alTail(xaSbGet(fname, xaCmodXcmfuns(mod)))
+		elbl := xaObjSym("xen_", alHead(frec), mod)
+		return xaEmitDataFnnamesPacked(alTail(names), mod, xaRtDataPackedCstr(elbl, fname, acc))
+	}
+}
+
+// Emit 8-byte-aligned static closure objects (`xclo_*`) for `names`.
+// local
+func xaEmitDataFnbclosOnly(names any, mod any, acc any) any {
 	if (names == nil) {
 		return acc
 	} else {
@@ -1678,11 +1784,16 @@ func xaEmitDataFnclos(names any, mod any, acc any) any {
 		arity := nth(1, frec)
 		flbl := xaFnLblOf(fid, fname, mod)
 		clbl := xaCloLblOf(fid, fname, mod)
-		elbl := xaObjSym("xen_", fid, mod)
-		__th_1 := acc
-		__th_2 := xaRtDataCstr(elbl, fname, __th_1)
-		__th_3 := xaRtDataBclo(clbl, flbl, arity, __th_2)
-		return xaEmitDataFnclos(alTail(names), mod, __th_3)
+		return xaEmitDataFnbclosOnly(alTail(names), mod, xaRtDataBclo(clbl, flbl, arity, acc))
+	}
+}
+
+// Emit static top-level function name C-strings (`xen_*`, tightly packed) and static closure objects (`xclo_*`).
+func xaEmitDataFnclos(names any, mod any, acc any) any {
+	if (names == nil) {
+		return acc
+	} else {
+		return xaEmitDataFnbclosOnly(names, mod, xaEmitDataFnnamesPacked(names, mod, acc))
 	}
 }
 
@@ -2069,9 +2180,27 @@ func xaBuildUserData(mod any) any {
 	return xaBuildUserDataOpts(mod, nil, true)
 }
 
-// Emit static function name C-strings (`xen_*`) and closures (`xclo_*`) only for labels present in `live-m`.
+// Emit live packed `xen_*` C-strings for labels present in `live-m`.
 // local
-func xaEmitDataFnclosLive(names any, mod any, liveM any, acc any) any {
+func xaEmitDataFnnamesLive(names any, mod any, liveM any, acc any) any {
+	if (names == nil) {
+		return xaAsm(acc, align8())
+	} else {
+		fname := alHead(names)
+		frec := alTail(xaSbGet(fname, xaCmodXcmfuns(mod)))
+		elbl := xaObjSym("xen_", alHead(frec), mod)
+		return xaEmitDataFnnamesLive(
+			alTail(names),
+			mod,
+			liveM,
+			func() any { if alTruthy(xaSbHasP(elbl, liveM)) { return xaRtDataPackedCstr(elbl, fname, acc) }; return acc }(),
+		)
+	}
+}
+
+// Emit live `xclo_*` closure objects for labels present in `live-m`.
+// local
+func xaEmitDataFnbclosLive(names any, mod any, liveM any, acc any) any {
 	if (names == nil) {
 		return acc
 	} else {
@@ -2081,10 +2210,22 @@ func xaEmitDataFnclosLive(names any, mod any, liveM any, acc any) any {
 		arity := nth(1, frec)
 		flbl := xaFnLblOf(fid, fname, mod)
 		clbl := xaCloLblOf(fid, fname, mod)
-		elbl := xaObjSym("xen_", fid, mod)
-		a1 := func() any { if alTruthy(xaSbHasP(elbl, liveM)) { return xaRtDataCstr(elbl, fname, acc) }; return acc }()
-		a2 := func() any { if alTruthy(xaSbHasP(clbl, liveM)) { return xaRtDataBclo(clbl, flbl, arity, a1) }; return a1 }()
-		return xaEmitDataFnclosLive(alTail(names), mod, liveM, a2)
+		return xaEmitDataFnbclosLive(
+			alTail(names),
+			mod,
+			liveM,
+			func() any { if alTruthy(xaSbHasP(clbl, liveM)) { return xaRtDataBclo(clbl, flbl, arity, acc) }; return acc }(),
+		)
+	}
+}
+
+// Emit static function name C-strings (`xen_*`, packed) and closures (`xclo_*`) only for labels present in `live-m`.
+// local
+func xaEmitDataFnclosLive(names any, mod any, liveM any, acc any) any {
+	if (names == nil) {
+		return acc
+	} else {
+		return xaEmitDataFnbclosLive(names, mod, liveM, xaEmitDataFnnamesLive(names, mod, liveM, acc))
 	}
 }
 
@@ -2446,6 +2587,557 @@ func xaParFillCacc(cacc any, revIdx int64, dst int64, out []int64, relsFwd any) 
 				i64VecSet(out, dst, el),
 				relsFwd,
 			)
+		}
+	}
+}
+
+// Push every element of proper/improper list `xs` individually onto work stack `stk` (never pushing list spines as calls).
+// local
+func xaAirM4bPushAll(xs any, stk any) any {
+	if (xs == nil) {
+		return stk
+	} else if pairp(xs) {
+		return xaAirM4bPushAll(alTail(xs), alCons(alHead(xs), stk))
+	} else {
+		return alCons(xs, stk)
+	}
+}
+
+// Push clause body expressions of a `case` form onto `stk`, skipping constant datum key lists `(car c)`.
+// local
+func xaAirM4bPushCaseBodies(cls any, stk any) any {
+	if (!pairp(cls)) {
+		return stk
+	} else {
+		c := alHead(cls)
+		return xaAirM4bPushCaseBodies(
+			alTail(cls),
+			func() any { if (pairp(c) && pairp(alTail(c))) { return xaAirM4bPushAll(alTail(c), stk) }; return stk }(),
+		)
+	}
+}
+
+// True when S-expression stack `stk` contains a non-quoted call `(values ...)` or `(ffi-f64-dot-norm-ptr ...)`.
+// Skips `(quote ...)` data and `(case expr ((keys...) body...) ...)` constant datum key lists.
+// local
+func xaAirM4bSexpHasMvProdP(stk any) bool {
+	if (stk == nil) {
+		return nil
+	} else {
+		x := alHead(stk)
+		rem := alTail(stk)
+		if pairp(x) {
+			hd := alHead(x)
+			tl := alTail(x)
+			if alEq(hd, alSym("quote")) {
+				return xaAirM4bSexpHasMvProdP(rem)
+			} else if alEq(hd, alSym("case")) {
+				return xaAirM4bSexpHasMvProdP(func() any { if pairp(tl) { return alCons(alHead(tl), xaAirM4bPushCaseBodies(alTail(tl), rem)) }; return rem }())
+			} else if (alEq(hd, alSym("values")) || alEq(hd, alSym("ffi-f64-dot-norm-ptr"))) {
+				return true
+			} else {
+				return xaAirM4bSexpHasMvProdP(alCons(hd, xaAirM4bPushAll(tl, rem)))
+			}
+		} else {
+			return xaAirM4bSexpHasMvProdP(rem)
+		}
+	}
+}
+
+// Collect every scanned def `(fname params retcnt caps body ...)` whose `retcnt > 1` or `body` contains `values`/`ffi-f64-dot-norm-ptr`.
+// local
+func xaAirM4bCollectMvDefs(defs any, m any) any {
+	if (defs == nil) {
+		return m
+	} else {
+		d := alHead(defs)
+		nm := alStr(nth(0, d))
+		rc := nth(2, d)
+		body := nth(4, d)
+		return xaAirM4bCollectMvDefs(
+			alTail(defs),
+			func() any { if ((numberp(rc) && (rc > 1)) || alTruthy(xaAirM4bSexpHasMvProdP(xaAirM4bPushAll(body, nil)))) { return alPut(m, nm, true) }; return m }(),
+		)
+	}
+}
+
+// True when S-expression stack `stk` calls any symbol whose string name is in `mv-m`.
+// local
+func xaAirM4bSexpCallsMvmP(stk any, mvM any) bool {
+	if (stk == nil) {
+		return nil
+	} else {
+		x := alHead(stk)
+		rem := alTail(stk)
+		if pairp(x) {
+			hd := alHead(x)
+			tl := alTail(x)
+			if alEq(hd, alSym("quote")) {
+				return xaAirM4bSexpCallsMvmP(rem, mvM)
+			} else if alEq(hd, alSym("case")) {
+				return xaAirM4bSexpCallsMvmP(
+					func() any { if pairp(tl) { return alCons(alHead(tl), xaAirM4bPushCaseBodies(alTail(tl), rem)) }; return rem }(),
+					mvM,
+				)
+			} else if (symbolp(hd) && alHas(mvM, alStr(hd))) {
+				return true
+			} else {
+				return xaAirM4bSexpCallsMvmP(alCons(hd, xaAirM4bPushAll(tl, rem)), mvM)
+			}
+		} else {
+			return xaAirM4bSexpCallsMvmP(rem, mvM)
+		}
+	}
+}
+
+// Push every initializer expression from a `let`/`let*`/`letrec` binding list `bs` individually onto `stk`.
+// local
+func xaAirM4bPushLetInits(bs any, stk any) any {
+	if (!pairp(bs)) {
+		return stk
+	} else {
+		b := alHead(bs)
+		return xaAirM4bPushLetInits(
+			alTail(bs),
+			func() any { if (pairp(b) && pairp(alTail(b))) { return xaAirM4bPushAll(alTail(b), stk) }; return stk }(),
+		)
+	}
+}
+
+// Push every clause test and body expression of a `cond` form individually onto `stk` (so `(cond (mv-prod) ...)`
+// never misreads a bare symbol clause test as a call head).
+// local
+func xaAirM4bPushCondExprs(cls any, stk any) any {
+	if (!pairp(cls)) {
+		return stk
+	} else {
+		c := alHead(cls)
+		return xaAirM4bPushCondExprs(
+			alTail(cls),
+			func() any { if pairp(c) { return xaAirM4bPushAll(c, stk) }; return alCons(c, stk) }(),
+		)
+	}
+}
+
+// True when any symbol in `m0` escapes in non-call-head position OR any `(lambda ...)` contains an MV producer.
+// Failing closed when an MV producer can escape as a closure guarantees no `funcall`/`apply` can invoke an MV producer.
+// local
+func xaAirM4bSexpMvEscP(stk any, m0 any) bool {
+	if (stk == nil) {
+		return nil
+	} else {
+		x := alHead(stk)
+		rem := alTail(stk)
+		if symbolp(x) {
+			if alHas(m0, alStr(x)) {
+				return true
+			} else {
+				return xaAirM4bSexpMvEscP(rem, m0)
+			}
+		} else if pairp(x) {
+			hd := alHead(x)
+			tl := alTail(x)
+			if alEq(hd, alSym("quote")) {
+				return xaAirM4bSexpMvEscP(rem, m0)
+			} else if alEq(hd, alSym("cond")) {
+				return xaAirM4bSexpMvEscP(xaAirM4bPushCondExprs(tl, rem), m0)
+			} else if (alEq(hd, alSym("case")) || alEq(hd, alSym("match"))) {
+				return xaAirM4bSexpMvEscP(
+					func() any { if pairp(tl) { return alCons(alHead(tl), xaAirM4bPushCaseBodies(alTail(tl), rem)) }; return rem }(),
+					m0,
+				)
+			} else if alEq(hd, alSym("lambda")) {
+				lb := func() any { if pairp(tl) { return alTail(tl) }; return nil }()
+				if alTruthy(xaAirM4bSexpHasMvProdP(xaAirM4bPushAll(lb, nil))) {
+					return true
+				} else {
+					return xaAirM4bSexpMvEscP(xaAirM4bPushAll(lb, rem), m0)
+				}
+			} else if (alEq(hd, alSym("let")) || alEq(hd, alSym("let*")) || alEq(hd, alSym("letrec"))) {
+				s1 := func() any { if pairp(tl) { return xaAirM4bPushAll(alTail(tl), rem) }; return rem }()
+				bs := func() any { if pairp(tl) { return alHead(tl) }; return nil }()
+				return xaAirM4bSexpMvEscP(xaAirM4bPushLetInits(bs, s1), m0)
+			} else if (alEq(hd, alSym("bind")) ||
+				alEq(hd, alSym("mv-let")) ||
+				alEq(hd, alSym("mv-bind")) ||
+				alEq(hd, alSym("multiple-value-bind"))) {
+				return xaAirM4bSexpMvEscP(
+					func() any { if (pairp(tl) && pairp(alTail(tl))) { return xaAirM4bPushAll(alTail(tl), rem) }; return rem }(),
+					m0,
+				)
+			} else if symbolp(hd) {
+				return xaAirM4bSexpMvEscP(xaAirM4bPushAll(tl, rem), m0)
+			} else {
+				return xaAirM4bSexpMvEscP(alCons(hd, xaAirM4bPushAll(tl, rem)), m0)
+			}
+		} else {
+			return xaAirM4bSexpMvEscP(rem, m0)
+		}
+	}
+}
+
+// True when any def in `defs` escapes an MV producer from `m0` as a value or contains a multi-value `lambda`.
+// local
+func xaAirM4bDefsMvEscP(defs any, m0 any) bool {
+	if (defs == nil) {
+		return nil
+	} else if alTruthy(xaAirM4bSexpMvEscP(xaAirM4bPushAll(nth(4, alHead(defs)), nil), m0)) {
+		return true
+	} else {
+		return xaAirM4bDefsMvEscP(alTail(defs), m0)
+	}
+}
+
+// Return the last element of a non-empty list `xs`.
+// local
+func xaAirM4bLastExpr(xs any) any {
+	if ((xs == nil) || (alTail(xs) == nil)) {
+		return alHead(xs)
+	} else {
+		return xaAirM4bLastExpr(alTail(xs))
+	}
+}
+
+// Push tail expressions of `cond`/`case`/`match` clause list `cls` onto `stk` (`cond-p`: 1-elem `(test)` is tail).
+// local
+func xaAirM4bPushClauseTails(cls any, condP any, stk any) any {
+	if (cls == nil) {
+		return stk
+	} else {
+		c := alHead(cls)
+		return xaAirM4bPushClauseTails(
+			alTail(cls),
+			condP,
+			func() any {
+				if (!pairp(c)) {
+					return stk
+				} else if pairp(alTail(c)) {
+					return alCons(xaAirM4bLastExpr(alTail(c)), stk)
+				} else if alTruthy(condP) {
+					return alCons(alHead(c), stk)
+				} else {
+					return stk
+				}
+			}(),
+		)
+	}
+}
+
+// Collect every direct callee symbol reachable in tail position of expressions on `stk` into `m`.
+// Any indirect/closure tailcall (`funcall`/`apply`/`lambda`/non-symbol) sets `'__indirect__` so BFS fails closed.
+// local
+func xaAirM4bTailCallees(stk any, m any) any {
+	if (stk == nil) {
+		return m
+	} else {
+		x := alHead(stk)
+		rem := alTail(stk)
+		if (!pairp(x)) {
+			return xaAirM4bTailCallees(rem, m)
+		} else {
+			hd := alHead(x)
+			tl := alTail(x)
+			if alEq(hd, alSym("quote")) {
+				return xaAirM4bTailCallees(rem, m)
+			} else if alEq(hd, alSym("if")) {
+				s1 := func() any { if (pairp(tl) && pairp(alTail(tl))) { return alCons(nth(1, tl), rem) }; return rem }()
+				s2 := func() any { if (pairp(tl) && pairp(alTail(tl)) && pairp(alTail(alTail(tl)))) { return alCons(nth(2, tl), s1) }; return s1 }()
+				return xaAirM4bTailCallees(s2, m)
+			} else if (alEq(hd, alSym("progn")) ||
+				alEq(hd, alSym("begin")) ||
+				alEq(hd, alSym("with-arena")) ||
+				alEq(hd, alSym("catch-return")) ||
+				alEq(hd, alSym("and")) ||
+				alEq(hd, alSym("or"))) {
+				return xaAirM4bTailCallees(
+					func() any { if pairp(tl) { return alCons(xaAirM4bLastExpr(tl), rem) }; return rem }(),
+					m,
+				)
+			} else if (alEq(hd, alSym("let")) ||
+				alEq(hd, alSym("let*")) ||
+				alEq(hd, alSym("letrec")) ||
+				alEq(hd, alSym("when")) ||
+				alEq(hd, alSym("unless")) ||
+				alEq(hd, alSym("with-caps"))) {
+				return xaAirM4bTailCallees(
+					func() any { if (pairp(tl) && pairp(alTail(tl))) { return alCons(xaAirM4bLastExpr(alTail(tl)), rem) }; return rem }(),
+					m,
+				)
+			} else if (alEq(hd, alSym("bind")) ||
+				alEq(hd, alSym("mv-let")) ||
+				alEq(hd, alSym("mv-bind")) ||
+				alEq(hd, alSym("multiple-value-bind"))) {
+				return xaAirM4bTailCallees(
+					func() any { if (pairp(tl) && pairp(alTail(tl)) && pairp(alTail(alTail(tl)))) { return alCons(xaAirM4bLastExpr(alTail(alTail(tl))), rem) }; return rem }(),
+					m,
+				)
+			} else if alEq(hd, alSym("cond")) {
+				return xaAirM4bTailCallees(xaAirM4bPushClauseTails(tl, true, rem), m)
+			} else if (alEq(hd, alSym("case")) || alEq(hd, alSym("match"))) {
+				return xaAirM4bTailCallees(
+					func() any { if pairp(tl) { return xaAirM4bPushClauseTails(alTail(tl), nil, rem) }; return rem }(),
+					m,
+				)
+			} else if alEq(hd, alSym("values")) {
+				return xaAirM4bTailCallees(rem, m)
+			} else if (alEq(hd, alSym("funcall")) || alEq(hd, alSym("apply")) || alEq(hd, alSym("lambda"))) {
+				return xaAirM4bTailCallees(rem, alPut(m, alSym("__indirect__"), true))
+			} else if symbolp(hd) {
+				return xaAirM4bTailCallees(rem, alPut(m, alStr(hd), true))
+			} else {
+				return xaAirM4bTailCallees(rem, alPut(m, alSym("__indirect__"), true))
+			}
+		}
+	}
+}
+
+// True when `nm` is a verified non-closure builtin/inline primitive safe in tail position (never an indirect jump).
+// local
+func xaAirM4bSafeTailBiP(nm string, rtM any) bool {
+	bi := xaAirLRtBuiltin(nm)
+	return ((pairp(bi) &&
+			alTruthy(func() any {
+				rtn := nth(2, bi)
+				return alOr(xaBeX64PeepRtSvP(rtn), func() any { return alHas(rtM, rtn) })
+			}())) ||
+		alEqual(nm, "cons") ||
+		alEqual(nm, "car") ||
+		alEqual(nm, "cdr") ||
+		alEqual(nm, "list") ||
+		alEqual(nm, "vec") ||
+		alEqual(nm, "null") ||
+		alEqual(nm, "not") ||
+		alEqual(nm, "eq") ||
+		alEqual(nm, "equal") ||
+		alEqual(nm, "error") ||
+		alEqual(nm, "+") ||
+		alEqual(nm, "-") ||
+		alEqual(nm, "*") ||
+		alEqual(nm, "/") ||
+		alEqual(nm, "mod") ||
+		alEqual(nm, "=") ||
+		alEqual(nm, "<") ||
+		alEqual(nm, ">") ||
+		alEqual(nm, "<=") ||
+		alEqual(nm, ">=") ||
+		alEqual(nm, "fx+") ||
+		alEqual(nm, "fx-") ||
+		alEqual(nm, "fx*") ||
+		alEqual(nm, "fx/") ||
+		alEqual(nm, "fxmod") ||
+		alEqual(nm, "fx=") ||
+		alEqual(nm, "fx<") ||
+		alEqual(nm, "fx>") ||
+		alEqual(nm, "fx<=") ||
+		alEqual(nm, "fx>=") ||
+		alEqual(nm, "f64") ||
+		alEqual(nm, "f64+") ||
+		alEqual(nm, "f64-") ||
+		alEqual(nm, "f64*") ||
+		alEqual(nm, "f64/") ||
+		alEqual(nm, "f64=") ||
+		alEqual(nm, "f64<") ||
+		alEqual(nm, "f64>") ||
+		alEqual(nm, "f64<=") ||
+		alEqual(nm, "f64>=") ||
+		alEqual(nm, "f64p") ||
+		alEqual(nm, "pairp") ||
+		alEqual(nm, "symbolp") ||
+		alEqual(nm, "stringp") ||
+		alEqual(nm, "numberp") ||
+		alEqual(nm, "vecp") ||
+		alEqual(nm, "int") ||
+		alEqual(nm, "str") ||
+		alEqual(nm, "sym") ||
+		alEqual(nm, "sub") ||
+		alEqual(nm, "cat") ||
+		alEqual(nm, "len") ||
+		alEqual(nm, "at") ||
+		alEqual(nm, "put") ||
+		alEqual(nm, "get") ||
+		alEqual(nm, "has") ||
+		alEqual(nm, "nth") ||
+		alEqual(nm, "reverse") ||
+		alEqual(nm, "string-join") ||
+		alEqual(nm, "string-append") ||
+		alEqual(nm, "string-ref") ||
+		alEqual(nm, "char-code-at") ||
+		alEqual(nm, "vec-ref") ||
+		alEqual(nm, "vec-len") ||
+		alEqual(nm, "vec-set") ||
+		alEqual(nm, "i64-vec-ref") ||
+		alEqual(nm, "i32-vec-ref") ||
+		alEqual(nm, "u8-vec-ref") ||
+		alEqual(nm, "f64-vec-ref") ||
+		alEqual(nm, "f32-vec-ref"))
+}
+
+// Extract a bound variable name string from a parameter/binding entry (`sym` or `(sym type ...)`), else `nil`.
+// local
+func xaAirM4bBvarName(b any) any {
+	if stringp(b) {
+		return b
+	} else if symbolp(b) {
+		return alStr(b)
+	} else if (pairp(b) && stringp(alHead(b))) {
+		return alHead(b)
+	} else if (pairp(b) && symbolp(alHead(b))) {
+		return alStr(alHead(b))
+	} else {
+		return nil
+	}
+}
+
+// Add every variable name in parameter/binding list `xs` into `m`.
+// local
+func xaAirM4bAddBvars(xs any, m any) any {
+	if (!pairp(xs)) {
+		return m
+	} else {
+		vn := xaAirM4bBvarName(alHead(xs))
+		return xaAirM4bAddBvars(
+			alTail(xs),
+			func() any { if (vn == nil) { return m }; return alPut(m, vn, true) }(),
+		)
+	}
+}
+
+// Conservatively collect every lexically bound variable name across `stk` into `m` so shadowed tail calls fail closed.
+// local
+func xaAirM4bCollectBvars(stk any, m any) any {
+	if (stk == nil) {
+		return m
+	} else {
+		x := alHead(stk)
+		rem := alTail(stk)
+		if (!pairp(x)) {
+			return xaAirM4bCollectBvars(rem, m)
+		} else {
+			hd := alHead(x)
+			tl := alTail(x)
+			if alEq(hd, alSym("quote")) {
+				return xaAirM4bCollectBvars(rem, m)
+			} else if (alEq(hd, alSym("let")) ||
+				alEq(hd, alSym("let*")) ||
+				alEq(hd, alSym("letrec")) ||
+				alEq(hd, alSym("bind")) ||
+				alEq(hd, alSym("mv-let")) ||
+				alEq(hd, alSym("mv-bind")) ||
+				alEq(hd, alSym("multiple-value-bind")) ||
+				alEq(hd, alSym("lambda"))) {
+				m1 := func() any { if pairp(tl) { return xaAirM4bAddBvars(alHead(tl), m) }; return m }()
+				return xaAirM4bCollectBvars(xaAirM4bPushAll(tl, rem), m1)
+			} else {
+				return xaAirM4bCollectBvars(alCons(hd, xaAirM4bPushAll(tl, rem)), m)
+			}
+		}
+	}
+}
+
+// True when every symbol in `ks` is unshadowed by `bvars` and is a known module def in `bmap` or verified builtin.
+// local
+func xaAirM4bTcsKnownP(ks any, bmap any, rtM any, bvars any) bool {
+	if (ks == nil) {
+		return true
+	} else if alHas(bvars, alHead(ks)) {
+		return nil
+	} else if (alHas(bmap, alHead(ks)) || alTruthy(xaAirM4bSafeTailBiP(alHead(ks), rtM))) {
+		return xaAirM4bTcsKnownP(alTail(ks), bmap, rtM, bvars)
+	} else {
+		return nil
+	}
+}
+
+// Build `(name -> (params . body))` lookup map for scanned def list `defs`.
+// local
+func xaAirM4bDefBodyMap(defs any, m any) any {
+	if (defs == nil) {
+		return m
+	} else {
+		d := alHead(defs)
+		return xaAirM4bDefBodyMap(alTail(defs), alPut(m, alStr(nth(0, d)), alCons(nth(1, d), nth(4, d))))
+	}
+}
+
+// Add every def in `defs` that calls any function in `mv-prod` into `acc` (seed for forward tailcall closure).
+// local
+func xaAirM4bSeedMvCallers(defs any, mvProd any, acc any) any {
+	if (defs == nil) {
+		return acc
+	} else {
+		d := alHead(defs)
+		nm := alStr(nth(0, d))
+		body := nth(4, d)
+		return xaAirM4bSeedMvCallers(
+			alTail(defs),
+			mvProd,
+			func() any { if (alHas(mvProd, nm) || alTruthy(xaAirM4bSexpCallsMvmP(xaAirM4bPushAll(body, nil), mvProd))) { return alPut(acc, nm, true) }; return acc }(),
+		)
+	}
+}
+
+// Forward-only BFS tailcall closure from worklist `wl` over `bmap`: fails closed (`nil`) on indirect/shadowed/unknown calls.
+// local
+func xaAirM4bTailBfs(wl any, bmap any, rtM any, excl any) any {
+	if (wl == nil) {
+		return excl
+	} else {
+		nm := alHead(wl)
+		rem := alTail(wl)
+		ent := alGet(bmap, nm)
+		if (ent == nil) {
+			return xaAirM4bTailBfs(rem, bmap, rtM, excl)
+		} else {
+			body := alTail(ent)
+			bvars := xaAirM4bCollectBvars(xaAirM4bPushAll(body, nil), xaAirM4bAddBvars(alHead(ent), map[any]any{}))
+			tcs := xaAirM4bTailCallees(
+				func() any { if pairp(body) { return []any{xaAirM4bLastExpr(body)} }; return nil }(),
+				map[any]any{},
+			)
+			ks := mapKeys(tcs)
+			if (alHas(tcs, alSym("__indirect__")) || (!(alTruthy(xaAirM4bTcsKnownP(ks, bmap, rtM, bvars))))) {
+				return nil
+			} else {
+				r := xaAirM4bTailBfsAdd(ks, bmap, excl, rem)
+				return xaAirM4bTailBfs(alTail(r), bmap, rtM, alHead(r))
+			}
+		}
+	}
+}
+
+// Insert unseen module-def tail-callee names `ks` into `(excl . wl)`.
+// local
+func xaAirM4bTailBfsAdd(ks any, bmap any, excl any, wl any) any {
+	if (ks == nil) {
+		return alCons(excl, wl)
+	} else {
+		k := alHead(ks)
+		if (alHas(excl, k) || (!(alHas(bmap, k)))) {
+			return xaAirM4bTailBfsAdd(alTail(ks), bmap, excl, wl)
+		} else {
+			return xaAirM4bTailBfsAdd(alTail(ks), bmap, alPut(excl, k, true), alCons(k, wl))
+		}
+	}
+}
+
+// Build `(excl-m . rt-m)` context for closed-world standalone ELF `"sv-clean-x64"` tagging, failing closed (`nil`)
+// whenever any MV producer escapes as a closure, any `lambda` produces MV, or any MV caller reaches an indirect,
+// lexically shadowed, or unknown tailcall.
+func xaAirM4bBuildMvExclMap(defs any, topDefs any) any {
+	m0 := xaAirM4bCollectMvDefs(topDefs, xaAirM4bCollectMvDefs(defs, map[any]any{}))
+	rtM := xaAirIpaSvnmX64RtMap()
+	if (alLen(m0) == 0) {
+		return alCons(m0, rtM)
+	} else if (alTruthy(xaAirM4bDefsMvEscP(defs, m0)) || alTruthy(xaAirM4bDefsMvEscP(topDefs, m0))) {
+		return nil
+	} else {
+		m1 := xaAirM4bSeedMvCallers(topDefs, m0, xaAirM4bSeedMvCallers(defs, m0, m0))
+		bmap := xaAirM4bDefBodyMap(topDefs, xaAirM4bDefBodyMap(defs, map[any]any{}))
+		closed := xaAirM4bTailBfs(mapKeys(m1), bmap, rtM, m1)
+		if (closed == nil) {
+			return nil
+		} else {
+			return alCons(closed, rtM)
 		}
 	}
 }

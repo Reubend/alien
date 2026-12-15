@@ -454,15 +454,18 @@
   (def- exp-core ((x f64) (xt f64)) -> f64
     (exp-parts x xt sc tmp top (exp-finish sc tmp top)))
 
-  ;; e^x with IEEE-754 special cases: NaN propagates, +inf above 709.7827, +0.0 below -745.1332. For |x| < 670
-  ;; (x^2 < 448900), s * tmp stays normal so the entire hot range runs in one branch-free straight-line block.
-  (def- exp-k ((x f64)) -> f64
+  ;; Cold edge of e^x for |x| >= 670 (overflow, subnormal tail, NaN) kept out of line so the hot path stays call-free.
+  (def- exp-slow ((x f64)) -> f64
     (cond
-      ((f64< (f64* x x) 448900.0) (exp-fast x none))
       ((f64> x 709.782712893384) (f64/ 1.0 0.0))
       ((f64< x -745.1332191019412) 0.0)
       ((f64= x x) (exp-core x 0.0))
       (t (f64+ x x))))
+
+  ;; e^x with IEEE-754 special cases: NaN propagates, +inf above 709.7827, +0.0 below -745.1332. For |x| < 670
+  ;; (x^2 < 448900), s * tmp stays normal so the entire hot range runs in one branch-free straight-line block.
+  (def- exp-k ((x f64)) -> f64
+    (if (f64< (f64* x x) 448900.0) (exp-fast x none) (exp-slow x)))
 
   ;; Fast straight-line 2^(x + xt) for |x| < 968 (top in [-968, 968]) with fused exponent scaling.
   (defmacro exp2-fast (x xt)

@@ -21,9 +21,9 @@ fn al_div(a: i64, b: i64) -> i64 { let q = a / b; if a % b != 0 && ((a < 0) != (
 fn al_mod(a: i64, b: i64) -> i64 { let m = a % b; if m != 0 && ((m < 0) != (b < 0)) { m + b } else { m } } // floored
 fn al_wrap(x: i64) -> i64 { (x << 3) >> 3 } // fixnum ops wrap at 61 bits
 
-/// Smallest cons-cell count shipped as a global-DAG static image; 16 packs medium quoted lists off the startup heap.
+/// Smallest cons-cell count shipped as a global-DAG static image; 4 packs small quoted lists off `xa_init_program`.
 pub fn xa_qs_min_cells() -> Val {
-    16
+    4
 }
 
 /// Whether the global static quote DAG totals 64Ki+ cells, the compiler-sized case `xa-qs-prefault-ir` serves.
@@ -131,8 +131,15 @@ pub fn xa_qs_rewrite_ir(ir: Val, lbls: Val, acc: Val) -> Val {
 // local
 fn xa_qs_atom_info(x: Val, qmod: Val, wide_m: Val, wide_rev: Val, nwide: Val) -> Val {
     if f64p(x) {
-        let pr = xa_cmod_add_quote(x, qmod);
-        vec![xa_obj_sym("xq_", head(pr), tail(pr)), 2, tail(pr), wide_m, wide_rev, nwide]
+        let fk = concat("f64:", xa_be_a64_f64_to_bits(x).to_string());
+        let hit = wide_m.get(fk);
+        if (!hit.is_none()) {
+            vec![hit, 2, qmod, wide_m, wide_rev, nwide]
+        } else {
+            let pr = xa_cmod_add_quote(x, qmod);
+            let lbl = xa_obj_sym("xq_", head(pr), tail(pr));
+            vec![lbl, 2, tail(pr), map_put(wide_m, fk, lbl), wide_rev, nwide]
+        }
     } else if numberp(x) {
         if al_truthy(&(xa_fixnum_fits(x))) {
             let hit = wide_m.get(x);

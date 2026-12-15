@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 123 fns, 0 structs | 5 effectful]
+% [Alien pure view (erlang) | 153 fns, 0 structs | 5 effectful]
 -module(alien_mod).
--export([xa_json_esc_str/1, xa_trace_fresh_params/3, xa_trace_retcounts/1, xa_cli_val_flag_p/1, xa_cli_no_typecheck_loop/1, xa_cli_no_typecheck_direct_p/0, xa_cli_no_typecheck_p/0, xa_cli_strict_types_loop/1, xa_cli_strict_types_direct_p/0, xa_cli_strict_types_p/0, xa_cflags_with_tc/3, xa_cflags_tc_core/6, xa_cflags_keep11/2, xa_cmod_no_typecheck_p/1, xa_cmod_strict_types_p/1, xa_mt_opts_mk/6, xa_cmod_mt_opts/1, xa_cmod_target_desc/1, xa_cmod_out_obj_p/1, xa_cmod_lib_mode_p/1, xa_cmod_lib_prefix/1, xa_mt_opts_with_strict_c_abi/2, xa_mt_opts_mk_cli/7, xa_cmod_strict_c_abi_p/1, xa_cflags_with_mt/2, xa_cmod_acr_preempt_p/1, xa_cmod_with_acr_preempt/1, xa_trace_cache_retcounts/1, xa_trace_retcnt/4, xa_trace_result_names/3, xa_wrap_trace_body/5, xa_maybe_trace_fn/4, xa_obj_sym/3, xa_is_local_fn_p/2, xa_fn_lbl_of/3, xa_clo_lbl_of/3, xa_ctx_alloc_slot/1, xa_ctx_alloc_slots/2, xa_ctx_restore_slot/2, xa_cg_int_into/3, xa_cg_int_fix_into/3, xa_cg_int/2, xa_cg_str_into/3, xa_cg_str/2, xa_cg_sym_lit_into/3, xa_cg_sym_lit/2, xa_init_syms_buf/3, xa_init_bigs_buf/3, xa_init_qenv_lbl/3, xa_init_preintern_push_rev/3, xa_init_preintern_loop/4, xa_init_preintern_qval/5, xa_init_preintern_quotes/6, xa_init_emit_str_buf/4, xa_init_qval_atom_p/1, xa_init_emit_qatom_dst/4, xa_init_emit_qlist_step/6, xa_init_emit_qval_cont/3, xa_init_emit_qval_eval/6, xa_init_emit_qval_dst/5, xa_init_emit_qval_buf/4, xa_init_par_quotes_loop/5, xa_init_par_quote_chunk/1, xa_init_split_wquos/6, xa_init_merge_qchunks/7, xa_init_stream_seq_quotes/5, xa_init_mk_qtasks/5, xa_init_stream_par_quotes/8, xa_init_build_qval_cont/3, xa_init_build_qval_eval/4, xa_init_build_qval/3, xa_init_quotes_loop/3, xa_emit_init_topcode/4, xa_emit_data_globs/3, xa_emit_data_bigslots/3, xa_emit_data_quoslots/3, xa_emit_data_symslots/3, xa_emit_data_symstrs/3, xa_emit_data_bigstrs/3, xa_emit_data_strs/3, xa_emit_data_fnclos/3, xa_filter_export_names/3, xa_export_names_for/1, xa_host_export_filter/3, xa_host_export_names_for/1, xa_jit_export_uniq_loop/2, xa_check_jit_export_uniq/1, xa_emit_data_exports_body/3, xa_emit_exports_term_onto/1, xa_emit_exports_btbl_term_onto/1, xa_parse_uint_until/6, xa_skip_digits/3, xa_skip_chunk_pfx/3, xa_parse_lam_btbl_fid/2, xa_emit_data_lam_btbl_loop/3, xa_emit_data_prof_loop/3, xa_emit_data_prof_table/2, xa_air_pool_qwords/2, xa_air_pool_qwords_find/2, xa_air_pool_raw_data_loop/4, xa_air_pool_raw_data_aliases/3, xa_air_pool_raw_data/1, xa_build_user_data_opts/3, xa_emit_data_btbl/2, xa_build_user_data/1, xa_build_user_data_pooled/1, xa_filter_xcmdata_live/2, xa_build_user_data_shaken_fns/4, xa_build_user_data_shaken/2, xa_peephole_for_mod/2, xa_par_reset_code/1, xa_par_collect_str_defs/3, xa_par_stream_fn/3, xa_par_add_event_defs/3]).
+-export([xa_json_esc_str/1, xa_trace_fresh_params/3, xa_trace_retcounts/1, xa_cli_val_flag_p/1, xa_cli_no_typecheck_loop/1, xa_cli_no_typecheck_direct_p/0, xa_cli_no_typecheck_p/0, xa_cli_strict_types_loop/1, xa_cli_strict_types_direct_p/0, xa_cli_strict_types_p/0, xa_cflags_with_tc/3, xa_cflags_tc_core/6, xa_cflags_keep11/2, xa_cmod_no_typecheck_p/1, xa_cmod_strict_types_p/1, xa_mt_opts_mk/6, xa_cmod_mt_opts/1, xa_cmod_target_desc/1, xa_cmod_out_obj_p/1, xa_cmod_lib_mode_p/1, xa_cmod_lib_prefix/1, xa_mt_opts_with_strict_c_abi/2, xa_mt_opts_mk_cli/7, xa_cmod_strict_c_abi_p/1, xa_cflags_with_mt/2, xa_cmod_acr_preempt_p/1, xa_cmod_with_acr_preempt/1, xa_trace_cache_retcounts/1, xa_trace_retcnt/4, xa_trace_result_names/3, xa_wrap_trace_body/5, xa_maybe_trace_fn/4, xa_obj_sym/3, xa_is_local_fn_p/2, xa_fn_lbl_of/3, xa_clo_lbl_of/3, xa_ctx_alloc_slot/1, xa_ctx_alloc_slots/2, xa_ctx_restore_slot/2, xa_cg_int_into/3, xa_cg_int_fix_into/3, xa_cg_int/2, xa_cg_str_into/3, xa_cg_str/2, xa_cg_sym_lit_into/3, xa_cg_sym_lit/2, xa_init_syms_buf/3, xa_init_bigs_buf/3, xa_init_qenv_lbl/3, xa_init_preintern_push_rev/3, xa_init_preintern_loop/4, xa_init_preintern_qval/5, xa_init_preintern_quotes/6, xa_init_emit_str_buf/4, xa_init_qval_atom_p/1, xa_init_emit_qatom_dst/4, xa_init_emit_qlist_step/6, xa_init_emit_qval_cont/3, xa_init_emit_qval_eval/6, xa_init_emit_qval_dst/5, xa_init_emit_qval_buf/4, xa_init_par_quotes_loop/5, xa_init_par_quote_chunk/1, xa_init_split_wquos/6, xa_init_merge_qchunks/7, xa_init_stream_seq_quotes/5, xa_init_mk_qtasks/5, xa_init_stream_par_quotes/8, xa_init_build_qval_cont/3, xa_init_build_qval_eval/4, xa_init_build_qval/3, xa_init_quotes_loop/3, xa_emit_init_topcode/4, xa_emit_data_globs/3, xa_emit_data_bigslots/3, xa_emit_data_quoslots/3, xa_emit_data_symslots/3, xa_emit_data_symstrs/3, xa_emit_data_bigstrs/3, xa_emit_data_strs/3, xa_emit_data_fnclos/3, xa_filter_export_names/3, xa_export_names_for/1, xa_host_export_filter/3, xa_host_export_names_for/1, xa_jit_export_uniq_loop/2, xa_check_jit_export_uniq/1, xa_emit_data_exports_body/3, xa_emit_exports_term_onto/1, xa_emit_exports_btbl_term_onto/1, xa_parse_uint_until/6, xa_skip_digits/3, xa_skip_chunk_pfx/3, xa_parse_lam_btbl_fid/2, xa_emit_data_lam_btbl_loop/3, xa_emit_data_prof_loop/3, xa_emit_data_prof_table/2, xa_air_pool_qwords/2, xa_air_pool_qwords_find/2, xa_air_pool_raw_data_loop/4, xa_air_pool_raw_data_aliases/3, xa_air_pool_raw_data/1, xa_build_user_data_opts/3, xa_emit_data_btbl/2, xa_build_user_data/1, xa_build_user_data_pooled/1, xa_filter_xcmdata_live/2, xa_build_user_data_shaken_fns/4, xa_build_user_data_shaken/2, xa_peephole_for_mod/2, xa_par_reset_code/1, xa_par_collect_str_defs/3, xa_par_stream_fn/3, xa_par_add_event_defs/3, xa_air_m4b_build_mv_excl_map/2]).
 -export_type([xa_comp_str_list/0, xa_comp_str_pair/0, xa_comp_u64_map/0, xa_comp_alist/2, xa_comp_str_alist/1, xa_comp_fx_alist/1, xa_comp_pred/1]).
 
 %% List of strings used across compiler-driver symbol, export, and path tables.
@@ -652,8 +652,36 @@ xa_cg_sym_lit_into(Sname, Reg, Mod) ->
 xa_cg_sym_lit(Sname, Mod) ->
     xa_cg_sym_lit_into(Sname, 0, Mod).
 
-%% Emit startup code interning every module symbol literal directly onto a reverse IR accumulator without copying `mod`.
-xa_init_syms_buf(Symord, Objpfx, Buf) ->
+%% True when `s` contains no interior NUL byte (safe for NUL-terminated packed symbol-name scanning).
+% local
+% -spec xa_str_no_nul_p(string(), integer(), integer()) -> boolean().
+xa_str_no_nul_p(S, I, N) ->
+    case (I >= N) of
+        true -> true;
+        false -> case (al_at(S, I) =:= 0) of
+            true -> nil;
+            false -> xa_str_no_nul_p(S, al_wrap((I + 1)), N)
+        end
+    end.
+
+%% True when every symbol name in `symord` is free of interior NUL bytes.
+% local
+% -spec xa_init_syms_no_nul_p(any()) -> boolean().
+xa_init_syms_no_nul_p(Symord) ->
+    case (Symord =:= nil orelse Symord =:= []) of
+        true -> true;
+        false -> case al_truthy(begin
+            Nm = al_cdr(al_car(Symord)),
+            xa_str_no_nul_p(Nm, 0, al_len(Nm))
+        end) of
+            true -> xa_init_syms_no_nul_p(al_cdr(Symord));
+            false -> nil
+        end
+    end.
+
+%% Emit unrolled startup code interning every module symbol literal directly onto a reverse IR accumulator.
+% local
+xa_init_syms_unrolled(Symord, Objpfx, Buf) ->
     case (Symord =:= nil orelse Symord =:= []) of
         true -> Buf;
         false ->
@@ -670,7 +698,66 @@ xa_init_syms_buf(Symord, Objpfx, Buf) ->
                 false -> xa_cat3(Objpfx, "xsymn_", Idstr)
             end,
             B1 = xa_asm(Buf, lea_rip(7, Nlbl), mov_ri(6, al_len(Nm)), call("rt_intern_buf"), mov_ripr(Slbl, 0)),
-            xa_init_syms_buf(al_cdr(Symord), Objpfx, B1)
+            xa_init_syms_unrolled(al_cdr(Symord), Objpfx, B1)
+    end.
+
+%% Emit startup code interning every module symbol literal onto `buf`: uses one compact GC-safe loop over the
+%% contiguous `xsym_*` slots and packed `xsymn_*` C-strings when `>= 4` NUL-free symbols exist (saves ~24 B/sym),
+%% keeping `rbx` (slot byte offset = fixnum) and `r14` (name byte offset << 3 = fixnum) GC-safe across `rt_intern_buf`.
+xa_init_syms_buf(Symord, Objpfx, Buf) ->
+    N = xa_list_len(Symord),
+    case ((N >= 4) andalso
+        (al_wrap((N * 8)) =< 2147483640) andalso
+        al_truthy(xa_init_syms_no_nul_p(Symord))) of
+        true ->
+            Id0 = al_str(al_car(al_car(Symord))),
+            Slbl0 = case (al_len(Objpfx) =:= 0) of
+                true -> ("xsym_" ++ Id0);
+                false -> xa_cat3(Objpfx, "xsym_", Id0)
+            end,
+            Nlbl0 = case (al_len(Objpfx) =:= 0) of
+                true -> ("xsymn_" ++ Id0);
+                false -> xa_cat3(Objpfx, "xsymn_", Id0)
+            end,
+            LLp = (".Lsi_lp_" ++ Objpfx),
+            LLn = (".Lsi_ln_" ++ Objpfx),
+            LGo = (".Lsi_go_" ++ Objpfx),
+            LDn = (".Lsi_dn_" ++ Objpfx),
+            xa_asm(
+                Buf,
+                mov_ri(3, 0),
+                mov_ri(14, 0),
+                label(LLp),
+                cmp_ri(3, al_wrap((N * 8))),
+                jcc("ae", LDn),
+                lea_rip(7, Nlbl0),
+                mov_rr(10, 14),
+                shr_ri(10, 3),
+                add_rr(7, 10),
+                mov_rr(10, 7),
+                label(LLn),
+                movzx_rm8(11, 10, 0),
+                cmp_ri(11, 0),
+                jcc("e", LGo),
+                add_ri(10, 1),
+                jmp(LLn),
+                label(LGo),
+                mov_rr(6, 10),
+                sub_rr(6, 7),
+                lea_rm(11, 6, 1),
+                shl_ri(11, 3),
+                add_rr(14, 11),
+                call("rt_intern_buf"),
+                lea_rip(11, Slbl0),
+                add_rr(11, 3),
+                mov_mr(11, 0, 0),
+                add_ri(3, 8),
+                jmp(LLp),
+                label(LDn),
+                mov_ri(3, 7),
+                mov_ri(14, 7)
+            );
+        false -> xa_init_syms_unrolled(Symord, Objpfx, Buf)
     end.
 
 %% Emit startup code parsing every module bignum literal directly onto a reverse IR accumulator without copying `mod`.
@@ -1436,17 +1523,25 @@ xa_emit_data_symslots(Symord, Mod, Acc) ->
             xa_asm(Acc, label(Slbl), quad_data(7), xa_emit_data_symslots(al_cdr(Symord), Mod))
     end.
 
-%% Emit NUL-terminated C-string name buffers (`xsymn_*`) passed to `rt_intern_buf` at startup.
-xa_emit_data_symstrs(Symord, Mod, Acc) ->
+%% Emit packed NUL-terminated C-string name buffers (`xsymn_*`) without per-string padding.
+% local
+xa_emit_data_symstrs_loop(Symord, Mod, Acc) ->
     case (Symord =:= nil orelse Symord =:= []) of
-        true -> Acc;
+        true -> xa_asm(Acc, align8());
         false ->
             Ent = al_car(Symord),
             Sid = al_car(Ent),
             Nm = al_cdr(Ent),
             Nlbl = xa_obj_sym("xsymn_", Sid, Mod),
-            Buf = xa_rt_data_cstr(Nlbl, Nm, Acc),
-            xa_emit_data_symstrs(al_cdr(Symord), Mod, Buf)
+            Buf = xa_rt_data_packed_cstr(Nlbl, Nm, Acc),
+            xa_emit_data_symstrs_loop(al_cdr(Symord), Mod, Buf)
+    end.
+
+%% Emit packed NUL-terminated C-string name buffers (`xsymn_*`) passed to `rt_intern_buf` at startup, ending 8B-aligned.
+xa_emit_data_symstrs(Symord, Mod, Acc) ->
+    case (Symord =:= nil orelse Symord =:= []) of
+        true -> Acc;
+        false -> xa_emit_data_symstrs_loop(Symord, Mod, Acc)
     end.
 
 %% Emit NUL-terminated decimal C-string buffers (`xbign_*`) passed to `rt_cstr_to_num` at startup.
@@ -1489,8 +1584,21 @@ xa_emit_data_strs(Strord, Mod, Acc) ->
             )
     end.
 
-%% Emit static top-level function name C-strings (`xen_*`) and static closure objects (`xclo_*`) for all module functions.
-xa_emit_data_fnclos(Names, Mod, Acc) ->
+%% Emit packed NUL-terminated function name C-strings (`xen_*`) for `names` without per-string 8B padding.
+% local
+xa_emit_data_fnnames_packed(Names, Mod, Acc) ->
+    case (Names =:= nil orelse Names =:= []) of
+        true -> xa_asm(Acc, align8());
+        false ->
+            Fname = al_car(Names),
+            Frec = al_cdr(xa_sb_get(Fname, xa_cmod_xcmfuns(Mod))),
+            Elbl = xa_obj_sym("xen_", al_car(Frec), Mod),
+            xa_emit_data_fnnames_packed(al_cdr(Names), Mod, xa_rt_data_packed_cstr(Elbl, Fname, Acc))
+    end.
+
+%% Emit 8-byte-aligned static closure objects (`xclo_*`) for `names`.
+% local
+xa_emit_data_fnbclos_only(Names, Mod, Acc) ->
     case (Names =:= nil orelse Names =:= []) of
         true -> Acc;
         false ->
@@ -1500,11 +1608,14 @@ xa_emit_data_fnclos(Names, Mod, Acc) ->
             Arity = al_nth(1, Frec),
             Flbl = xa_fn_lbl_of(Fid, Fname, Mod),
             Clbl = xa_clo_lbl_of(Fid, Fname, Mod),
-            Elbl = xa_obj_sym("xen_", Fid, Mod),
-            _Th1 = Acc,
-            _Th2 = xa_rt_data_cstr(Elbl, Fname, _Th1),
-            _Th3 = xa_rt_data_bclo(Clbl, Flbl, Arity, _Th2),
-            xa_emit_data_fnclos(al_cdr(Names), Mod, _Th3)
+            xa_emit_data_fnbclos_only(al_cdr(Names), Mod, xa_rt_data_bclo(Clbl, Flbl, Arity, Acc))
+    end.
+
+%% Emit static top-level function name C-strings (`xen_*`, tightly packed) and static closure objects (`xclo_*`).
+xa_emit_data_fnclos(Names, Mod, Acc) ->
+    case (Names =:= nil orelse Names =:= []) of
+        true -> Acc;
+        false -> xa_emit_data_fnbclos_only(Names, Mod, xa_emit_data_fnnames_packed(Names, Mod, Acc))
     end.
 
 %% Filter the module's function order down to names present in the explicit `(export ...)` set.
@@ -1878,9 +1989,29 @@ xa_emit_data_btbl(Mod, Acc) ->
 xa_build_user_data(Mod) ->
     xa_build_user_data_opts(Mod, nil, true).
 
-%% Emit static function name C-strings (`xen_*`) and closures (`xclo_*`) only for labels present in `live-m`.
+%% Emit live packed `xen_*` C-strings for labels present in `live-m`.
 % local
-xa_emit_data_fnclos_live(Names, Mod, LiveM, Acc) ->
+xa_emit_data_fnnames_live(Names, Mod, LiveM, Acc) ->
+    case (Names =:= nil orelse Names =:= []) of
+        true -> xa_asm(Acc, align8());
+        false ->
+            Fname = al_car(Names),
+            Frec = al_cdr(xa_sb_get(Fname, xa_cmod_xcmfuns(Mod))),
+            Elbl = xa_obj_sym("xen_", al_car(Frec), Mod),
+            xa_emit_data_fnnames_live(
+                al_cdr(Names),
+                Mod,
+                LiveM,
+                case al_truthy(xa_sb_has_p(Elbl, LiveM)) of
+                    true -> xa_rt_data_packed_cstr(Elbl, Fname, Acc);
+                    false -> Acc
+                end
+            )
+    end.
+
+%% Emit live `xclo_*` closure objects for labels present in `live-m`.
+% local
+xa_emit_data_fnbclos_live(Names, Mod, LiveM, Acc) ->
     case (Names =:= nil orelse Names =:= []) of
         true -> Acc;
         false ->
@@ -1890,16 +2021,23 @@ xa_emit_data_fnclos_live(Names, Mod, LiveM, Acc) ->
             Arity = al_nth(1, Frec),
             Flbl = xa_fn_lbl_of(Fid, Fname, Mod),
             Clbl = xa_clo_lbl_of(Fid, Fname, Mod),
-            Elbl = xa_obj_sym("xen_", Fid, Mod),
-            A1 = case al_truthy(xa_sb_has_p(Elbl, LiveM)) of
-                true -> xa_rt_data_cstr(Elbl, Fname, Acc);
-                false -> Acc
-            end,
-            A2 = case al_truthy(xa_sb_has_p(Clbl, LiveM)) of
-                true -> xa_rt_data_bclo(Clbl, Flbl, Arity, A1);
-                false -> A1
-            end,
-            xa_emit_data_fnclos_live(al_cdr(Names), Mod, LiveM, A2)
+            xa_emit_data_fnbclos_live(
+                al_cdr(Names),
+                Mod,
+                LiveM,
+                case al_truthy(xa_sb_has_p(Clbl, LiveM)) of
+                    true -> xa_rt_data_bclo(Clbl, Flbl, Arity, Acc);
+                    false -> Acc
+                end
+            )
+    end.
+
+%% Emit static function name C-strings (`xen_*`, packed) and closures (`xclo_*`) only for labels present in `live-m`.
+% local
+xa_emit_data_fnclos_live(Names, Mod, LiveM, Acc) ->
+    case (Names =:= nil orelse Names =:= []) of
+        true -> Acc;
+        false -> xa_emit_data_fnbclos_live(Names, Mod, LiveM, xa_emit_data_fnnames_live(Names, Mod, LiveM, Acc))
     end.
 
 %% Select pooling only for native AOT finalization; code and labels have all been collected at this point.
@@ -2287,6 +2425,639 @@ xa_par_fill_cacc(Cacc, RevIdx, Dst, Out, RelsFwd) ->
                     )
                 end
             end
+    end.
+
+%% Push every element of proper/improper list `xs` individually onto work stack `stk` (never pushing list spines as calls).
+% local
+xa_air_m4b_push_all(Xs, Stk) ->
+    case (Xs =:= nil orelse Xs =:= []) of
+        true -> Stk;
+        false -> case (is_list(Xs) andalso Xs =/= []) of
+            true -> xa_air_m4b_push_all(al_cdr(Xs), al_cons(al_car(Xs), Stk));
+            false -> al_cons(Xs, Stk)
+        end
+    end.
+
+%% Push clause body expressions of a `case` form onto `stk`, skipping constant datum key lists `(car c)`.
+% local
+xa_air_m4b_push_case_bodies(Cls, Stk) ->
+    case (not (is_list(Cls) andalso Cls =/= [])) of
+        true -> Stk;
+        false ->
+            C = al_car(Cls),
+            xa_air_m4b_push_case_bodies(
+                al_cdr(Cls),
+                case ((is_list(C) andalso C =/= []) andalso al_pairp(al_cdr(C))) of
+                    true -> xa_air_m4b_push_all(al_cdr(C), Stk);
+                    false -> Stk
+                end
+            )
+    end.
+
+%% True when S-expression stack `stk` contains a non-quoted call `(values ...)` or `(ffi-f64-dot-norm-ptr ...)`.
+%% Skips `(quote ...)` data and `(case expr ((keys...) body...) ...)` constant datum key lists.
+% local
+% -spec xa_air_m4b_sexp_has_mv_prod_p(any()) -> boolean().
+xa_air_m4b_sexp_has_mv_prod_p(Stk) ->
+    case (Stk =:= nil orelse Stk =:= []) of
+        true -> nil;
+        false ->
+            X = al_car(Stk),
+            Rem = al_cdr(Stk),
+            case (is_list(X) andalso X =/= []) of
+                true ->
+                    Hd = al_car(X),
+                    Tl = al_cdr(X),
+                    case (Hd =:= quote) of
+                        true -> xa_air_m4b_sexp_has_mv_prod_p(Rem);
+                        false -> case (Hd =:= 'case') of
+                            true -> xa_air_m4b_sexp_has_mv_prod_p(
+                                case (is_list(Tl) andalso Tl =/= []) of
+                                    true -> al_cons(al_car(Tl), xa_air_m4b_push_case_bodies(al_cdr(Tl), Rem));
+                                    false -> Rem
+                                end
+                            );
+                            false -> case ((Hd =:= values) orelse (Hd =:= 'ffi-f64-dot-norm-ptr')) of
+                                true -> true;
+                                false -> xa_air_m4b_sexp_has_mv_prod_p(al_cons(Hd, xa_air_m4b_push_all(Tl, Rem)))
+                            end
+                        end
+                    end;
+                false -> xa_air_m4b_sexp_has_mv_prod_p(Rem)
+            end
+    end.
+
+%% Collect every scanned def `(fname params retcnt caps body ...)` whose `retcnt > 1` or `body` contains `values`/`ffi-f64-dot-norm-ptr`.
+% local
+xa_air_m4b_collect_mv_defs(Defs, M) ->
+    case (Defs =:= nil orelse Defs =:= []) of
+        true -> M;
+        false ->
+            D = al_car(Defs),
+            Nm = al_str(al_nth(0, D)),
+            Rc = al_nth(2, D),
+            Body = al_nth(4, D),
+            xa_air_m4b_collect_mv_defs(
+                al_cdr(Defs),
+                case ((is_number(Rc) andalso (Rc > 1)) orelse
+                    al_truthy(xa_air_m4b_sexp_has_mv_prod_p(xa_air_m4b_push_all(Body, nil)))) of
+                    true -> al_put(M, Nm, true);
+                    false -> M
+                end
+            )
+    end.
+
+%% True when S-expression stack `stk` calls any symbol whose string name is in `mv-m`.
+% local
+% -spec xa_air_m4b_sexp_calls_mvm_p(any(), any()) -> boolean().
+xa_air_m4b_sexp_calls_mvm_p(Stk, MvM) ->
+    case (Stk =:= nil orelse Stk =:= []) of
+        true -> nil;
+        false ->
+            X = al_car(Stk),
+            Rem = al_cdr(Stk),
+            case (is_list(X) andalso X =/= []) of
+                true ->
+                    Hd = al_car(X),
+                    Tl = al_cdr(X),
+                    case (Hd =:= quote) of
+                        true -> xa_air_m4b_sexp_calls_mvm_p(Rem, MvM);
+                        false -> case (Hd =:= 'case') of
+                            true -> xa_air_m4b_sexp_calls_mvm_p(
+                                case (is_list(Tl) andalso Tl =/= []) of
+                                    true -> al_cons(al_car(Tl), xa_air_m4b_push_case_bodies(al_cdr(Tl), Rem));
+                                    false -> Rem
+                                end,
+                                MvM
+                            );
+                            false -> case (is_atom(Hd) andalso maps:is_key(al_str(Hd), MvM)) of
+                                true -> true;
+                                false -> xa_air_m4b_sexp_calls_mvm_p(al_cons(Hd, xa_air_m4b_push_all(Tl, Rem)), MvM)
+                            end
+                        end
+                    end;
+                false -> xa_air_m4b_sexp_calls_mvm_p(Rem, MvM)
+            end
+    end.
+
+%% Push every initializer expression from a `let`/`let*`/`letrec` binding list `bs` individually onto `stk`.
+% local
+xa_air_m4b_push_let_inits(Bs, Stk) ->
+    case (not (is_list(Bs) andalso Bs =/= [])) of
+        true -> Stk;
+        false ->
+            B = al_car(Bs),
+            xa_air_m4b_push_let_inits(
+                al_cdr(Bs),
+                case ((is_list(B) andalso B =/= []) andalso al_pairp(al_cdr(B))) of
+                    true -> xa_air_m4b_push_all(al_cdr(B), Stk);
+                    false -> Stk
+                end
+            )
+    end.
+
+%% Push every clause test and body expression of a `cond` form individually onto `stk` (so `(cond (mv-prod) ...)`
+%% never misreads a bare symbol clause test as a call head).
+% local
+xa_air_m4b_push_cond_exprs(Cls, Stk) ->
+    case (not (is_list(Cls) andalso Cls =/= [])) of
+        true -> Stk;
+        false ->
+            C = al_car(Cls),
+            xa_air_m4b_push_cond_exprs(
+                al_cdr(Cls),
+                case (is_list(C) andalso C =/= []) of
+                    true -> xa_air_m4b_push_all(C, Stk);
+                    false -> al_cons(C, Stk)
+                end
+            )
+    end.
+
+%% True when any symbol in `m0` escapes in non-call-head position OR any `(lambda ...)` contains an MV producer.
+%% Failing closed when an MV producer can escape as a closure guarantees no `funcall`/`apply` can invoke an MV producer.
+% local
+% -spec xa_air_m4b_sexp_mv_esc_p(any(), any()) -> boolean().
+xa_air_m4b_sexp_mv_esc_p(Stk, M0) ->
+    case (Stk =:= nil orelse Stk =:= []) of
+        true -> nil;
+        false ->
+            X = al_car(Stk),
+            Rem = al_cdr(Stk),
+            case is_atom(X) of
+                true -> case maps:is_key(al_str(X), M0) of
+                    true -> true;
+                    false -> xa_air_m4b_sexp_mv_esc_p(Rem, M0)
+                end;
+                false -> case (is_list(X) andalso X =/= []) of
+                    true -> Hd = al_car(X),
+                    Tl = al_cdr(X),
+                    case (Hd =:= quote) of
+                        true -> xa_air_m4b_sexp_mv_esc_p(Rem, M0);
+                        false -> case (Hd =:= 'cond') of
+                            true -> xa_air_m4b_sexp_mv_esc_p(xa_air_m4b_push_cond_exprs(Tl, Rem), M0);
+                            false -> case ((Hd =:= 'case') orelse (Hd =:= match)) of
+                                true -> xa_air_m4b_sexp_mv_esc_p(
+                                    case (is_list(Tl) andalso Tl =/= []) of
+                                        true -> al_cons(al_car(Tl), xa_air_m4b_push_case_bodies(al_cdr(Tl), Rem));
+                                        false -> Rem
+                                    end,
+                                    M0
+                                );
+                                false -> case (Hd =:= lambda) of
+                                    true -> Lb = case (is_list(Tl) andalso Tl =/= []) of
+                                        true -> al_cdr(Tl);
+                                        false -> nil
+                                    end,
+                                    case al_truthy(xa_air_m4b_sexp_has_mv_prod_p(xa_air_m4b_push_all(Lb, nil))) of
+                                        true -> true;
+                                        false -> xa_air_m4b_sexp_mv_esc_p(xa_air_m4b_push_all(Lb, Rem), M0)
+                                    end;
+                                    false -> case ((Hd =:= 'let') orelse (Hd =:= 'let*') orelse (Hd =:= letrec)) of
+                                        true -> S1 = case (is_list(Tl) andalso Tl =/= []) of
+                                            true -> xa_air_m4b_push_all(al_cdr(Tl), Rem);
+                                            false -> Rem
+                                        end,
+                                        Bs = case (is_list(Tl) andalso Tl =/= []) of
+                                            true -> al_car(Tl);
+                                            false -> nil
+                                        end,
+                                        xa_air_m4b_sexp_mv_esc_p(xa_air_m4b_push_let_inits(Bs, S1), M0);
+                                        false -> case ((Hd =:= bind) orelse
+                                            (Hd =:= 'mv-let') orelse
+                                            (Hd =:= 'mv-bind') orelse
+                                            (Hd =:= 'multiple-value-bind')) of
+                                            true -> xa_air_m4b_sexp_mv_esc_p(
+                                                case ((is_list(Tl) andalso Tl =/= []) andalso al_pairp(al_cdr(Tl))) of
+                                                    true -> xa_air_m4b_push_all(al_cdr(Tl), Rem);
+                                                    false -> Rem
+                                                end,
+                                                M0
+                                            );
+                                            false -> case is_atom(Hd) of
+                                                true -> xa_air_m4b_sexp_mv_esc_p(xa_air_m4b_push_all(Tl, Rem), M0);
+                                                false -> xa_air_m4b_sexp_mv_esc_p(al_cons(Hd, xa_air_m4b_push_all(Tl, Rem)), M0)
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end;
+                    false -> xa_air_m4b_sexp_mv_esc_p(Rem, M0)
+                end
+            end
+    end.
+
+%% True when any def in `defs` escapes an MV producer from `m0` as a value or contains a multi-value `lambda`.
+% local
+% -spec xa_air_m4b_defs_mv_esc_p(any(), any()) -> boolean().
+xa_air_m4b_defs_mv_esc_p(Defs, M0) ->
+    case (Defs =:= nil orelse Defs =:= []) of
+        true -> nil;
+        false -> case al_truthy(xa_air_m4b_sexp_mv_esc_p(xa_air_m4b_push_all(al_nth(4, al_car(Defs)), nil), M0)) of
+            true -> true;
+            false -> xa_air_m4b_defs_mv_esc_p(al_cdr(Defs), M0)
+        end
+    end.
+
+%% Return the last element of a non-empty list `xs`.
+% local
+xa_air_m4b_last_expr(Xs) ->
+    case ((Xs =:= nil orelse Xs =:= []) orelse al_null(al_cdr(Xs))) of
+        true -> al_car(Xs);
+        false -> xa_air_m4b_last_expr(al_cdr(Xs))
+    end.
+
+%% Push tail expressions of `cond`/`case`/`match` clause list `cls` onto `stk` (`cond-p`: 1-elem `(test)` is tail).
+% local
+xa_air_m4b_push_clause_tails(Cls, CondP, Stk) ->
+    case (Cls =:= nil orelse Cls =:= []) of
+        true -> Stk;
+        false ->
+            C = al_car(Cls),
+            xa_air_m4b_push_clause_tails(
+                al_cdr(Cls),
+                CondP,
+                case (not (is_list(C) andalso C =/= [])) of
+                    true -> Stk;
+                    false -> case al_pairp(al_cdr(C)) of
+                        true -> al_cons(xa_air_m4b_last_expr(al_cdr(C)), Stk);
+                        false -> case al_truthy(CondP) of
+                            true -> al_cons(al_car(C), Stk);
+                            false -> Stk
+                        end
+                    end
+                end
+            )
+    end.
+
+%% Collect every direct callee symbol reachable in tail position of expressions on `stk` into `m`.
+%% Any indirect/closure tailcall (`funcall`/`apply`/`lambda`/non-symbol) sets `'__indirect__` so BFS fails closed.
+% local
+xa_air_m4b_tail_callees(Stk, M) ->
+    case (Stk =:= nil orelse Stk =:= []) of
+        true -> M;
+        false ->
+            X = al_car(Stk),
+            Rem = al_cdr(Stk),
+            case (not (is_list(X) andalso X =/= [])) of
+                true -> xa_air_m4b_tail_callees(Rem, M);
+                false ->
+                    Hd = al_car(X),
+                    Tl = al_cdr(X),
+                    case (Hd =:= quote) of
+                        true -> xa_air_m4b_tail_callees(Rem, M);
+                        false -> case (Hd =:= 'if') of
+                            true -> S1 = case ((is_list(Tl) andalso Tl =/= []) andalso al_pairp(al_cdr(Tl))) of
+                                true -> al_cons(al_nth(1, Tl), Rem);
+                                false -> Rem
+                            end,
+                            S2 = case ((is_list(Tl) andalso Tl =/= []) andalso
+                                al_pairp(al_cdr(Tl)) andalso
+                                al_pairp(al_cdr(al_cdr(Tl)))) of
+                                true -> al_cons(al_nth(2, Tl), S1);
+                                false -> S1
+                            end,
+                            xa_air_m4b_tail_callees(S2, M);
+                            false -> case ((Hd =:= progn) orelse
+                                (Hd =:= 'begin') orelse
+                                (Hd =:= 'with-arena') orelse
+                                (Hd =:= 'catch-return') orelse
+                                (Hd =:= 'and') orelse
+                                (Hd =:= 'or')) of
+                                true -> xa_air_m4b_tail_callees(
+                                    case (is_list(Tl) andalso Tl =/= []) of
+                                        true -> al_cons(xa_air_m4b_last_expr(Tl), Rem);
+                                        false -> Rem
+                                    end,
+                                    M
+                                );
+                                false -> case ((Hd =:= 'let') orelse
+                                    (Hd =:= 'let*') orelse
+                                    (Hd =:= letrec) orelse
+                                    (Hd =:= 'when') orelse
+                                    (Hd =:= unless) orelse
+                                    (Hd =:= 'with-caps')) of
+                                    true -> xa_air_m4b_tail_callees(
+                                        case ((is_list(Tl) andalso Tl =/= []) andalso al_pairp(al_cdr(Tl))) of
+                                            true -> al_cons(xa_air_m4b_last_expr(al_cdr(Tl)), Rem);
+                                            false -> Rem
+                                        end,
+                                        M
+                                    );
+                                    false -> case ((Hd =:= bind) orelse
+                                        (Hd =:= 'mv-let') orelse
+                                        (Hd =:= 'mv-bind') orelse
+                                        (Hd =:= 'multiple-value-bind')) of
+                                        true -> xa_air_m4b_tail_callees(
+                                            case ((is_list(Tl) andalso Tl =/= []) andalso
+                                                al_pairp(al_cdr(Tl)) andalso
+                                                al_pairp(al_cdr(al_cdr(Tl)))) of
+                                                true -> al_cons(xa_air_m4b_last_expr(al_cdr(al_cdr(Tl))), Rem);
+                                                false -> Rem
+                                            end,
+                                            M
+                                        );
+                                        false -> case (Hd =:= 'cond') of
+                                            true -> xa_air_m4b_tail_callees(xa_air_m4b_push_clause_tails(Tl, true, Rem), M);
+                                            false -> case ((Hd =:= 'case') orelse (Hd =:= match)) of
+                                                true -> xa_air_m4b_tail_callees(
+                                                    case (is_list(Tl) andalso Tl =/= []) of
+                                                        true -> xa_air_m4b_push_clause_tails(al_cdr(Tl), nil, Rem);
+                                                        false -> Rem
+                                                    end,
+                                                    M
+                                                );
+                                                false -> case (Hd =:= values) of
+                                                    true -> xa_air_m4b_tail_callees(Rem, M);
+                                                    false -> case ((Hd =:= funcall) orelse (Hd =:= apply) orelse (Hd =:= lambda)) of
+                                                        true -> xa_air_m4b_tail_callees(Rem, al_put(M, '__indirect__', true));
+                                                        false -> case is_atom(Hd) of
+                                                            true -> xa_air_m4b_tail_callees(Rem, al_put(M, al_str(Hd), true));
+                                                            false -> xa_air_m4b_tail_callees(Rem, al_put(M, '__indirect__', true))
+                                                        end
+                                                    end
+                                                end
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+            end
+    end.
+
+%% True when `nm` is a verified non-closure builtin/inline primitive safe in tail position (never an indirect jump).
+% local
+% -spec xa_air_m4b_safe_tail_bi_p(string(), any()) -> boolean().
+xa_air_m4b_safe_tail_bi_p(Nm, RtM) ->
+    Bi = xa_air_l_rt_builtin(Nm),
+    case case (is_list(Bi) andalso Bi =/= []) of
+        true ->
+            begin
+                Rtn = al_nth(2, Bi),
+                case xa_be_x64_peep_rt_sv_p(Rtn) of
+                    AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
+                    _ ->
+                        maps:is_key(Rtn, RtM)
+                end
+            end;
+        false -> nil
+    end of
+        AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
+        _ ->
+            ((Nm =:= "cons") orelse
+                (Nm =:= "car") orelse
+                (Nm =:= "cdr") orelse
+                (Nm =:= "list") orelse
+                (Nm =:= "vec") orelse
+                (Nm =:= "null") orelse
+                (Nm =:= "not") orelse
+                (Nm =:= "eq") orelse
+                (Nm =:= "equal") orelse
+                (Nm =:= "error") orelse
+                (Nm =:= "+") orelse
+                (Nm =:= "-") orelse
+                (Nm =:= "*") orelse
+                (Nm =:= "/") orelse
+                (Nm =:= "mod") orelse
+                (Nm =:= "=") orelse
+                (Nm =:= "<") orelse
+                (Nm =:= ">") orelse
+                (Nm =:= "<=") orelse
+                (Nm =:= ">=") orelse
+                (Nm =:= "fx+") orelse
+                (Nm =:= "fx-") orelse
+                (Nm =:= "fx*") orelse
+                (Nm =:= "fx/") orelse
+                (Nm =:= "fxmod") orelse
+                (Nm =:= "fx=") orelse
+                (Nm =:= "fx<") orelse
+                (Nm =:= "fx>") orelse
+                (Nm =:= "fx<=") orelse
+                (Nm =:= "fx>=") orelse
+                (Nm =:= "f64") orelse
+                (Nm =:= "f64+") orelse
+                (Nm =:= "f64-") orelse
+                (Nm =:= "f64*") orelse
+                (Nm =:= "f64/") orelse
+                (Nm =:= "f64=") orelse
+                (Nm =:= "f64<") orelse
+                (Nm =:= "f64>") orelse
+                (Nm =:= "f64<=") orelse
+                (Nm =:= "f64>=") orelse
+                (Nm =:= "f64p") orelse
+                (Nm =:= "pairp") orelse
+                (Nm =:= "symbolp") orelse
+                (Nm =:= "stringp") orelse
+                (Nm =:= "numberp") orelse
+                (Nm =:= "vecp") orelse
+                (Nm =:= "int") orelse
+                (Nm =:= "str") orelse
+                (Nm =:= "sym") orelse
+                (Nm =:= "sub") orelse
+                (Nm =:= "cat") orelse
+                (Nm =:= "len") orelse
+                (Nm =:= "at") orelse
+                (Nm =:= "put") orelse
+                (Nm =:= "get") orelse
+                (Nm =:= "has") orelse
+                (Nm =:= "nth") orelse
+                (Nm =:= "reverse") orelse
+                (Nm =:= "string-join") orelse
+                (Nm =:= "string-append") orelse
+                (Nm =:= "string-ref") orelse
+                (Nm =:= "char-code-at") orelse
+                (Nm =:= "vec-ref") orelse
+                (Nm =:= "vec-len") orelse
+                (Nm =:= "vec-set") orelse
+                (Nm =:= "i64-vec-ref") orelse
+                (Nm =:= "i32-vec-ref") orelse
+                (Nm =:= "u8-vec-ref") orelse
+                (Nm =:= "f64-vec-ref") orelse
+                (Nm =:= "f32-vec-ref"))
+    end.
+
+%% Extract a bound variable name string from a parameter/binding entry (`sym` or `(sym type ...)`), else `nil`.
+% local
+xa_air_m4b_bvar_name(B) ->
+    case is_list(B) of
+        true -> B;
+        false -> case is_atom(B) of
+            true -> al_str(B);
+            false -> case ((is_list(B) andalso B =/= []) andalso is_list(al_car(B))) of
+                true -> al_car(B);
+                false -> case ((is_list(B) andalso B =/= []) andalso is_atom(al_car(B))) of
+                    true -> al_str(al_car(B));
+                    false -> nil
+                end
+            end
+        end
+    end.
+
+%% Add every variable name in parameter/binding list `xs` into `m`.
+% local
+xa_air_m4b_add_bvars(Xs, M) ->
+    case (not (is_list(Xs) andalso Xs =/= [])) of
+        true -> M;
+        false ->
+            Vn = xa_air_m4b_bvar_name(al_car(Xs)),
+            xa_air_m4b_add_bvars(
+                al_cdr(Xs),
+                case (Vn =:= nil orelse Vn =:= []) of
+                    true -> M;
+                    false -> al_put(M, Vn, true)
+                end
+            )
+    end.
+
+%% Conservatively collect every lexically bound variable name across `stk` into `m` so shadowed tail calls fail closed.
+% local
+xa_air_m4b_collect_bvars(Stk, M) ->
+    case (Stk =:= nil orelse Stk =:= []) of
+        true -> M;
+        false ->
+            X = al_car(Stk),
+            Rem = al_cdr(Stk),
+            case (not (is_list(X) andalso X =/= [])) of
+                true -> xa_air_m4b_collect_bvars(Rem, M);
+                false ->
+                    Hd = al_car(X),
+                    Tl = al_cdr(X),
+                    case (Hd =:= quote) of
+                        true -> xa_air_m4b_collect_bvars(Rem, M);
+                        false -> case ((Hd =:= 'let') orelse
+                            (Hd =:= 'let*') orelse
+                            (Hd =:= letrec) orelse
+                            (Hd =:= bind) orelse
+                            (Hd =:= 'mv-let') orelse
+                            (Hd =:= 'mv-bind') orelse
+                            (Hd =:= 'multiple-value-bind') orelse
+                            (Hd =:= lambda)) of
+                            true -> M1 = case (is_list(Tl) andalso Tl =/= []) of
+                                true -> xa_air_m4b_add_bvars(al_car(Tl), M);
+                                false -> M
+                            end,
+                            xa_air_m4b_collect_bvars(xa_air_m4b_push_all(Tl, Rem), M1);
+                            false -> xa_air_m4b_collect_bvars(al_cons(Hd, xa_air_m4b_push_all(Tl, Rem)), M)
+                        end
+                    end
+            end
+    end.
+
+%% True when every symbol in `ks` is unshadowed by `bvars` and is a known module def in `bmap` or verified builtin.
+% local
+% -spec xa_air_m4b_tcs_known_p(any(), any(), any(), any()) -> boolean().
+xa_air_m4b_tcs_known_p(Ks, Bmap, RtM, Bvars) ->
+    case (Ks =:= nil orelse Ks =:= []) of
+        true -> true;
+        false -> case maps:is_key(al_car(Ks), Bvars) of
+            true -> nil;
+            false -> case (maps:is_key(al_car(Ks), Bmap) orelse al_truthy(xa_air_m4b_safe_tail_bi_p(al_car(Ks), RtM))) of
+                true -> xa_air_m4b_tcs_known_p(al_cdr(Ks), Bmap, RtM, Bvars);
+                false -> nil
+            end
+        end
+    end.
+
+%% Build `(name -> (params . body))` lookup map for scanned def list `defs`.
+% local
+xa_air_m4b_def_body_map(Defs, M) ->
+    case (Defs =:= nil orelse Defs =:= []) of
+        true -> M;
+        false ->
+            D = al_car(Defs),
+            xa_air_m4b_def_body_map(
+                al_cdr(Defs),
+                al_put(M, al_str(al_nth(0, D)), al_cons(al_nth(1, D), al_nth(4, D)))
+            )
+    end.
+
+%% Add every def in `defs` that calls any function in `mv-prod` into `acc` (seed for forward tailcall closure).
+% local
+xa_air_m4b_seed_mv_callers(Defs, MvProd, Acc) ->
+    case (Defs =:= nil orelse Defs =:= []) of
+        true -> Acc;
+        false ->
+            D = al_car(Defs),
+            Nm = al_str(al_nth(0, D)),
+            Body = al_nth(4, D),
+            xa_air_m4b_seed_mv_callers(
+                al_cdr(Defs),
+                MvProd,
+                case (maps:is_key(Nm, MvProd) orelse
+                    al_truthy(xa_air_m4b_sexp_calls_mvm_p(xa_air_m4b_push_all(Body, nil), MvProd))) of
+                    true -> al_put(Acc, Nm, true);
+                    false -> Acc
+                end
+            )
+    end.
+
+%% Forward-only BFS tailcall closure from worklist `wl` over `bmap`: fails closed (`nil`) on indirect/shadowed/unknown calls.
+% local
+xa_air_m4b_tail_bfs(Wl, Bmap, RtM, Excl) ->
+    case (Wl =:= nil orelse Wl =:= []) of
+        true -> Excl;
+        false ->
+            Nm = al_car(Wl),
+            Rem = al_cdr(Wl),
+            Ent = maps:get(Nm, Bmap, nil),
+            case (Ent =:= nil orelse Ent =:= []) of
+                true -> xa_air_m4b_tail_bfs(Rem, Bmap, RtM, Excl);
+                false ->
+                    Body = al_cdr(Ent),
+                    Bvars = xa_air_m4b_collect_bvars(xa_air_m4b_push_all(Body, nil), xa_air_m4b_add_bvars(al_car(Ent), #{})),
+                    Tcs = xa_air_m4b_tail_callees(
+                        case (is_list(Body) andalso Body =/= []) of
+                            true -> [xa_air_m4b_last_expr(Body)];
+                            false -> nil
+                        end,
+                        #{}
+                    ),
+                    Ks = maps:keys(Tcs),
+                    case (maps:is_key('__indirect__', Tcs) orelse
+                        (not al_truthy(xa_air_m4b_tcs_known_p(Ks, Bmap, RtM, Bvars)))) of
+                        true -> nil;
+                        false ->
+                            R = xa_air_m4b_tail_bfs_add(Ks, Bmap, Excl, Rem),
+                            xa_air_m4b_tail_bfs(al_cdr(R), Bmap, RtM, al_car(R))
+                    end
+            end
+    end.
+
+%% Insert unseen module-def tail-callee names `ks` into `(excl . wl)`.
+% local
+xa_air_m4b_tail_bfs_add(Ks, Bmap, Excl, Wl) ->
+    case (Ks =:= nil orelse Ks =:= []) of
+        true -> al_cons(Excl, Wl);
+        false ->
+            K = al_car(Ks),
+            case (maps:is_key(K, Excl) orelse (not maps:is_key(K, Bmap))) of
+                true -> xa_air_m4b_tail_bfs_add(al_cdr(Ks), Bmap, Excl, Wl);
+                false -> xa_air_m4b_tail_bfs_add(al_cdr(Ks), Bmap, al_put(Excl, K, true), al_cons(K, Wl))
+            end
+    end.
+
+%% Build `(excl-m . rt-m)` context for closed-world standalone ELF `"sv-clean-x64"` tagging, failing closed (`nil`)
+%% whenever any MV producer escapes as a closure, any `lambda` produces MV, or any MV caller reaches an indirect,
+%% lexically shadowed, or unknown tailcall.
+xa_air_m4b_build_mv_excl_map(Defs, TopDefs) ->
+    M0 = xa_air_m4b_collect_mv_defs(TopDefs, xa_air_m4b_collect_mv_defs(Defs, #{})),
+    RtM = xa_air_ipa_svnm_x64_rt_map(),
+    case (al_len(M0) =:= 0) of
+        true -> al_cons(M0, RtM);
+        false -> case (al_truthy(xa_air_m4b_defs_mv_esc_p(Defs, M0)) orelse
+            al_truthy(xa_air_m4b_defs_mv_esc_p(TopDefs, M0))) of
+            true -> nil;
+            false -> M1 = xa_air_m4b_seed_mv_callers(TopDefs, M0, xa_air_m4b_seed_mv_callers(Defs, M0, M0)),
+            Bmap = xa_air_m4b_def_body_map(TopDefs, xa_air_m4b_def_body_map(Defs, #{})),
+            Closed = xa_air_m4b_tail_bfs(maps:keys(M1), Bmap, RtM, M1),
+            case (Closed =:= nil orelse Closed =:= []) of
+                true -> nil;
+                false -> al_cons(Closed, RtM)
+            end
+        end
     end.
 
 %% Alien semantics helpers

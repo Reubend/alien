@@ -2046,6 +2046,7 @@ func xaCompileAirM4bCmodElfPlan(_ cmod0: Any?, _ prof: Any?, _ chk: Any?) -> Any
             let dSp = xaAirSplitTopDefs(nth(1, sr.1), topFn, nil, nil)
             let defs = dSp.0
             let topDefs = dSp.1
+            let fnLblMap0_2 = fnLblMap0.merging(["xa-mv-excl-map": xaAirM4bBuildMvExclMap(defs, topDefs)]) { _, new in new }
             let preJitP = xaAirM4bPreJitP(cmod0)
             let cmodp = xaParPreinternLoop(xaCmodXcmtops(cmod0), xaParPreinternDefuns(xaCmodXcmfunord(cmod0), cmod0))
             let cmodw = xaAirM4bWorkerCmod(cmodp, prof)
@@ -2064,7 +2065,7 @@ func xaCompileAirM4bCmodElfPlan(_ cmod0: Any?, _ prof: Any?, _ chk: Any?) -> Any
             let woptsRc = (o1RmvCtx == nil ? wopts : [preJitP, prof, inlineP, pureClo, bcloArg, target, o1RmvCtx])
             let kUser = xaListLen(uChunks)
             if preJitP != nil {
-                let uTasks = xaAirM4bMkDefTasks(uChunks, 0, id0, cmodw, fnSigs, fnLblMap0, topFn, wopts, "def", nil)
+                let uTasks = xaAirM4bMkDefTasks(uChunks, 0, id0, cmodw, fnSigs, fnLblMap0_2, topFn, wopts, "def", nil)
                 let topTask = ({
                     if topDefs == nil {
                         return nil
@@ -2076,7 +2077,7 @@ func xaCompileAirM4bCmodElfPlan(_ cmod0: Any?, _ prof: Any?, _ chk: Any?) -> Any
                             topDefs,
                             cmodw,
                             fnSigs,
-                            fnLblMap0,
+                            fnLblMap0_2,
                             topFn,
                             wopts
                         ])
@@ -2084,7 +2085,7 @@ func xaCompileAirM4bCmodElfPlan(_ cmod0: Any?, _ prof: Any?, _ chk: Any?) -> Any
                 }())
                 return xaAirM4bFinishUnifiedJit(cmodp, topFn, uTasks, topTask, kUser, id0, chk)
             } else {
-                let uTasks = (hasRc != nil ? ([0, id0 + 10000000, 1000000, uChunks.0, cmodw, fnSigs, fnLblMap0, topFn, woptsRc], xaAirM4bMkDefTasks(uChunks.1, 1, id0, cmodw, fnSigs, fnLblMap0, topFn, wopts, nil, nil)) : xaAirM4bMkDefTasks(uChunks, 0, id0, cmodw, fnSigs, fnLblMap0, topFn, wopts, nil, nil))
+                let uTasks = (hasRc != nil ? ([0, id0 + 10000000, 1000000, uChunks.0, cmodw, fnSigs, fnLblMap0_2, topFn, woptsRc], xaAirM4bMkDefTasks(uChunks.1, 1, id0, cmodw, fnSigs, fnLblMap0_2, topFn, wopts, nil, nil)) : xaAirM4bMkDefTasks(uChunks, 0, id0, cmodw, fnSigs, fnLblMap0_2, topFn, wopts, nil, nil))
                 let hasTop = topDefs != nil
                 let allTasks = xaAirListToVec(
                     ({
@@ -2099,7 +2100,7 @@ func xaCompileAirM4bCmodElfPlan(_ cmod0: Any?, _ prof: Any?, _ chk: Any?) -> Any
                                         topDefs,
                                         cmodw,
                                         fnSigs,
-                                        fnLblMap0,
+                                        fnLblMap0_2,
                                         topFn,
                                         wopts
                                     ]
@@ -4571,7 +4572,8 @@ private func xaAirM4bOptHmodParSmall(_ hmod: Any?, _ noInlineP: Any?, _ o2P: Any
     let f0 = xaAirWproofLCheckPreIpa(mid, nil)
     let f1 = xaAirIpaLenRangeLMod(f0, modData)
     let f1b = xaAirOptLInlineRoLoopFns(f1)
-    let f2 = ((o2P != nil && xaAirAnyO2NonSizeP(f1b) != nil) ? xaAirIpaSvnmPromoteX64(f1b) : f1b)
+    let f2a = ((o2P != nil && xaAirAnyO2NonSizeP(f1b) != nil) ? xaAirIpaSvnmPromoteX64(f1b) : f1b)
+    let f2 = xaAirIpaSvnmTagCleanX64(f2a)
     let roFns = xaAirPwfRoFns(f2, [:])
     let f2p = ((o2P != nil && xaListLen(f2) >= 8) ? xaAirM4bParMapOrd(f2, "lpost", roFns, 16) : xaAirM4bSeqLpostLoop(f2, roFns, nil))
     let f3 = xaAirOptLInlineStraightMod(f2p)

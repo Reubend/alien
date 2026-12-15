@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 203 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 206 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -3373,7 +3373,15 @@ func xaAirOptDpFastSub(one any, op any, dty any, args any, facts any, attrs any,
 		fs := xaAirVValFacts(vn, valtbl)
 		rfs := func() any { if alEqual(rv, vn) { return fs }; return xaAirVValFacts(rv, valtbl) }()
 		k0 := func() any { if alTruthy(xaAirDpVecKindP(fs)) { return xaAirDpLenIsFact(fs) }; return nil }()
-		k := func() any { if (!(k0 == nil)) { return k0 }; return func() any { if alTruthy(xaAirDpVecKindP(rfs)) { return xaAirDpLenIsFact(rfs) }; return nil }() }()
+		k := func() any {
+			if (!(k0 == nil)) {
+				return k0
+			} else if alTruthy(xaAirDpVecKindP(rfs)) {
+				return xaAirDpLenIsFact(rfs)
+			} else {
+				return nil
+			}
+		}()
 		if (!(k == nil)) {
 			return alCons(alSym("imm"), k)
 		} else if (alTruthy(xaAirDpPackedVecKindP(fs)) ||
@@ -6453,21 +6461,212 @@ func xaAirIpaLenRangeLMod(fns any, modData any) any {
 }
 
 // ---- 5. Callee-Clean x86-64 `"sv-nomv"` Promotion ----
-// Strict allowlist of runtime entries proven single-value and `gs:[224]`-neutral (either audited `peep-rt-sv-p`
-// or noreturn fatal traps / pure scalar `rt_w1d_vec_writable`).
+// Audited single-value, non-closure runtime entries guaranteed never to write a non-zero `gs:[224]` MV marker.
+// Excludes all closure/HOF/JIT/try/parallel/unwind/MV entries (`rt_call_clo*`, `rt_apply*`, `rt_b_apply`,
+// `rt_b_funcall`, `rt_b_xa_*`, `rt_b_map_fold`, `rt_b_pvec_fold`, `rt_b_pmap*`, `rt_b_pfold*`, `rt_ffi_f64_dot_norm_ptr`,
+// `rt_unwind_return`, `rt_tail_guard`, `rt_w2s_*`, `rt_w2p_*`, `rt_pool_*`, `rt_acr_*`).
 // local
-func xaAirIpaSvnmX64RtOkP(rtn any) any {
-	return alOr(
-		xaBeX64PeepRtSvP(rtn),
-		func() any {
-			return (alEqual(rtn, "rt_prim_oob") ||
-				alEqual(rtn, "rt_err_i32_rng") ||
-				alEqual(rtn, "rt_err_u8_rng") ||
-				alEqual(rtn, "rt_err_type") ||
-				alEqual(rtn, "rt_err_pair") ||
-				alEqual(rtn, "rt_w1d_vec_writable"))
+func xaAirIpaSvnmRtSet(xs any, m any) any {
+	if (xs == nil) {
+		return m
+	} else {
+		return xaAirIpaSvnmRtSet(alTail(xs), alPut(m, alHead(xs), true))
+	}
+}
+
+// O(1) membership map of audited single-value non-closure runtime entries (built once per module pass).
+func xaAirIpaSvnmX64RtMap() any {
+	return xaAirIpaSvnmRtSet(
+		[]any{
+			"rt_prim_oob",
+			"rt_prim_oob_val",
+			"rt_err_i32_rng",
+			"rt_err_u8_rng",
+			"rt_err_type",
+			"rt_err_type_val",
+			"rt_err_pair",
+			"rt_err_pair_val",
+			"rt_err_not_num",
+			"rt_err_not_num_val",
+			"rt_err_not_str",
+			"rt_err_not_str_val",
+			"rt_err_not_vec",
+			"rt_err_arity",
+			"rt_err_notfn",
+			"rt_err_i64_val",
+			"rt_err_len_type",
+			"rt_err_str_big",
+			"rt_div_zero",
+			"rt_sb_stack_err",
+			"rt_sb_cap_err",
+			"rt_b_error",
+			"rt_fatal_str",
+			"rt_rem_slot",
+			"rt_alloc",
+			"rt_alloc_slow",
+			"rt_alloc_clo",
+			"rt_cons_slow",
+			"rt_str_alloc",
+			"rt_str_alloc_slow",
+			"rt_vec_slow",
+			"rt_f64_box",
+			"rt_i64_to_val",
+			"rt_val_to_i64",
+			"rt_val_to_raw_i64",
+			"rt_try_unbox_i64",
+			"rt_w1d_vec_writable",
+			"rt_w1d_in_nursery",
+			"rt_arena_enter",
+			"rt_arena_exit",
+			"rt_b_car",
+			"rt_b_cdr",
+			"rt_b_list",
+			"rt_b_length",
+			"rt_b_len",
+			"rt_b_nth",
+			"rt_b_elt",
+			"rt_b_append",
+			"rt_b_member",
+			"rt_b_assoc",
+			"rt_b_vec",
+			"rt_b_vec_len",
+			"rt_b_vec_set",
+			"rt_fbip_vec_set",
+			"rt_b_list_to_vec",
+			"rt_b_put",
+			"rt_b_make_map",
+			"rt_b_map_has",
+			"rt_b_map_del",
+			"rt_b_map_keys",
+			"rt_b_map_len",
+			"rt_fbip_map_put",
+			"rt_b_string_length",
+			"rt_b_string_append",
+			"rt_b_string_join",
+			"rt_b_string_ref",
+			"rt_b_char_code",
+			"rt_b_char_code_at",
+			"rt_b_string_downcase",
+			"rt_b_string_eq_at",
+			"rt_b_string_find",
+			"rt_b_symbol_to_string",
+			"rt_b_string_to_symbol",
+			"rt_b_number_to_string",
+			"rt_b_string_to_number",
+			"rt_b_int",
+			"rt_b_str",
+			"rt_b_sym",
+			"rt_b_f64",
+			"rt_b_format_sexp",
+			"rt_b_format_program",
+			"rt_b_parse_lisp",
+			"rt_b_print",
+			"rt_b_print_str",
+			"rt_b_print_err",
+			"rt_b_print_err_str",
+			"rt_b_write_stdout",
+			"rt_b_read_file",
+			"rt_b_write_file",
+			"rt_b_read_line",
+			"rt_b_bytes_write_file",
+			"rt_b_write_elf_raw",
+			"rt_b_sys_time_ns",
+			"rt_b_sys_wall_seconds",
+			"rt_b_sys_argv",
+			"rt_b_cli_args",
+			"rt_b_sys_stat",
+			"rt_b_sys_exec",
+			"rt_b_add",
+			"rt_b_sub",
+			"rt_b_mul",
+			"rt_b_lt",
+			"rt_b_gt",
+			"rt_b_le",
+			"rt_b_ge",
+			"rt_b_num_eq",
+			"rt_b_numberp",
+			"rt_b_null",
+			"rt_b_not",
+			"rt_b_pairp",
+			"rt_b_symbolp",
+			"rt_b_stringp",
+			"rt_b_functionp",
+			"rt_b_vecp",
+			"rt_b_eq",
+			"rt_b_fx_add",
+			"rt_b_fx_sub",
+			"rt_b_fx_mul",
+			"rt_b_fx_div",
+			"rt_b_fx_mod",
+			"rt_b_fx_lt",
+			"rt_b_fx_gt",
+			"rt_b_fx_le",
+			"rt_b_fx_ge",
+			"rt_b_fx_eq",
+			"rt_b_fxand",
+			"rt_b_fxor",
+			"rt_b_fxxor",
+			"rt_b_fxshl",
+			"rt_b_fxshr",
+			"rt_b_fxmulhi",
+			"rt_b_i64_vec_make",
+			"rt_b_i64_vec_len",
+			"rt_b_i64_vec_ref",
+			"rt_b_i64_vec_set",
+			"rt_fbip_i64_vec_set",
+			"rt_b_i32_vec_make",
+			"rt_b_i32_vec_len",
+			"rt_b_i32_vec_ref",
+			"rt_b_i32_vec_set",
+			"rt_fbip_i32_vec_set",
+			"rt_b_u8_vec_make",
+			"rt_b_u8_vec_len",
+			"rt_b_u8_vec_ref",
+			"rt_b_u8_vec_set",
+			"rt_fbip_u8_vec_set",
+			"rt_b_u8_vec_copy",
+			"rt_fbip_u8_vec_copy",
+			"rt_b_f64_vec_make",
+			"rt_b_f64_vec_len",
+			"rt_b_f64_vec_ref",
+			"rt_b_f64_vec_set",
+			"rt_fbip_f64_vec_set",
+			"rt_b_f32_vec_make",
+			"rt_b_f32_vec_len",
+			"rt_b_f32_vec_ref",
+			"rt_b_f32_vec_set",
+			"rt_fbip_f32_vec_set",
+			"rt_b_strbuf_make",
+			"rt_b_strbuf_push",
+			"rt_b_strbuf_push_byte",
+			"rt_b_strbuf_finish",
+			"rt_fbip_strbuf_push",
+			"rt_fbip_strbuf_push_byte",
+			"rt_b_bytes_len",
+			"rt_b_bytes_byte",
+			"rt_b_bytes_concat",
+			"rt_b_bytes_u32",
+			"rt_b_bytes_u64",
+			"rt_b_bytes_from_str",
+			"rt_b_bytes_to_str",
+			"rt_b_bytes_sub",
+			"rt_b_pvec_make",
+			"rt_b_pvec_len",
+			"rt_b_pvec_get",
+			"rt_b_pvec_set",
+			"rt_b_pvec_push",
+			"rt_b_slice_len",
+			"rt_b_slice_ref",
+			"rt_b_slice_to_string",
 		},
+		map[any]any{},
 	)
+}
+
+// Strict O(1) allowlist check for runtime entries proven single-value and `gs:[224]`-neutral.
+// local
+func xaAirIpaSvnmX64RtOkP(rtn any, rtM any) any {
+	return alOr(xaBeX64PeepRtSvP(rtn), func() any { return alHas(rtM, rtn) })
 }
 
 // Record callee `tgt` and, for a W13-C worker symbol, its checked fallback partner in `deps`.
@@ -6484,7 +6683,7 @@ func xaAirIpaSvnmAddDep(tgt any, deps any) any {
 // Strict positive allowlist for instructions guaranteed never to dirty `gs:[224]`:
 // non-TLS/non-syscall `l.*`, SIMD `v.*`, `h.const`, `h.refine`, direct `call`/`call.u`, and audited `call.rt`.
 // local
-func xaAirIpaSvnmX64Insts(insts any, i int64, n int64, deps any) any {
+func xaAirIpaSvnmX64Insts(insts any, i int64, n int64, rtM any, deps any) any {
 	if (alEq(deps, alSym("bad")) || (i >= n)) {
 		return deps
 	} else {
@@ -6497,6 +6696,7 @@ func xaAirIpaSvnmX64Insts(insts any, i int64, n int64, deps any) any {
 					insts,
 					alWrap((i + 1)),
 					n,
+					rtM,
 					xaAirIpaSvnmAddDep(alStr(xaAirVOpArg1(alHead(args))), deps),
 				)
 			} else {
@@ -6504,8 +6704,8 @@ func xaAirIpaSvnmX64Insts(insts any, i int64, n int64, deps any) any {
 			}
 		} else if alEqual(op, "call.rt") {
 			rtn := func() any { if (pairp(args) && alEq(xaAirVOpTag(alHead(args)), alSym("imm-sym"))) { return alStr(xaAirVOpArg1(alHead(args))) }; return nil }()
-			if ((!(rtn == nil)) && alTruthy(xaAirIpaSvnmX64RtOkP(rtn))) {
-				return xaAirIpaSvnmX64Insts(insts, alWrap((i + 1)), n, deps)
+			if ((!(rtn == nil)) && alTruthy(xaAirIpaSvnmX64RtOkP(rtn, rtM))) {
+				return xaAirIpaSvnmX64Insts(insts, alWrap((i + 1)), n, rtM, deps)
 			} else {
 				return alSym("bad")
 			}
@@ -6518,9 +6718,9 @@ func xaAirIpaSvnmX64Insts(insts any, i int64, n int64, deps any) any {
 					alEqual(nth(0, info), "l") &&
 					(!(alEqual(op, "l.tc.store"))) &&
 					(!(alEqual(op, "l.sys"))) &&
-					(!(alEqual(op, "l.gc.poll"))))
+					(!(alEqual(op, "l.arena.exit"))))
 			}())) {
-			return xaAirIpaSvnmX64Insts(insts, alWrap((i + 1)), n, deps)
+			return xaAirIpaSvnmX64Insts(insts, alWrap((i + 1)), n, rtM, deps)
 		} else {
 			return alSym("bad")
 		}
@@ -6529,13 +6729,13 @@ func xaAirIpaSvnmX64Insts(insts any, i int64, n int64, deps any) any {
 
 // Strict positive allowlist for blocks/terminators guaranteed never to dirty `gs:[224]`.
 // local
-func xaAirIpaSvnmX64Blks(blks any, b int64, nb int64, rawMvP any, deps any) any {
+func xaAirIpaSvnmX64Blks(blks any, b int64, nb int64, rawMvP any, rtM any, deps any) any {
 	if (alEq(deps, alSym("bad")) || (b >= nb)) {
 		return deps
 	} else {
 		blk := alVecRef(blks, b)
 		insts := xaAirBlkInsts(blk)
-		d1 := func() any { if alTruthy(xaAirVHasAttrP(xaAirBlkAttrs(blk), "handler")) { return alSym("bad") }; return xaAirIpaSvnmX64Insts(insts, 0, alLen(insts), deps) }()
+		d1 := func() any { if alTruthy(xaAirVHasAttrP(xaAirBlkAttrs(blk), "handler")) { return alSym("bad") }; return xaAirIpaSvnmX64Insts(insts, 0, alLen(insts), rtM, deps) }()
 		tm := xaAirBlkTerm(blk)
 		top := func() any { if (tm == nil) { return "" }; return alStr(xaAirTermOp(tm)) }()
 		targs := func() any { if (tm == nil) { return nil }; return xaAirTermArgs(tm) }()
@@ -6561,13 +6761,13 @@ func xaAirIpaSvnmX64Blks(blks any, b int64, nb int64, rawMvP any, deps any) any 
 				return alSym("bad")
 			}
 		}()
-		return xaAirIpaSvnmX64Blks(blks, alWrap((b + 1)), nb, rawMvP, d2)
+		return xaAirIpaSvnmX64Blks(blks, alWrap((b + 1)), nb, rawMvP, rtM, d2)
 	}
 }
 
 // Seed `(clean-m deps-al)` for all non-empty single-value (or `raw-mv` `<= 4` ret) functions whose direct body cannot dirty `gs:[224]`.
 // local
-func xaAirIpaSvnmX64Seed(fns any, cleanM any, depsAl any) any {
+func xaAirIpaSvnmX64Seed(fns any, rtM any, cleanM any, depsAl any) any {
 	if (fns == nil) {
 		return alCons(cleanM, depsAl)
 	} else {
@@ -6588,12 +6788,13 @@ func xaAirIpaSvnmX64Seed(fns any, cleanM any, depsAl any) any {
 				)
 			},
 		)
-		ds := func() any { if alTruthy(svP) { return xaAirIpaSvnmX64Blks(blks, 0, nb, rawMvP, nil) }; return alSym("bad") }()
+		ds := func() any { if alTruthy(svP) { return xaAirIpaSvnmX64Blks(blks, 0, nb, rawMvP, rtM, nil) }; return alSym("bad") }()
 		if alEq(ds, alSym("bad")) {
-			return xaAirIpaSvnmX64Seed(alTail(fns), cleanM, depsAl)
+			return xaAirIpaSvnmX64Seed(alTail(fns), rtM, cleanM, depsAl)
 		} else {
 			return xaAirIpaSvnmX64Seed(
 				alTail(fns),
+				rtM,
 				alPut(cleanM, nm, true),
 				func() any { if (ds == nil) { return depsAl }; return alCons(alCons(nm, ds), depsAl) }(),
 			)
@@ -6626,9 +6827,7 @@ func xaAirIpaSvnmX64Prune(al any, cleanM any, keep any, chg any) any {
 // Promote `"sv-nomv-a64"` functions into x86-64 `"sv-nomv"` `ok-m` when every transitive callee is single-value
 // clean (so the function can never leave a non-zero `gs:[224]` marker and has zero MV callers).
 func xaAirIpaSvnmX64Clean(fns any, a64M any, okM any) any {
-	sd := xaAirIpaSvnmX64Seed(fns, map[any]any{}, nil)
-	cleanM := xaAirIpaSvnmX64Prune(alTail(sd), alHead(sd), nil, nil)
-	return xaAirIpaSvnmX64Merge(mapKeys(a64M), cleanM, okM)
+	return xaAirIpaSvnmX64Merge(mapKeys(a64M), xaAirIpaSvnmX64CleanMap(fns), okM)
 }
 
 // Add every key of `a64-m` present in `clean-m` into `ok-m`.
@@ -6658,12 +6857,16 @@ func xaAirIpaSvnmUpgradeAttrs(attrs any, acc any) any {
 	}
 }
 
+// Compute the greatest-fixpoint map of functions whose transitive call graph never writes a non-zero `gs:[224]`.
+func xaAirIpaSvnmX64CleanMap(fns any) any {
+	sd := xaAirIpaSvnmX64Seed(fns, xaAirIpaSvnmX64RtMap(), map[any]any{}, nil)
+	return xaAirIpaSvnmX64Prune(alTail(sd), alHead(sd), nil, nil)
+}
+
 // Post-PTW pass upgrading `"sv-nomv-a64"` functions (incl. freshly expanded `nogc` `__pwf` twins) to `"sv-nomv"`
 // once their transitive call graph is proven single-value clean.
 func xaAirIpaSvnmPromoteX64(fns any) any {
-	sd := xaAirIpaSvnmX64Seed(fns, map[any]any{}, nil)
-	cleanM := xaAirIpaSvnmX64Prune(alTail(sd), alHead(sd), nil, nil)
-	return xaAirIpaSvnmPromoteLoop(fns, cleanM, nil)
+	return xaAirIpaSvnmPromoteLoop(fns, xaAirIpaSvnmX64CleanMap(fns), nil)
 }
 
 // Upgrade each `"sv-nomv-a64"` function proven single-value clean in `clean-m` to `"sv-nomv"`.

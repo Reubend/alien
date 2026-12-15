@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 211 fns, 0 structs | 3 effectful]
+// [Alien pure view (cpp) | 224 fns, 0 structs | 3 effectful]
 
 #include <any>
 #include <cstddef>
@@ -453,6 +453,21 @@ template <typename C> inline int64_t al_len(const C& c) {
   else if constexpr (std::is_same_v<D, const char*> || std::is_same_v<D, char*>) return c ? static_cast<int64_t>(std::string_view(c).size()) : 0;
   else { (void)c; return 0; }
 }
+template <typename C, typename I1, typename I2> inline auto al_sub(const C& c, const I1& a, const I2& b) {
+  using D = std::decay_t<C>;
+  const int64_t lo0 = al_int(a), hi0 = al_int(b);
+  if constexpr (std::is_same_v<D, std::string>) {
+    const int64_t n = static_cast<int64_t>(c.size());
+    const int64_t lo = lo0 < 0 ? 0 : (lo0 > n ? n : lo0);
+    const int64_t hi = hi0 < lo ? lo : (hi0 > n ? n : hi0);
+    return c.substr(static_cast<std::size_t>(lo), static_cast<std::size_t>(hi - lo));
+  } else if constexpr (requires { c.begin(); c.size(); }) {
+    const int64_t n = static_cast<int64_t>(c.size());
+    const int64_t lo = lo0 < 0 ? 0 : (lo0 > n ? n : lo0);
+    const int64_t hi = hi0 < lo ? lo : (hi0 > n ? n : hi0);
+    return D(c.begin() + lo, c.begin() + hi);
+  } else { (void)c; (void)lo0; (void)hi0; return AlVal{}; }
+}
 template <typename... Args> inline std::string al_cat(const Args&... args) {
   std::string out;
   (out.append(al_str(args)), ...);
@@ -512,6 +527,11 @@ template <typename C> inline auto al_reverse(const C& xs) {
   if constexpr (requires { xs.rbegin(); xs.rend(); } && !std::is_same_v<D, std::string>) return D(xs.rbegin(), xs.rend());
   else return AlVal(xs);
 }
+inline int64_t al_string_find(const std::string& s, const std::string& pat, int64_t start) {
+  if (start < 0 || static_cast<std::size_t>(start) > s.size()) return -1;
+  const auto pos = s.find(pat, static_cast<std::size_t>(start));
+  return pos == std::string::npos ? -1 : static_cast<int64_t>(pos);
+}
 inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string& pat) {
   if (pos < 0 || static_cast<std::size_t>(pos) + pat.size() > s.size()) return false;
   return s.compare(static_cast<std::size_t>(pos), pat.size(), pat) == 0;
@@ -531,7 +551,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 [[nodiscard]] AlVal xa_be_x64_ipra_apply_blks(auto blocks, auto i, auto n, auto mblks, auto ipra_m, auto valtbl);
 [[nodiscard]] AlVal xa_be_x64_ipra_apply_insts(auto insts, auto j, auto n, auto minsts, auto ipra_m, auto valtbl);
 [[nodiscard]] AlVal xa_be_x64_ipra_site_mask(auto ins, auto mi, auto ipra_m, auto valtbl);
-[[nodiscard]] AlVal xa_be_x64_compile_fn_with_facts_ipra(auto air_l_fn, auto fn_lbl_map, auto data_map, auto cmod, auto fast_ra_p, auto check_p, auto target, auto sv_m, auto nogc_fns, auto nhr_ctx, auto ipra_m);
+[[nodiscard]] AlVal xa_be_x64_compile_fn_with_facts_ipra(auto air_l_fn0, auto fn_lbl_map, auto data_map, auto cmod, auto fast_ra_p, auto check_p, auto target, auto sv_m, auto nogc_fns, auto nhr_ctx, auto ipra_m);
 [[nodiscard]] AlVal xa_be_x64_map_or_nil(auto m);
 [[nodiscard]] AlVal xa_be_x64_ra_remat_core(auto air_fn00, auto fast_ra_p, auto check_p, auto target, auto nogc_fns, auto ipra_m, auto fn_lbl_map);
 [[nodiscard]] AlVal xa_be_x64_compile_fn_ra_sv_td_ipra(auto air_l_fn0, auto fn_lbl_map, auto data_map, auto cmod, auto fast_ra_p, auto check_p, auto target0, auto sv_m, auto td, auto nogc_fns, auto nhr_ctx, auto ipra_m);
@@ -1468,6 +1488,345 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
+/// True when `insts[i..n)` uses ONLY strictly audited single-value ops, direct calls outside `mv-m`, and
+/// positive-allowlisted runtime entries in `rt-m` (rejects all closure/HOF/JIT/try/parallel/unwind/MV entries).
+// local
+[[nodiscard]] bool xa_air_ipa_svnm_local_insts_ok_p(auto insts, int64_t i, int64_t n, auto mv_m, auto rt_m) {
+  if (i >= n) {
+    return true;
+  } else {
+    const auto ins = al_vec_ref(insts, i);
+    const auto ds = xa_air_inst_dsts(ins);
+    const auto op = al_str(xa_air_inst_op(ins));
+    const auto args = xa_air_inst_args(ins);
+    if (al_is_pair(ds) && al_is_pair(al_tail(ds))) {
+      return false;
+    } else if (al_equal(op, "call") || al_equal(op, "call.u")) {
+      const auto cnm = al_if((al_is_pair(args) && al_eq(xa_air_v_op_tag(al_head(args)), al_sym("imm-sym"))), [&]() { return al_str(xa_air_v_op_arg1(al_head(args))); }, [&]() { return ""; });
+      if (al_equal(cnm, "") || al_has(mv_m, cnm)) {
+        return false;
+      } else {
+        return xa_air_ipa_svnm_local_insts_ok_p(insts, al_fx_add(i, int64_t{1}), n, mv_m, rt_m);
+      }
+    } else if (al_equal(op, "call.rt")) {
+      const auto rtn = al_if((al_is_pair(args) && al_eq(xa_air_v_op_tag(al_head(args)), al_sym("imm-sym"))), [&]() { return al_str(xa_air_v_op_arg1(al_head(args))); }, [&]() { return ""; });
+      if ((!(al_equal(rtn, ""))) && (al_truthy(xa_be_x64_peep_rt_sv_p(rtn)) || al_has(rt_m, rtn))) {
+        return xa_air_ipa_svnm_local_insts_ok_p(insts, al_fx_add(i, int64_t{1}), n, mv_m, rt_m);
+      } else {
+        return false;
+      }
+    } else if (al_equal(op, "h.const") ||
+      al_equal(op, "h.refine") ||
+      al_string_eq_at(op, int64_t{0}, "v.") ||
+      al_truthy([&]() -> AlVal {
+        const auto info = xa_air_op_info(op);
+        return ((!al_is_null(info)) &&
+          al_equal(al_nth(int64_t{0}, info), "l") &&
+          (!(al_equal(op, "l.tc.store"))) &&
+          (!(al_equal(op, "l.sys"))) &&
+          (!(al_equal(op, "l.arena.exit"))));
+      }())) {
+      return xa_air_ipa_svnm_local_insts_ok_p(insts, al_fx_add(i, int64_t{1}), n, mv_m, rt_m);
+    } else {
+      return false;
+    }
+  }
+}
+
+/// True when every block in `blks[b..nb)` has only single-value returns/calls, no `mv-m` calls/tailcalls, and no `handler`.
+// local
+[[nodiscard]] bool xa_air_ipa_svnm_local_blks_ok_p(auto blks, int64_t b, int64_t nb, auto mv_m, auto rt_m) {
+  if (b >= nb) {
+    return true;
+  } else {
+    const auto blk = al_vec_ref(blks, b);
+    const auto ins = xa_air_blk_insts(blk);
+    const auto tm = xa_air_blk_term(blk);
+    const auto top = al_if(al_is_null(tm), [&]() { return ""; }, [&]() { return al_str(xa_air_term_op(tm)); });
+    const auto targs = al_if(al_is_null(tm), [&]() { return nullptr; }, [&]() { return xa_air_term_args(tm); });
+    if (al_truthy(xa_air_v_has_attr_p(xa_air_blk_attrs(blk), "handler"))) {
+      return false;
+    } else if (al_equal(top, "tailcall") || al_equal(top, "tailcall.u")) {
+      if (al_is_pair(targs) &&
+        al_eq(xa_air_v_op_tag(al_head(targs)), al_sym("imm-sym")) &&
+        (!(al_has(mv_m, al_str(xa_air_v_op_arg1(al_head(targs)))))) &&
+        xa_air_ipa_svnm_local_insts_ok_p(ins, int64_t{0}, al_len(ins), mv_m, rt_m)) {
+        return xa_air_ipa_svnm_local_blks_ok_p(blks, al_fx_add(b, int64_t{1}), nb, mv_m, rt_m);
+      } else {
+        return false;
+      }
+    } else if ((al_equal(top, "ret") && (xa_list_len(targs) <= int64_t{1})) ||
+      al_equal(top, "jump") ||
+      al_equal(top, "br") ||
+      al_equal(top, "switch") ||
+      al_equal(top, "trap") ||
+      al_equal(top, "unreachable")) {
+      if (xa_air_ipa_svnm_local_insts_ok_p(ins, int64_t{0}, al_len(ins), mv_m, rt_m)) {
+        return xa_air_ipa_svnm_local_blks_ok_p(blks, al_fx_add(b, int64_t{1}), nb, mv_m, rt_m);
+      } else {
+        return false;
+      }
+    } else {
+      return false;
+    }
+  }
+}
+
+/// True when any `".lambda"` prefix of `nm` starting at `pos` appears in `mv-m`.
+// local
+[[nodiscard]] bool xa_air_m4b_in_mvm_dot(std::string nm, int64_t pos, auto mv_m) {
+  const auto p = al_string_find(nm, ".lambda", pos);
+  if (p < int64_t{0}) {
+    return false;
+  } else if ((p > int64_t{0}) && al_has(mv_m, al_sub(nm, int64_t{0}, p))) {
+    return true;
+  } else {
+    return xa_air_m4b_in_mvm_dot(nm, al_fx_add(p, int64_t{1}), mv_m);
+  }
+}
+
+/// True when any `"_"`-delimited owner prefix of `"__air_lam_<owner>_..."` starting at `pos` appears in `mv-m`.
+// local
+[[nodiscard]] bool xa_air_m4b_in_mvm_airlam(std::string nm, int64_t pos, auto mv_m) {
+  const auto p = al_string_find(nm, "_", pos);
+  if (p < int64_t{0}) {
+    return false;
+  } else if ((p > int64_t{10}) && al_has(mv_m, al_sub(nm, int64_t{10}, p))) {
+    return true;
+  } else {
+    return xa_air_m4b_in_mvm_airlam(nm, al_fx_add(p, int64_t{1}), mv_m);
+  }
+}
+
+/// True when `nm` or any lifted-lambda owner prefix (`<owner>.lambda*` or `__air_lam_<owner>_*`) appears in `mv-m`.
+// local
+[[nodiscard]] bool xa_air_m4b_in_mvm_p(std::string nm, auto mv_m) {
+  return (al_has(mv_m, nm) ||
+    xa_air_m4b_in_mvm_dot(nm, int64_t{0}, mv_m) ||
+    ((al_len(nm) > int64_t{10}) &&
+      al_string_eq_at(nm, int64_t{0}, "__air_lam_") &&
+      xa_air_m4b_in_mvm_airlam(nm, int64_t{10}, mv_m)));
+}
+
+/// Tag one AIR-L function with `"sv-clean-x64"` inside a closed-world standalone ELF when outside `mv-m` (which holds
+/// every MV producer, every MV caller, every transitive tail-callee of any MV caller, and every non-clean callee when
+/// closures could be called by an MV caller) and locally proven single-value clean under positive allowlist `rt-m`.
+[[nodiscard]] AlVal xa_air_ipa_svnm_tag_one_x64(auto fn, auto mv_ctx) {
+  const auto mv_m = al_head(mv_ctx);
+  const auto rt_m = al_tail(mv_ctx);
+  const auto nm = al_str(xa_air_fn_name(fn));
+  const auto at = xa_air_fn_attrs(fn);
+  const auto blks = xa_air_fn_blocks(fn);
+  const auto nb = al_len(blks);
+  if ((nb > int64_t{0}) &&
+    (!(xa_air_m4b_in_mvm_p(nm, mv_m))) &&
+    (xa_list_len(xa_air_fn_rets(fn)) <= int64_t{1}) &&
+    (!(al_truthy(xa_air_v_has_attr_p(at, "sv-nomv")))) &&
+    (!(al_truthy(xa_air_v_has_attr_p(at, "sv-clean-x64")))) &&
+    (!(al_truthy(xa_air_v_has_attr_p(at, "entry")))) &&
+    (!(al_truthy(xa_air_v_has_attr_p(at, "ffi-export")))) &&
+    (!(al_truthy(xa_air_v_has_attr_p(at, "no-tc")))) &&
+    (!(al_truthy(xa_air_v_has_attr_p(at, "raw-mv")))) &&
+    (!(al_truthy(xa_air_v_has_attr_p(at, "var-results")))) &&
+    (!(al_truthy(xa_air_v_has_attr_p(at, "isr")))) &&
+    (!(al_truthy(xa_air_v_has_attr_p(at, "noguard")))) &&
+    xa_air_ipa_svnm_local_blks_ok_p(blks, int64_t{0}, nb, mv_m, rt_m)) {
+    return xa_air_mk_fn(
+      xa_air_fn_name(fn),
+      xa_air_fn_params(fn),
+      xa_air_fn_rets(fn),
+      xa_air_fn_effects(fn),
+      xa_air_fn_caps(fn),
+      blks,
+      xa_air_fn_valtbl(fn),
+      xa_air_fn_valord(fn),
+      xa_air_fn_blkidx(fn),
+      al_cons("sv-clean-x64", at)
+    );
+  } else {
+    return fn;
+  }
+}
+
+/// True when any instruction in `insts[i..n)` invokes `rt_ffi_f64_dot_norm_ptr` or has >1 destinations.
+// local
+[[nodiscard]] bool xa_air_ipa_svnm_insts_mv_p(auto insts, int64_t i, int64_t n) {
+  if (i >= n) {
+    return false;
+  } else {
+    const auto ins = al_vec_ref(insts, i);
+    const auto ds = xa_air_inst_dsts(ins);
+    if (al_is_pair(ds) && al_is_pair(al_tail(ds))) {
+      return true;
+    } else {
+      const auto op = al_str(xa_air_inst_op(ins));
+      const auto args = xa_air_inst_args(ins);
+      if (al_equal(op, "call.rt") &&
+        al_is_pair(args) &&
+        al_eq(xa_air_v_op_tag(al_head(args)), al_sym("imm-sym")) &&
+        al_equal(al_str(xa_air_v_op_arg1(al_head(args))), "rt_ffi_f64_dot_norm_ptr")) {
+        return true;
+      } else {
+        return xa_air_ipa_svnm_insts_mv_p(insts, al_fx_add(i, int64_t{1}), n);
+      }
+    }
+  }
+}
+
+/// True when any block of `blks[b..nb)` returns >1 values or executes a multi-value call.
+// local
+[[nodiscard]] bool xa_air_ipa_svnm_blks_mv_p(auto blks, int64_t b, int64_t nb) {
+  if (b >= nb) {
+    return false;
+  } else {
+    const auto blk = al_vec_ref(blks, b);
+    const auto tm = xa_air_blk_term(blk);
+    const auto top = al_if(al_is_null(tm), [&]() { return ""; }, [&]() { return al_str(xa_air_term_op(tm)); });
+    if (al_equal(top, "ret") && (xa_list_len(xa_air_term_args(tm)) > int64_t{1})) {
+      return true;
+    } else {
+      const auto ins = xa_air_blk_insts(blk);
+      if (xa_air_ipa_svnm_insts_mv_p(ins, int64_t{0}, al_len(ins))) {
+        return true;
+      } else {
+        return xa_air_ipa_svnm_blks_mv_p(blks, al_fx_add(b, int64_t{1}), nb);
+      }
+    }
+  }
+}
+
+/// True when any function in `fns` declares or emits multi-value returns or multi-result calls.
+// local
+[[nodiscard]] bool xa_air_ipa_svnm_any_mv_p(auto fns) {
+  if (al_is_null(fns)) {
+    return false;
+  } else {
+    const auto fn = al_head(fns);
+    const auto at = xa_air_fn_attrs(fn);
+    const auto blks = xa_air_fn_blocks(fn);
+    if ((xa_list_len(xa_air_fn_rets(fn)) > int64_t{1}) ||
+      al_truthy(xa_air_v_has_attr_p(at, "raw-mv")) ||
+      al_truthy(xa_air_v_has_attr_p(at, "var-results")) ||
+      xa_air_ipa_svnm_blks_mv_p(blks, int64_t{0}, al_len(blks))) {
+      return true;
+    } else {
+      return xa_air_ipa_svnm_any_mv_p(al_tail(fns));
+    }
+  }
+}
+
+/// Record direct tailcall targets of one non-clean function's blocks into `bad-tc`.
+// local
+[[nodiscard]] AlVal xa_air_ipa_svnm_dirty_tc_blks(auto blks, int64_t b, int64_t nb, auto bad_tc) {
+  if (b >= nb) {
+    return bad_tc;
+  } else {
+    const auto tm = xa_air_blk_term(al_vec_ref(blks, b));
+    const auto top = al_if(al_is_null(tm), [&]() { return ""; }, [&]() { return al_str(xa_air_term_op(tm)); });
+    const auto targs = al_if(al_is_null(tm), [&]() { return nullptr; }, [&]() { return xa_air_term_args(tm); });
+    const auto m1 = [&]() -> AlVal {
+      if ((al_equal(top, "tailcall") || al_equal(top, "tailcall.u")) &&
+        al_is_pair(targs) &&
+        al_eq(xa_air_v_op_tag(al_head(targs)), al_sym("imm-sym"))) {
+        return al_put(bad_tc, al_str(xa_air_v_op_arg1(al_head(targs))), true);
+      } else {
+        return bad_tc;
+      }
+    }();
+    return xa_air_ipa_svnm_dirty_tc_blks(blks, al_fx_add(b, int64_t{1}), nb, m1);
+  }
+}
+
+/// Collect direct tailcall targets of every function in `fns` outside `clean-m`.
+// local
+[[nodiscard]] AlVal xa_air_ipa_svnm_dirty_tc(auto fns, auto clean_m, auto bad_tc) {
+  if (al_is_null(fns)) {
+    return bad_tc;
+  } else {
+    const auto fn = al_head(fns);
+    const auto nm = al_str(xa_air_fn_name(fn));
+    return xa_air_ipa_svnm_dirty_tc(
+      al_tail(fns),
+      clean_m,
+      [&]() -> AlVal {
+        if (al_has(clean_m, nm)) {
+          return bad_tc;
+        } else {
+          const auto blks = xa_air_fn_blocks(fn);
+          return xa_air_ipa_svnm_dirty_tc_blks(blks, int64_t{0}, al_len(blks), bad_tc);
+        }
+      }()
+    );
+  }
+}
+
+/// Attach `"sv-clean-x64"` to eligible callee-clean functions not tailcalled from non-clean callers.
+// local
+[[nodiscard]] AlVal xa_air_ipa_svnm_tag_clean_loop(auto fns, auto clean_m, auto bad_tc, auto acc) {
+  if (al_is_null(fns)) {
+    return al_reverse(acc);
+  } else {
+    const auto fn = al_head(fns);
+    const auto nm = al_str(xa_air_fn_name(fn));
+    const auto at = xa_air_fn_attrs(fn);
+    const auto ok = (al_has(clean_m, nm) &&
+      (!(al_has(bad_tc, nm))) &&
+      (!(al_truthy(xa_air_v_has_attr_p(at, "sv-nomv")))) &&
+      (!(al_truthy(xa_air_v_has_attr_p(at, "sv-clean-x64")))) &&
+      (!(al_truthy(xa_air_v_has_attr_p(at, "entry")))) &&
+      (!(al_truthy(xa_air_v_has_attr_p(at, "ffi-export")))) &&
+      (!(al_truthy(xa_air_v_has_attr_p(at, "no-tc")))) &&
+      (!(al_truthy(xa_air_v_has_attr_p(at, "raw-mv")))) &&
+      (!(al_truthy(xa_air_v_has_attr_p(at, "var-results")))) &&
+      (!(al_truthy(xa_air_v_has_attr_p(at, "isr")))) &&
+      (!(al_truthy(xa_air_v_has_attr_p(at, "noguard")))));
+    return xa_air_ipa_svnm_tag_clean_loop(
+      al_tail(fns),
+      clean_m,
+      bad_tc,
+      al_cons([&]() -> AlVal {
+        if (al_truthy(ok)) {
+          return xa_air_mk_fn(
+            xa_air_fn_name(fn),
+            xa_air_fn_params(fn),
+            xa_air_fn_rets(fn),
+            xa_air_fn_effects(fn),
+            xa_air_fn_caps(fn),
+            xa_air_fn_blocks(fn),
+            xa_air_fn_valtbl(fn),
+            xa_air_fn_valord(fn),
+            xa_air_fn_blkidx(fn),
+            al_cons("sv-clean-x64", at)
+          );
+        } else {
+          return fn;
+        }
+      }(), acc)
+    );
+  }
+}
+
+/// Whole-module `-O1`/`-O2` x86-64 `"sv-clean-x64"` tagger: in single-value modules with zero multi-value returns or
+/// multi-result calls, tags every callee-clean function (not tailcalled from a non-clean caller) so `xa-be-x64` elides
+/// dead 13-byte `mov qword gs:[224], 0` epilogue clears without changing optimizer attributes.
+[[nodiscard]] AlVal xa_air_ipa_svnm_tag_clean_x64(auto fns) {
+  if (al_is_null(fns) || xa_air_ipa_svnm_any_mv_p(fns)) {
+    return fns;
+  } else {
+    const auto clean_m = xa_air_ipa_svnm_x64_clean_map(fns);
+    if (al_len(clean_m) == int64_t{0}) {
+      return fns;
+    } else {
+      return xa_air_ipa_svnm_tag_clean_loop(
+        fns,
+        clean_m,
+        xa_air_ipa_svnm_dirty_tc(fns, clean_m, AlMap{}),
+        nullptr
+      );
+    }
+  }
+}
+
 /// Compile one AIR-L function with optional module-wide single-value, GC, and no-heap-regs facts.
 [[nodiscard]] AlVal xa_be_x64_compile_fn_with_facts_nhr(auto air_l_fn, auto fn_lbl_map, auto data_map, auto cmod, auto fast_ra_p, auto check_p, auto target, auto sv_m, auto nogc_fns, auto nhr_ctx) {
   return xa_be_x64_compile_fn_with_facts_ipra(
@@ -1486,7 +1845,9 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 }
 
 /// As xa-be-x64-compile-fn-with-facts-nhr, also narrowing the clobbers of raw leaf calls to the callee masks in `ipra-m`.
-[[nodiscard]] AlVal xa_be_x64_compile_fn_with_facts_ipra(auto air_l_fn, auto fn_lbl_map, auto data_map, auto cmod, auto fast_ra_p, auto check_p, auto target, auto sv_m, auto nogc_fns, auto nhr_ctx, auto ipra_m) {
+[[nodiscard]] AlVal xa_be_x64_compile_fn_with_facts_ipra(auto air_l_fn0, auto fn_lbl_map, auto data_map, auto cmod, auto fast_ra_p, auto check_p, auto target, auto sv_m, auto nogc_fns, auto nhr_ctx, auto ipra_m) {
+  const auto mv_m = al_if(((!al_is_null(fn_lbl_map)) && al_has(fn_lbl_map, al_sym("xa-mv-excl-map"))), [&]() { return al_get(fn_lbl_map, al_sym("xa-mv-excl-map")); }, [&]() { return nullptr; });
+  const auto air_l_fn = al_if((!al_is_null(mv_m)), [&]() { return xa_air_ipa_svnm_tag_one_x64(air_l_fn0, mv_m); }, [&]() { return air_l_fn0; });
   const auto wide_site = xa_be_x64_wide_abi_site(air_l_fn);
   if (al_is_null(wide_site)) {
     return xa_be_x64_compile_fn_ra_sv_td_ipra(

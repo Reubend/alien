@@ -2,9 +2,9 @@
 -module(alien_mod).
 -export([xa_qs_min_cells/0, xa_qs_prefault_p/1, xa_qs_cells_loop/2, xa_qs_static_p/1, xa_qs_new_lbls/4, xa_qs_ins_has_p/2, xa_qs_rewrite_ir/3, xa_qs_word_bytes/1, xa_qs_images_loop/3, xa_qs_static_quos/2, xa_qs_qid_set/2, xa_qs_eager_quos/3, xa_qs_src_items/2, xa_qs_data/6, xa_qs_fix_field_ir/4, xa_qs_routines_ir/0, xa_qs_fix_ir/1, xa_qs_prefault_ir/0, xa_air_m4b_compile_init_program_qs/3, xa_air_m4b_user_data_qs/2, xa_air_m4b_compile_init_program/3, xa_air_m4b_init_program_core/5, xa_air_m4b_bclo_target_fns/3, xa_air_m4b_merge_bclos_loop/3, xa_air_m4b_merge_bclos/2, xa_air_m4b_static_rt_roots/0, xa_air_m4b_static_rt_roots_compact/1, xa_air_m4b_generic_cli_roots/0, xa_air_m4b_exports_all_zero_p/1, xa_air_m4b_exports_has_repl_step_p/1, xa_air_m4b_tramp_mask_from_kept/4, xa_air_m4b_export_p/2, xa_air_m4b_main_export_p/1, xa_air_m4b_daemon_export_p/1, xa_air_m4b_extra_roots_opts/4, xa_air_m4b_nonjit_stubs_ir/1, xa_air_m4b_jit_err_i64_stubs/2, xa_air_m4b_jit_compat_ir/0, xa_air_m4b_dedup_refs_loop/3, xa_air_m4b_par_fused_chunk_loop_meta/18, xa_air_m4b_par_fused_chunk_loop_ex/17, xa_air_m4b_par_fused_chunk_loop/16, xa_air_m4b_no_inline_p/2, xa_air_m4b_inline_candidates/5, xa_air_m4b_inline_plan/1, xa_air_m4b_inline_private/4, xa_air_m4b_inline_safe_insts/5, xa_air_m4b_inline_returning_block/6, xa_air_m4b_inline_results/4, xa_air_m4b_inline_result_ops/2, xa_air_m4b_inline_callee_blocks/10, xa_air_m4b_inline_air_candidates/6, xa_air_m4b_inline_call_candidate/3, xa_air_m4b_inline_block/11, xa_air_m4b_inline_clones/4, xa_air_m4b_inline_post_params/3, xa_air_m4b_inline_blocks/6, xa_air_m4b_inline_air_one/3, xa_air_m4b_inline_air_fns/4, xa_air_expr_weight_loop/3, xa_air_def_weight/1, xa_air_hfn_blks_weight/4, xa_air_hfn_weight/1, xa_air_m4b_count_fns_insts/2, xa_air_wmerge_desc/3, xa_air_wmerge_pass_desc/2, xa_air_wruns_desc/3, xa_air_wmsort_runs_desc/1, xa_air_wsort_desc/1, xa_air_weight_defs_loop/2, xa_air_weight_hfns_loop/2, xa_air_lpt_collect/5, xa_air_lpt_partition/2, xa_air_choose_nchunks/2, xa_air_m4b_lower_defs_par/4, xa_air_mk_lower_tasks/6, xa_air_m4b_inline_live_name/4, xa_air_m4b_inline_live_insts/5, xa_air_m4b_inline_live_blocks/5, xa_air_m4b_inline_live_fns/3, xa_air_m4b_inline_shake_fns/5, xa_air_m4b_inline_keep_ord/3, xa_air_m4b_worker_cmod/2, xa_air_m4b_par_fused_chunk/1, xa_air_m4b_f64_clean/2, xa_air_m4b_rmv_any_p/1, xa_air_m4b_any_raw_mv_p/1, xa_air_m4b_o1_has_rmv_p/1, xa_air_m4b_o1_unbox_rmv_fns_allow/3, xa_air_m4b_o1_unbox_rmv_fns/2, xa_air_m4b_o1_inline_plan/1, xa_air_m4b_o1_leaf_cands/5, xa_air_m4b_f64_clean_changed/4, xa_air_m4b_filter_defs/3, xa_air_m4b_o1_par_prep/7, xa_air_m4b_o1_chunk_opt/3, xa_air_m4b_scan_sexp_bclos/4, xa_air_m4b_collect_blks_bclos/5, xa_air_m4b_filter_bclos/3, xa_air_m4b_base_nm/1, xa_air_m4b_blks_has_cycle_p/2, xa_air_m4b_opt_l_fn_pre/1, xa_air_m4b_opt_l_fn_post_ro/2, xa_air_m4b_opt_l_fn/1]).
 
-%% Smallest cons-cell count shipped as a global-DAG static image; 16 packs medium quoted lists off the startup heap.
+%% Smallest cons-cell count shipped as a global-DAG static image; 4 packs small quoted lists off `xa_init_program`.
 xa_qs_min_cells() ->
-    16.
+    4.
 
 %% Whether the global static quote DAG totals 64Ki+ cells, the compiler-sized case `xa-qs-prefault-ir` serves.
 xa_qs_prefault_p(Ncells) ->
@@ -134,17 +134,31 @@ xa_qs_rewrite_ir(Ir, Lbls, Acc) ->
 % local
 xa_qs_atom_info(X, Qmod, WideM, WideRev, Nwide) ->
     case is_float(X) of
-        true -> Pr = xa_cmod_add_quote(X, Qmod),
-        [xa_obj_sym("xq_", al_car(Pr), al_cdr(Pr)), 2, al_cdr(Pr), WideM, WideRev, Nwide];
+        true -> Fk = ("f64:" ++ al_str(xa_be_a64_f64_to_bits(X))),
+        Hit = maps:get(Fk, WideM, nil),
+        case (not (Hit =:= nil orelse Hit =:= [])) of
+            true -> [Hit, 2, Qmod, WideM, WideRev, Nwide];
+            false ->
+                Pr = xa_cmod_add_quote(X, Qmod),
+                Lbl = xa_obj_sym("xq_", al_car(Pr), al_cdr(Pr)),
+                [Lbl, 2, al_cdr(Pr), al_put(WideM, Fk, Lbl), WideRev, Nwide]
+        end;
         false -> case is_number(X) of
             true -> case al_truthy(xa_fixnum_fits(X)) of
                 true ->
-                    Hit = maps:get(X, WideM, nil),
-                    case (not (Hit =:= nil orelse Hit =:= [])) of
-                        true -> [Hit, 2, Qmod, WideM, WideRev, Nwide];
+                    Hit_1 = maps:get(X, WideM, nil),
+                    case (not (Hit_1 =:= nil orelse Hit_1 =:= [])) of
+                        true -> [Hit_1, 2, Qmod, WideM, WideRev, Nwide];
                         false ->
-                            Lbl = xa_obj_sym("xqw_", Nwide, Qmod),
-                            [Lbl, 2, Qmod, al_put(WideM, X, Lbl), al_cons(al_cons(Lbl, (X * 8)), WideRev), al_wrap((Nwide + 1))]
+                            Lbl_1 = xa_obj_sym("xqw_", Nwide, Qmod),
+                            [
+                                Lbl_1,
+                                2,
+                                Qmod,
+                                al_put(WideM, X, Lbl_1),
+                                al_cons(al_cons(Lbl_1, (X * 8)), WideRev),
+                                al_wrap((Nwide + 1))
+                            ]
                     end;
                 false ->
                     Pr_1 = xa_cmod_intern_big(al_str(X), Qmod),

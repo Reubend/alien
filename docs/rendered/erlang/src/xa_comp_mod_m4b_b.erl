@@ -2569,6 +2569,7 @@ xa_compile_air_m4b_cmod_elf_plan(Cmod0, Prof, Chk) ->
                 DSp = xa_air_split_top_defs(al_nth(1, al_cdr(Sr)), TopFn, nil, nil),
                 Defs = al_car(DSp),
                 TopDefs = al_cdr(DSp),
+                FnLblMap0_1 = al_put(FnLblMap0, 'xa-mv-excl-map', xa_air_m4b_build_mv_excl_map(Defs, TopDefs)),
                 PreJitP = xa_air_m4b_pre_jit_p(Cmod0),
                 Cmodp = xa_par_preintern_loop(
                     xa_cmod_xcmtops(Cmod0),
@@ -2615,7 +2616,7 @@ xa_compile_air_m4b_cmod_elf_plan(Cmod0, Prof, Chk) ->
                 KUser = xa_list_len(UChunks),
                 case al_truthy(PreJitP) of
                     true ->
-                        UTasks = xa_air_m4b_mk_def_tasks(UChunks, 0, Id0, Cmodw, FnSigs, FnLblMap0, TopFn, Wopts, def, nil),
+                        UTasks = xa_air_m4b_mk_def_tasks(UChunks, 0, Id0, Cmodw, FnSigs, FnLblMap0_1, TopFn, Wopts, def, nil),
                         TopTask = case (TopDefs =:= nil orelse TopDefs =:= []) of
                             true -> nil;
                             false ->
@@ -2626,7 +2627,7 @@ xa_compile_air_m4b_cmod_elf_plan(Cmod0, Prof, Chk) ->
     TopDefs,
     Cmodw,
     FnSigs,
-    FnLblMap0,
+    FnLblMap0_1,
     TopFn,
     Wopts
 ]]
@@ -2634,8 +2635,8 @@ xa_compile_air_m4b_cmod_elf_plan(Cmod0, Prof, Chk) ->
                         xa_air_m4b_finish_unified_jit(Cmodp, TopFn, UTasks, TopTask, KUser, Id0, Chk);
                     false ->
                         UTasks_1 = case al_truthy(HasRc) of
-                            true -> al_cons([0, (Id0 + 10000000), 1000000, al_car(UChunks), Cmodw, FnSigs, FnLblMap0, TopFn, WoptsRc], xa_air_m4b_mk_def_tasks(al_cdr(UChunks), 1, Id0, Cmodw, FnSigs, FnLblMap0, TopFn, Wopts, nil, nil));
-                            false -> xa_air_m4b_mk_def_tasks(UChunks, 0, Id0, Cmodw, FnSigs, FnLblMap0, TopFn, Wopts, nil, nil)
+                            true -> al_cons([0, (Id0 + 10000000), 1000000, al_car(UChunks), Cmodw, FnSigs, FnLblMap0_1, TopFn, WoptsRc], xa_air_m4b_mk_def_tasks(al_cdr(UChunks), 1, Id0, Cmodw, FnSigs, FnLblMap0_1, TopFn, Wopts, nil, nil));
+                            false -> xa_air_m4b_mk_def_tasks(UChunks, 0, Id0, Cmodw, FnSigs, FnLblMap0_1, TopFn, Wopts, nil, nil)
                         end,
                         HasTop = (not (TopDefs =:= nil orelse TopDefs =:= [])),
                         AllTasks = xa_air_list_to_vec(
@@ -2651,7 +2652,7 @@ xa_compile_air_m4b_cmod_elf_plan(Cmod0, Prof, Chk) ->
                                                 TopDefs,
                                                 Cmodw,
                                                 FnSigs,
-                                                FnLblMap0,
+                                                FnLblMap0_1,
                                                 TopFn,
                                                 Wopts
                                             ]
@@ -5819,10 +5820,11 @@ xa_air_m4b_opt_hmod_par_small(Hmod, NoInlineP, O2P, Chk) ->
     F0 = xa_air_wproof_l_check_pre_ipa(Mid, nil),
     F1 = xa_air_ipa_len_range_l_mod(F0, ModData),
     F1b = xa_air_opt_l_inline_ro_loop_fns(F1),
-    F2 = case (al_truthy(O2P) andalso al_truthy(xa_air_any_o2_non_size_p(F1b))) of
+    F2a = case (al_truthy(O2P) andalso al_truthy(xa_air_any_o2_non_size_p(F1b))) of
         true -> xa_air_ipa_svnm_promote_x64(F1b);
         false -> F1b
     end,
+    F2 = xa_air_ipa_svnm_tag_clean_x64(F2a),
     RoFns = xa_air_pwf_ro_fns(F2, #{}),
     F2p = case (al_truthy(O2P) andalso (xa_list_len(F2) >= 8)) of
         true -> xa_air_m4b_par_map_ord(F2, lpost, RoFns, 16);

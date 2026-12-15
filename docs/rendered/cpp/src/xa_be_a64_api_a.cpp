@@ -2420,7 +2420,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// True when `fn` omits return `mv_count = 0` clears (`raw-mv`, `sv-nomv`, or `sv-nomv-a64`), so it must not enter `sv-m`.
+/// True when `fn` omits return `mv_count = 0` clears (`raw-mv`, `sv-nomv`, `sv-nomv-a64`, or `sv-clean-x64`), so it must not enter `sv-m`.
 [[nodiscard]] AlVal xa_air_fn_no_sv_clear_p(auto fn) {
   const auto attrs = xa_air_fn_attrs(fn);
   return al_or(
@@ -2429,7 +2429,12 @@ template <typename C> inline auto al_reverse(const C& xs) {
       return al_or(
         xa_air_v_has_attr_p(attrs, "sv-nomv"),
         [&]() -> AlVal {
-          return xa_air_v_has_attr_p(attrs, "sv-nomv-a64");
+          return al_or(
+            xa_air_v_has_attr_p(attrs, "sv-nomv-a64"),
+            [&]() -> AlVal {
+              return xa_air_v_has_attr_p(attrs, "sv-clean-x64");
+            }
+          );
         }
       );
     }
@@ -2456,10 +2461,12 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// Fail-closed elision of `(150 224 0)` on x86-64 functions tagged `"sv-nomv"`.
+/// Fail-closed elision of `(150 224 0)` on x86-64 functions tagged `"sv-nomv"` or `"sv-clean-x64"`.
 [[nodiscard]] AlVal xa_be_x64_strip_sv_nomv(auto ir, auto air_fn) {
+  const auto attrs = xa_air_fn_attrs(air_fn);
   if (al_is_pair(ir) &&
-    al_truthy(xa_air_v_has_attr_p(xa_air_fn_attrs(air_fn), "sv-nomv")) &&
+    (al_truthy(xa_air_v_has_attr_p(attrs, "sv-nomv")) ||
+      al_truthy(xa_air_v_has_attr_p(attrs, "sv-clean-x64"))) &&
     al_truthy(xa_be_x64_sv_nomv_safe_p(ir))) {
     return xa_be_x64_sw_drop_mvclr(ir, nullptr);
   } else {

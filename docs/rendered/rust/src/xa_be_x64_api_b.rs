@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 211 fns, 0 structs | 3 effectful]
+// [Alien pure view (rust) | 224 fns, 0 structs | 3 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -786,13 +786,386 @@ pub fn xa_be_x64_ipra_site_mask(ins: Val, mi: Val, ipra_m: Val, valtbl: Val) -> 
     }
 }
 
+/// True when `insts[i..n)` uses ONLY strictly audited single-value ops, direct calls outside `mv-m`, and
+/// positive-allowlisted runtime entries in `rt-m` (rejects all closure/HOF/JIT/try/parallel/unwind/MV entries).
+// local
+fn xa_air_ipa_svnm_local_insts_ok_p(insts: Val, i: i64, n: i64, mv_m: Val, rt_m: Val) -> bool {
+    if (i >= n) {
+        true
+    } else {
+        let ins = al_vec_ref(insts, i);
+        let ds = xa_air_inst_dsts(ins);
+        let op = xa_air_inst_op(ins).to_string();
+        let args = xa_air_inst_args(ins);
+        if (pairp(ds) && pairp(tail(ds))) {
+            None
+        } else if ((op == "call") || (op == "call.u")) {
+            let cnm = if (pairp(args) && al_eq(xa_air_v_op_tag(head(args)), sym("imm-sym"))) {
+                xa_air_v_op_arg1(head(args)).to_string()
+            } else {
+                ""
+            };
+            if ((cnm == "") || mv_m.contains_key(cnm)) {
+                None
+            } else {
+                xa_air_ipa_svnm_local_insts_ok_p(insts, al_wrap((i + 1)), n, mv_m, rt_m)
+            }
+        } else if (op == "call.rt") {
+            let rtn = if (pairp(args) && al_eq(xa_air_v_op_tag(head(args)), sym("imm-sym"))) {
+                xa_air_v_op_arg1(head(args)).to_string()
+            } else {
+                ""
+            };
+            if ((!(rtn == "")) && (al_truthy(&(xa_be_x64_peep_rt_sv_p(rtn))) || rt_m.contains_key(rtn))) {
+                xa_air_ipa_svnm_local_insts_ok_p(insts, al_wrap((i + 1)), n, mv_m, rt_m)
+            } else {
+                None
+            }
+        } else if ((op == "h.const") ||
+            (op == "h.refine") ||
+            al_truthy(&(string_eq_at(op, 0, "v."))) ||
+            al_truthy(&({
+                let info = xa_air_op_info(op);
+                (
+                    (!info.is_none()) &&
+                    (
+                        (nth(0, info) == "l") &&
+                        ((!(op == "l.tc.store")) && ((!(op == "l.sys")) && (!(op == "l.arena.exit"))))
+                    )
+                )
+            }))) {
+            xa_air_ipa_svnm_local_insts_ok_p(insts, al_wrap((i + 1)), n, mv_m, rt_m)
+        } else {
+            None
+        }
+    }
+}
+
+/// True when every block in `blks[b..nb)` has only single-value returns/calls, no `mv-m` calls/tailcalls, and no `handler`.
+// local
+fn xa_air_ipa_svnm_local_blks_ok_p(blks: Val, b: i64, nb: i64, mv_m: Val, rt_m: Val) -> bool {
+    if (b >= nb) {
+        true
+    } else {
+        let blk = al_vec_ref(blks, b);
+        let ins = xa_air_blk_insts(blk);
+        let tm = xa_air_blk_term(blk);
+        let top = (if tm.is_none() { "" } else { xa_air_term_op(tm).to_string() });
+        let targs = (if tm.is_none() { None } else { xa_air_term_args(tm) });
+        if al_truthy(&(xa_air_v_has_attr_p(xa_air_blk_attrs(blk), "handler"))) {
+            None
+        } else if ((top == "tailcall") || (top == "tailcall.u")) {
+            if (pairp(targs) &&
+                al_eq(xa_air_v_op_tag(head(targs)), sym("imm-sym")) &&
+                (!mv_m.contains_key(xa_air_v_op_arg1(head(targs)).to_string())) &&
+                al_truthy(&(xa_air_ipa_svnm_local_insts_ok_p(ins, 0, ins.len(), mv_m, rt_m)))) {
+                xa_air_ipa_svnm_local_blks_ok_p(blks, al_wrap((b + 1)), nb, mv_m, rt_m)
+            } else {
+                None
+            }
+        } else if (((top == "ret") && (xa_list_len(targs) <= 1)) ||
+            (top == "jump") ||
+            (top == "br") ||
+            (top == "switch") ||
+            (top == "trap") ||
+            (top == "unreachable")) {
+            if al_truthy(&(xa_air_ipa_svnm_local_insts_ok_p(ins, 0, ins.len(), mv_m, rt_m))) {
+                xa_air_ipa_svnm_local_blks_ok_p(blks, al_wrap((b + 1)), nb, mv_m, rt_m)
+            } else {
+                None
+            }
+        } else {
+            None
+        }
+    }
+}
+
+/// True when any `".lambda"` prefix of `nm` starting at `pos` appears in `mv-m`.
+// local
+fn xa_air_m4b_in_mvm_dot(nm: String, pos: i64, mv_m: Val) -> bool {
+    let p = string_find(nm, ".lambda", pos);
+    if (p < 0) {
+        None
+    } else if ((p > 0) &&
+        mv_m.contains_key((&nm[0..p] /* approximate: byte-string sub, panics off a UTF-8 boundary */))) {
+        true
+    } else {
+        xa_air_m4b_in_mvm_dot(nm, al_wrap((p + 1)), mv_m)
+    }
+}
+
+/// True when any `"_"`-delimited owner prefix of `"__air_lam_<owner>_..."` starting at `pos` appears in `mv-m`.
+// local
+fn xa_air_m4b_in_mvm_airlam(nm: String, pos: i64, mv_m: Val) -> bool {
+    let p = string_find(nm, "_", pos);
+    if (p < 0) {
+        None
+    } else if ((p > 10) &&
+        mv_m.contains_key((&nm[10..p] /* approximate: byte-string sub, panics off a UTF-8 boundary */))) {
+        true
+    } else {
+        xa_air_m4b_in_mvm_airlam(nm, al_wrap((p + 1)), mv_m)
+    }
+}
+
+/// True when `nm` or any lifted-lambda owner prefix (`<owner>.lambda*` or `__air_lam_<owner>_*`) appears in `mv-m`.
+// local
+fn xa_air_m4b_in_mvm_p(nm: String, mv_m: Val) -> bool {
+    if mv_m.contains_key(nm) {
+        true
+    } else {
+        al_or(
+            xa_air_m4b_in_mvm_dot(nm, 0, mv_m),
+            || if (nm.len() > 10) {
+                if al_truthy(&(string_eq_at(nm, 0, "__air_lam_"))) {
+                    xa_air_m4b_in_mvm_airlam(nm, 10, mv_m)
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
+        )
+    }
+}
+
+/// Tag one AIR-L function with `"sv-clean-x64"` inside a closed-world standalone ELF when outside `mv-m` (which holds
+/// every MV producer, every MV caller, every transitive tail-callee of any MV caller, and every non-clean callee when
+/// closures could be called by an MV caller) and locally proven single-value clean under positive allowlist `rt-m`.
+pub fn xa_air_ipa_svnm_tag_one_x64(fn_: Val, mv_ctx: Val) -> Val {
+    let mv_m = head(mv_ctx);
+    let rt_m = tail(mv_ctx);
+    let nm = xa_air_fn_name(fn_).to_string();
+    let at = xa_air_fn_attrs(fn_);
+    let blks = xa_air_fn_blocks(fn_);
+    let nb = blks.len();
+    if ((nb > 0) &&
+        (!(al_truthy(&(xa_air_m4b_in_mvm_p(nm, mv_m))))) &&
+        (xa_list_len(xa_air_fn_rets(fn_)) <= 1) &&
+        (!(al_truthy(&(xa_air_v_has_attr_p(at, "sv-nomv"))))) &&
+        (!(al_truthy(&(xa_air_v_has_attr_p(at, "sv-clean-x64"))))) &&
+        (!(al_truthy(&(xa_air_v_has_attr_p(at, "entry"))))) &&
+        (!(al_truthy(&(xa_air_v_has_attr_p(at, "ffi-export"))))) &&
+        (!(al_truthy(&(xa_air_v_has_attr_p(at, "no-tc"))))) &&
+        (!(al_truthy(&(xa_air_v_has_attr_p(at, "raw-mv"))))) &&
+        (!(al_truthy(&(xa_air_v_has_attr_p(at, "var-results"))))) &&
+        (!(al_truthy(&(xa_air_v_has_attr_p(at, "isr"))))) &&
+        (!(al_truthy(&(xa_air_v_has_attr_p(at, "noguard"))))) &&
+        al_truthy(&(xa_air_ipa_svnm_local_blks_ok_p(blks, 0, nb, mv_m, rt_m)))) {
+        xa_air_mk_fn(
+            xa_air_fn_name(fn_),
+            xa_air_fn_params(fn_),
+            xa_air_fn_rets(fn_),
+            xa_air_fn_effects(fn_),
+            xa_air_fn_caps(fn_),
+            blks,
+            xa_air_fn_valtbl(fn_),
+            xa_air_fn_valord(fn_),
+            xa_air_fn_blkidx(fn_),
+            cons("sv-clean-x64", at)
+        )
+    } else {
+        fn_
+    }
+}
+
+/// True when any instruction in `insts[i..n)` invokes `rt_ffi_f64_dot_norm_ptr` or has >1 destinations.
+// local
+fn xa_air_ipa_svnm_insts_mv_p(insts: Val, i: i64, n: i64) -> bool {
+    if (i >= n) {
+        None
+    } else {
+        let ins = al_vec_ref(insts, i);
+        let ds = xa_air_inst_dsts(ins);
+        if (pairp(ds) && pairp(tail(ds))) {
+            true
+        } else {
+            let op = xa_air_inst_op(ins).to_string();
+            let args = xa_air_inst_args(ins);
+            if ((op == "call.rt") &&
+                pairp(args) &&
+                al_eq(xa_air_v_op_tag(head(args)), sym("imm-sym")) &&
+                (xa_air_v_op_arg1(head(args)).to_string() == "rt_ffi_f64_dot_norm_ptr")) {
+                true
+            } else {
+                xa_air_ipa_svnm_insts_mv_p(insts, al_wrap((i + 1)), n)
+            }
+        }
+    }
+}
+
+/// True when any block of `blks[b..nb)` returns >1 values or executes a multi-value call.
+// local
+fn xa_air_ipa_svnm_blks_mv_p(blks: Val, b: i64, nb: i64) -> bool {
+    if (b >= nb) {
+        None
+    } else {
+        let blk = al_vec_ref(blks, b);
+        let tm = xa_air_blk_term(blk);
+        let top = (if tm.is_none() { "" } else { xa_air_term_op(tm).to_string() });
+        if ((top == "ret") && (xa_list_len(xa_air_term_args(tm)) > 1)) {
+            true
+        } else {
+            let ins = xa_air_blk_insts(blk);
+            if al_truthy(&(xa_air_ipa_svnm_insts_mv_p(ins, 0, ins.len()))) {
+                true
+            } else {
+                xa_air_ipa_svnm_blks_mv_p(blks, al_wrap((b + 1)), nb)
+            }
+        }
+    }
+}
+
+/// True when any function in `fns` declares or emits multi-value returns or multi-result calls.
+// local
+fn xa_air_ipa_svnm_any_mv_p(fns: Val) -> bool {
+    if fns.is_none() {
+        None
+    } else {
+        let fn_ = head(fns);
+        let at = xa_air_fn_attrs(fn_);
+        let blks = xa_air_fn_blocks(fn_);
+        if ((xa_list_len(xa_air_fn_rets(fn_)) > 1) ||
+            al_truthy(&(xa_air_v_has_attr_p(at, "raw-mv"))) ||
+            al_truthy(&(xa_air_v_has_attr_p(at, "var-results"))) ||
+            al_truthy(&(xa_air_ipa_svnm_blks_mv_p(blks, 0, blks.len())))) {
+            true
+        } else {
+            xa_air_ipa_svnm_any_mv_p(tail(fns))
+        }
+    }
+}
+
+/// Record direct tailcall targets of one non-clean function's blocks into `bad-tc`.
+// local
+fn xa_air_ipa_svnm_dirty_tc_blks(blks: Val, b: i64, nb: i64, bad_tc: Val) -> Val {
+    if (b >= nb) {
+        bad_tc
+    } else {
+        let tm = xa_air_blk_term(al_vec_ref(blks, b));
+        let top = (if tm.is_none() { "" } else { xa_air_term_op(tm).to_string() });
+        let targs = (if tm.is_none() { None } else { xa_air_term_args(tm) });
+        let m1 = if (((top == "tailcall") || (top == "tailcall.u")) &&
+                pairp(targs) &&
+                al_eq(xa_air_v_op_tag(head(targs)), sym("imm-sym"))) {
+            map_put(bad_tc, xa_air_v_op_arg1(head(targs)).to_string(), true)
+        } else {
+            bad_tc
+        };
+        xa_air_ipa_svnm_dirty_tc_blks(blks, al_wrap((b + 1)), nb, m1)
+    }
+}
+
+/// Collect direct tailcall targets of every function in `fns` outside `clean-m`.
+// local
+fn xa_air_ipa_svnm_dirty_tc(fns: Val, clean_m: Val, bad_tc: Val) -> Val {
+    if fns.is_none() {
+        bad_tc
+    } else {
+        let fn_ = head(fns);
+        let nm = xa_air_fn_name(fn_).to_string();
+        xa_air_ipa_svnm_dirty_tc(tail(fns), clean_m, if clean_m.contains_key(nm) {
+            bad_tc
+        } else {
+            {
+                let blks = xa_air_fn_blocks(fn_);
+                xa_air_ipa_svnm_dirty_tc_blks(blks, 0, blks.len(), bad_tc)
+            }
+        })
+    }
+}
+
+/// Attach `"sv-clean-x64"` to eligible callee-clean functions not tailcalled from non-clean callers.
+// local
+fn xa_air_ipa_svnm_tag_clean_loop(fns: Val, clean_m: Val, bad_tc: Val, acc: Val) -> Val {
+    if fns.is_none() {
+        reverse(acc)
+    } else {
+        let fn_ = head(fns);
+        let nm = xa_air_fn_name(fn_).to_string();
+        let at = xa_air_fn_attrs(fn_);
+        let ok = (
+            clean_m.contains_key(nm) &&
+            (
+                (!bad_tc.contains_key(nm)) &&
+                (
+                    (!(al_truthy(&(xa_air_v_has_attr_p(at, "sv-nomv"))))) &&
+                    (
+                        (!(al_truthy(&(xa_air_v_has_attr_p(at, "sv-clean-x64"))))) &&
+                        (
+                            (!(al_truthy(&(xa_air_v_has_attr_p(at, "entry"))))) &&
+                            (
+                                (!(al_truthy(&(xa_air_v_has_attr_p(at, "ffi-export"))))) &&
+                                (
+                                    (!(al_truthy(&(xa_air_v_has_attr_p(at, "no-tc"))))) &&
+                                    (
+                                        (!(al_truthy(&(xa_air_v_has_attr_p(at, "raw-mv"))))) &&
+                                        (
+                                            (!(al_truthy(&(xa_air_v_has_attr_p(at, "var-results"))))) &&
+                                            (
+                                                (!(al_truthy(&(xa_air_v_has_attr_p(at, "isr"))))) &&
+                                                (!(al_truthy(&(xa_air_v_has_attr_p(at, "noguard")))))
+                                            )
+                                        )
+                                    )
+                                )
+                            )
+                        )
+                    )
+                )
+            )
+        );
+        xa_air_ipa_svnm_tag_clean_loop(tail(fns), clean_m, bad_tc, cons(
+            if al_truthy(&(ok)) {
+                xa_air_mk_fn(
+                    xa_air_fn_name(fn_),
+                    xa_air_fn_params(fn_),
+                    xa_air_fn_rets(fn_),
+                    xa_air_fn_effects(fn_),
+                    xa_air_fn_caps(fn_),
+                    xa_air_fn_blocks(fn_),
+                    xa_air_fn_valtbl(fn_),
+                    xa_air_fn_valord(fn_),
+                    xa_air_fn_blkidx(fn_),
+                    cons("sv-clean-x64", at)
+                )
+            } else {
+                fn_
+            },
+            acc
+        ))
+    }
+}
+
+/// Whole-module `-O1`/`-O2` x86-64 `"sv-clean-x64"` tagger: in single-value modules with zero multi-value returns or
+/// multi-result calls, tags every callee-clean function (not tailcalled from a non-clean caller) so `xa-be-x64` elides
+/// dead 13-byte `mov qword gs:[224], 0` epilogue clears without changing optimizer attributes.
+pub fn xa_air_ipa_svnm_tag_clean_x64(fns: Val) -> Val {
+    if (fns.is_none() || al_truthy(&(xa_air_ipa_svnm_any_mv_p(fns)))) {
+        fns
+    } else {
+        let clean_m = xa_air_ipa_svnm_x64_clean_map(fns);
+        if (clean_m.len() == 0) {
+            fns
+        } else {
+            xa_air_ipa_svnm_tag_clean_loop(fns, clean_m, xa_air_ipa_svnm_dirty_tc(fns, clean_m, HashMap::new()), None)
+        }
+    }
+}
+
 /// Compile one AIR-L function with optional module-wide single-value, GC, and no-heap-regs facts.
 pub fn xa_be_x64_compile_fn_with_facts_nhr(air_l_fn: Val, fn_lbl_map: Val, data_map: Val, cmod: Val, fast_ra_p: Val, check_p: Val, target: Val, sv_m: Val, nogc_fns: Val, nhr_ctx: Val) -> Val {
     xa_be_x64_compile_fn_with_facts_ipra(air_l_fn, fn_lbl_map, data_map, cmod, fast_ra_p, check_p, target, sv_m, nogc_fns, nhr_ctx, None)
 }
 
 /// As xa-be-x64-compile-fn-with-facts-nhr, also narrowing the clobbers of raw leaf calls to the callee masks in `ipra-m`.
-pub fn xa_be_x64_compile_fn_with_facts_ipra(air_l_fn: Val, fn_lbl_map: Val, data_map: Val, cmod: Val, fast_ra_p: Val, check_p: Val, target: Val, sv_m: Val, nogc_fns: Val, nhr_ctx: Val, ipra_m: Val) -> Val {
+pub fn xa_be_x64_compile_fn_with_facts_ipra(air_l_fn0: Val, fn_lbl_map: Val, data_map: Val, cmod: Val, fast_ra_p: Val, check_p: Val, target: Val, sv_m: Val, nogc_fns: Val, nhr_ctx: Val, ipra_m: Val) -> Val {
+    let mv_m = if ((!fn_lbl_map.is_none()) && fn_lbl_map.contains_key(sym("xa-mv-excl-map"))) {
+        fn_lbl_map.get(sym("xa-mv-excl-map"))
+    } else {
+        None
+    };
+    let air_l_fn = (if (!mv_m.is_none()) { xa_air_ipa_svnm_tag_one_x64(air_l_fn0, mv_m) } else { air_l_fn0 });
     let wide_site = xa_be_x64_wide_abi_site(air_l_fn);
     if wide_site.is_none() {
         xa_be_x64_compile_fn_ra_sv_td_ipra(air_l_fn, fn_lbl_map, data_map, cmod, fast_ra_p, check_p, target, sv_m, None, nogc_fns, nhr_ctx, ipra_m)

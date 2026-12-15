@@ -1433,12 +1433,18 @@ def xa_be_a64_strip_sv_nomv(ir, air_fn):
     else:
         return ir
 
-# True when `fn` omits return `mv_count = 0` clears (`raw-mv`, `sv-nomv`, or `sv-nomv-a64`), so it must not enter `sv-m`.
+# True when `fn` omits return `mv_count = 0` clears (`raw-mv`, `sv-nomv`, `sv-nomv-a64`, or `sv-clean-x64`), so it must not enter `sv-m`.
 def xa_air_fn_no_sv_clear_p(fn):
     attrs = xa_air_fn_attrs(fn)
     return al_or(
         xa_air_int_fn_raw_mv_p(fn),
-        lambda: al_or(xa_air_v_has_attr_p(attrs, "sv-nomv"), lambda: xa_air_v_has_attr_p(attrs, "sv-nomv-a64"))
+        lambda: al_or(
+            xa_air_v_has_attr_p(attrs, "sv-nomv"),
+            lambda: al_or(
+                xa_air_v_has_attr_p(attrs, "sv-nomv-a64"),
+                lambda: xa_air_v_has_attr_p(attrs, "sv-clean-x64")
+            )
+        )
     )
 
 # True when x86-64 IR `xs` has no `gs:[224]` reads/writes, `h.catch.enter`, or raw TC-base loads.
@@ -1456,10 +1462,12 @@ def xa_be_x64_sv_nomv_safe_p(xs):
         else:
             return xa_be_x64_sv_nomv_safe_p(tail(xs))
 
-# Fail-closed elision of `(150 224 0)` on x86-64 functions tagged `"sv-nomv"`.
+# Fail-closed elision of `(150 224 0)` on x86-64 functions tagged `"sv-nomv"` or `"sv-clean-x64"`.
 def xa_be_x64_strip_sv_nomv(ir, air_fn):
+    attrs = xa_air_fn_attrs(air_fn)
     if (pairp(ir) and
-        al_truthy(xa_air_v_has_attr_p(xa_air_fn_attrs(air_fn), "sv-nomv")) and
+        (al_truthy(xa_air_v_has_attr_p(attrs, "sv-nomv")) or
+            al_truthy(xa_air_v_has_attr_p(attrs, "sv-clean-x64"))) and
         al_truthy(xa_be_x64_sv_nomv_safe_p(ir))):
         return xa_be_x64_sw_drop_mvclr(ir, None)
     else:

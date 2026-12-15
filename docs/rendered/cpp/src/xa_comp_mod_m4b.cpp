@@ -595,9 +595,9 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 [[nodiscard]] AlVal xa_air_m4b_opt_l_fn_post_ro(auto fn, auto ro_fns);
 [[nodiscard]] AlVal xa_air_m4b_opt_l_fn(auto fn0);
 
-/// Smallest cons-cell count shipped as a global-DAG static image; 16 packs medium quoted lists off the startup heap.
+/// Smallest cons-cell count shipped as a global-DAG static image; 4 packs small quoted lists off `xa_init_program`.
 [[nodiscard]] AlVal xa_qs_min_cells() {
-  return int64_t{16};
+  return int64_t{4};
 }
 
 /// Whether the global static quote DAG totals 64Ki+ cells, the compiler-sized case `xa-qs-prefault-ir` serves.
@@ -710,15 +710,15 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 // local
 [[nodiscard]] AlVal xa_qs_atom_info(auto x, auto qmod, auto wide_m, auto wide_rev, auto nwide) {
   if (al_is_f64(x)) {
-    const auto pr = xa_cmod_add_quote(x, qmod);
-    return al_list(
-      xa_obj_sym("xq_", al_head(pr), al_tail(pr)),
-      int64_t{2},
-      al_tail(pr),
-      wide_m,
-      wide_rev,
-      nwide
-    );
+    const auto fk = al_cat("f64:", al_str(xa_be_a64_f64_to_bits(x)));
+    const auto hit = al_get(wide_m, fk);
+    if (!al_is_null(hit)) {
+      return al_list(hit, int64_t{2}, qmod, wide_m, wide_rev, nwide);
+    } else {
+      const auto pr = xa_cmod_add_quote(x, qmod);
+      const auto lbl = xa_obj_sym("xq_", al_head(pr), al_tail(pr));
+      return al_list(lbl, int64_t{2}, al_tail(pr), al_put(wide_m, fk, lbl), wide_rev, nwide);
+    }
   } else if (al_is_int(x)) {
     if (al_truthy(xa_fixnum_fits(x))) {
       const auto hit = al_get(wide_m, x);

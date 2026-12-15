@@ -1673,7 +1673,7 @@ xa_be_a64_strip_sv_nomv(Ir, AirFn) ->
         false -> Ir
     end.
 
-%% True when `fn` omits return `mv_count = 0` clears (`raw-mv`, `sv-nomv`, or `sv-nomv-a64`), so it must not enter `sv-m`.
+%% True when `fn` omits return `mv_count = 0` clears (`raw-mv`, `sv-nomv`, `sv-nomv-a64`, or `sv-clean-x64`), so it must not enter `sv-m`.
 xa_air_fn_no_sv_clear_p(Fn) ->
     Attrs = xa_air_fn_attrs(Fn),
     case xa_air_int_fn_raw_mv_p(Fn) of
@@ -1682,7 +1682,11 @@ xa_air_fn_no_sv_clear_p(Fn) ->
             case xa_air_v_has_attr_p(Attrs, "sv-nomv") of
                 AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
                 _ ->
-                    xa_air_v_has_attr_p(Attrs, "sv-nomv-a64")
+                    case xa_air_v_has_attr_p(Attrs, "sv-nomv-a64") of
+                        AlOr_3 when AlOr_3 =/= nil, AlOr_3 =/= false -> AlOr_3;
+                        _ ->
+                            xa_air_v_has_attr_p(Attrs, "sv-clean-x64")
+                    end
             end
     end.
 
@@ -1703,10 +1707,12 @@ xa_be_x64_sv_nomv_safe_p(Xs) ->
             end
     end.
 
-%% Fail-closed elision of `(150 224 0)` on x86-64 functions tagged `"sv-nomv"`.
+%% Fail-closed elision of `(150 224 0)` on x86-64 functions tagged `"sv-nomv"` or `"sv-clean-x64"`.
 xa_be_x64_strip_sv_nomv(Ir, AirFn) ->
+    Attrs = xa_air_fn_attrs(AirFn),
     case ((is_list(Ir) andalso Ir =/= []) andalso
-        al_truthy(xa_air_v_has_attr_p(xa_air_fn_attrs(AirFn), "sv-nomv")) andalso
+        (al_truthy(xa_air_v_has_attr_p(Attrs, "sv-nomv")) orelse
+            al_truthy(xa_air_v_has_attr_p(Attrs, "sv-clean-x64"))) andalso
         al_truthy(xa_be_x64_sv_nomv_safe_p(Ir))) of
         true -> xa_be_x64_sw_drop_mvclr(Ir, nil);
         false -> Ir

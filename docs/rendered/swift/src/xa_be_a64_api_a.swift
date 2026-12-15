@@ -1603,12 +1603,13 @@ func xaBeA64StripSvNomv(_ ir: Any?, _ airFn: Any?) -> Any? {
     }
 }
 
-/// True when `fn` omits return `mv_count = 0` clears (`raw-mv`, `sv-nomv`, or `sv-nomv-a64`), so it must not enter `sv-m`.
+/// True when `fn` omits return `mv_count = 0` clears (`raw-mv`, `sv-nomv`, `sv-nomv-a64`, or `sv-clean-x64`), so it must not enter `sv-m`.
 func xaAirFnNoSvClearP(_ fn: Any?) -> Any? {
     let attrs = xaAirFnAttrs(fn)
     return (xaAirIntFnRawMvP(fn) != nil ||
         (xaAirVHasAttrP(attrs, "sv-nomv")) != nil ||
-        (xaAirVHasAttrP(attrs, "sv-nomv-a64")) != nil)
+        (xaAirVHasAttrP(attrs, "sv-nomv-a64")) != nil ||
+        (xaAirVHasAttrP(attrs, "sv-clean-x64")) != nil)
 }
 
 /// True when x86-64 IR `xs` has no `gs:[224]` reads/writes, `h.catch.enter`, or raw TC-base loads.
@@ -1628,10 +1629,11 @@ private func xaBeX64SvNomvSafeP(_ xs: Any?) -> Any? {
     }
 }
 
-/// Fail-closed elision of `(150 224 0)` on x86-64 functions tagged `"sv-nomv"`.
+/// Fail-closed elision of `(150 224 0)` on x86-64 functions tagged `"sv-nomv"` or `"sv-clean-x64"`.
 func xaBeX64StripSvNomv(_ ir: Any?, _ airFn: Any?) -> Any? {
+    let attrs = xaAirFnAttrs(airFn)
     if (pairp(ir) &&
-        (xaAirVHasAttrP(xaAirFnAttrs(airFn), "sv-nomv")) != nil &&
+        ((xaAirVHasAttrP(attrs, "sv-nomv")) != nil || (xaAirVHasAttrP(attrs, "sv-clean-x64")) != nil) &&
         xaBeX64SvNomvSafeP(ir) != nil) {
         return xaBeX64SwDropMvclr(ir, nil)
     } else {

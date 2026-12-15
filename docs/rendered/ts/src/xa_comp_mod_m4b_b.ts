@@ -2176,6 +2176,7 @@ export function xaCompileAirM4bCmodElfPlan(cmod0: unknown, prof: unknown, chk: u
       const dSp = xaAirSplitTopDefs(nth(1n, tail(sr)), topFn, null, null);
       const defs = head(dSp);
       const topDefs = tail(dSp);
+      const fnLblMap0_2 = mapPut(fnLblMap0, sym("xa-mv-excl-map"), xaAirM4bBuildMvExclMap(defs, topDefs));
       const preJitP = xaAirM4bPreJitP(cmod0);
       const cmodp = xaParPreinternLoop(xaCmodXcmtops(cmod0), xaParPreinternDefuns(xaCmodXcmfunord(cmod0), cmod0));
       const cmodw = xaAirM4bWorkerCmod(cmodp, prof);
@@ -2217,7 +2218,7 @@ export function xaCompileAirM4bCmodElfPlan(cmod0: unknown, prof: unknown, chk: u
       const woptsRc = ((o1RmvCtx === null) ? wopts : [preJitP, prof, inlineP, pureClo, bcloArg, target, o1RmvCtx]);
       const kUser = xaListLen(uChunks);
       if (al_truthy(preJitP)) {
-        const uTasks = xaAirM4bMkDefTasks(uChunks, 0n, id0, cmodw, fnSigs, fnLblMap0, topFn, wopts, sym("def"), null);
+        const uTasks = xaAirM4bMkDefTasks(uChunks, 0n, id0, cmodw, fnSigs, fnLblMap0_2, topFn, wopts, sym("def"), null);
         const topTask = (
           (topDefs === null)
             ? null
@@ -2230,7 +2231,7 @@ export function xaCompileAirM4bCmodElfPlan(cmod0: unknown, prof: unknown, chk: u
                 topDefs,
                 cmodw,
                 fnSigs,
-                fnLblMap0,
+                fnLblMap0_2,
                 topFn,
                 wopts
               ]
@@ -2241,10 +2242,10 @@ export function xaCompileAirM4bCmodElfPlan(cmod0: unknown, prof: unknown, chk: u
         const uTasks = (
           al_truthy(hasRc)
             ? cons(
-              [0n, (id0 + 10000000n), 1000000n, head(uChunks), cmodw, fnSigs, fnLblMap0, topFn, woptsRc],
-              xaAirM4bMkDefTasks(tail(uChunks), 1n, id0, cmodw, fnSigs, fnLblMap0, topFn, wopts, null, null)
+              [0n, (id0 + 10000000n), 1000000n, head(uChunks), cmodw, fnSigs, fnLblMap0_2, topFn, woptsRc],
+              xaAirM4bMkDefTasks(tail(uChunks), 1n, id0, cmodw, fnSigs, fnLblMap0_2, topFn, wopts, null, null)
             )
-            : xaAirM4bMkDefTasks(uChunks, 0n, id0, cmodw, fnSigs, fnLblMap0, topFn, wopts, null, null)
+            : xaAirM4bMkDefTasks(uChunks, 0n, id0, cmodw, fnSigs, fnLblMap0_2, topFn, wopts, null, null)
         );
         const hasTop = al_bool((!(topDefs === null)));
         const allTasks = xaAirListToVec(
@@ -2260,7 +2261,7 @@ export function xaCompileAirM4bCmodElfPlan(cmod0: unknown, prof: unknown, chk: u
                     topDefs,
                     cmodw,
                     fnSigs,
-                    fnLblMap0,
+                    fnLblMap0_2,
                     topFn,
                     wopts
                   ]
@@ -4873,7 +4874,8 @@ function xaAirM4bOptHmodParSmall(hmod: unknown, noInlineP: unknown, o2P: unknown
   const f0 = xaAirWproofLCheckPreIpa(mid, null);
   const f1 = xaAirIpaLenRangeLMod(f0, modData);
   const f1b = xaAirOptLInlineRoLoopFns(f1);
-  const f2 = ((al_truthy(o2P) && al_truthy(xaAirAnyO2NonSizeP(f1b))) ? xaAirIpaSvnmPromoteX64(f1b) : f1b);
+  const f2a = ((al_truthy(o2P) && al_truthy(xaAirAnyO2NonSizeP(f1b))) ? xaAirIpaSvnmPromoteX64(f1b) : f1b);
+  const f2 = xaAirIpaSvnmTagCleanX64(f2a);
   const roFns = xaAirPwfRoFns(f2, new Map());
   const f2p = (
     (al_truthy(o2P) && (xaListLen(f2) >= 8n))

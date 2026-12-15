@@ -2262,6 +2262,7 @@ pub fn xa_compile_air_m4b_cmod_elf_plan(cmod0: Val, prof: Val, chk: Val) -> Val 
             let d_sp = xa_air_split_top_defs(nth(1, tail(sr)), top_fn, None, None);
             let defs = head(d_sp);
             let top_defs = tail(d_sp);
+            let fn_lbl_map0_2 = map_put(fn_lbl_map0, sym("xa-mv-excl-map"), xa_air_m4b_build_mv_excl_map(defs, top_defs));
             let pre_jit_p = xa_air_m4b_pre_jit_p(cmod0);
             let cmodp = xa_par_preintern_loop(
                 xa_cmod_xcmtops(cmod0),
@@ -2310,7 +2311,7 @@ pub fn xa_compile_air_m4b_cmod_elf_plan(cmod0: Val, prof: Val, chk: Val) -> Val 
             };
             let k_user = xa_list_len(u_chunks);
             if al_truthy(&(pre_jit_p)) {
-                let u_tasks = xa_air_m4b_mk_def_tasks(u_chunks, 0, id0, cmodw, fn_sigs, fn_lbl_map0, top_fn, wopts, sym("def"), None);
+                let u_tasks = xa_air_m4b_mk_def_tasks(u_chunks, 0, id0, cmodw, fn_sigs, fn_lbl_map0_2, top_fn, wopts, sym("def"), None);
                 let top_task = if top_defs.is_none() {
                     None
                 } else {
@@ -2323,7 +2324,7 @@ pub fn xa_compile_air_m4b_cmod_elf_plan(cmod0: Val, prof: Val, chk: Val) -> Val 
                             top_defs,
                             cmodw,
                             fn_sigs,
-                            fn_lbl_map0,
+                            fn_lbl_map0_2,
                             top_fn,
                             wopts
                         ]
@@ -2333,11 +2334,11 @@ pub fn xa_compile_air_m4b_cmod_elf_plan(cmod0: Val, prof: Val, chk: Val) -> Val 
             } else {
                 let u_tasks = if al_truthy(&(has_rc)) {
                     cons(
-                        vec![0, (id0 + 10000000), 1000000, head(u_chunks), cmodw, fn_sigs, fn_lbl_map0, top_fn, wopts_rc],
-                        xa_air_m4b_mk_def_tasks(tail(u_chunks), 1, id0, cmodw, fn_sigs, fn_lbl_map0, top_fn, wopts, None, None)
+                        vec![0, (id0 + 10000000), 1000000, head(u_chunks), cmodw, fn_sigs, fn_lbl_map0_2, top_fn, wopts_rc],
+                        xa_air_m4b_mk_def_tasks(tail(u_chunks), 1, id0, cmodw, fn_sigs, fn_lbl_map0_2, top_fn, wopts, None, None)
                     )
                 } else {
-                    xa_air_m4b_mk_def_tasks(u_chunks, 0, id0, cmodw, fn_sigs, fn_lbl_map0, top_fn, wopts, None, None)
+                    xa_air_m4b_mk_def_tasks(u_chunks, 0, id0, cmodw, fn_sigs, fn_lbl_map0_2, top_fn, wopts, None, None)
                 };
                 let has_top = (!top_defs.is_none());
                 let all_tasks = xa_air_list_to_vec(
@@ -2352,7 +2353,7 @@ pub fn xa_compile_air_m4b_cmod_elf_plan(cmod0: Val, prof: Val, chk: Val) -> Val 
                                     top_defs,
                                     cmodw,
                                     fn_sigs,
-                                    fn_lbl_map0,
+                                    fn_lbl_map0_2,
                                     top_fn,
                                     wopts
                                 ]
@@ -5032,11 +5033,12 @@ fn xa_air_m4b_opt_hmod_par_small(hmod: Val, no_inline_p: Val, o2_p: Val, chk: Va
     let f0 = xa_air_wproof_l_check_pre_ipa(mid, None);
     let f1 = xa_air_ipa_len_range_l_mod(f0, mod_data);
     let f1b = xa_air_opt_l_inline_ro_loop_fns(f1);
-    let f2 = if (al_truthy(&(o2_p)) && al_truthy(&(xa_air_any_o2_non_size_p(f1b)))) {
+    let f2a = if (al_truthy(&(o2_p)) && al_truthy(&(xa_air_any_o2_non_size_p(f1b)))) {
         xa_air_ipa_svnm_promote_x64(f1b)
     } else {
         f1b
     };
+    let f2 = xa_air_ipa_svnm_tag_clean_x64(f2a);
     let ro_fns = xa_air_pwf_ro_fns(f2, HashMap::new());
     let f2p = if (al_truthy(&(o2_p)) && (xa_list_len(f2) >= 8)) {
         xa_air_m4b_par_map_ord(f2, sym("lpost"), ro_fns, 16)

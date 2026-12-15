@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 123 fns, 0 structs | 5 effectful]
+# [Alien pure view (python) | 153 fns, 0 structs | 5 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -10,6 +10,7 @@ def sym(s): return _al_syms.setdefault(s, _AlSym(s))
 def al_truthy(x): return x is not None and x is not False  # only nil is false (0, "", [] are true)
 def al_bool(x): return True if x else None  # Alien predicates return True or None (nil)
 def al_num_eq(a, b): return type(a) is type(b) and type(a) in (int, float) and a == b  # =: strict numeric equality (bool != int, int != float)
+def al_or(a, b): return a if al_truthy(a) else b()  # Alien `or`: first non-nil operand
 def al_eq(a, b):  # eq: identity (integers by value; bool != int, int != float); returns True or None
     if a is b: return True
     if (a is None or a is False) and (b is None or b is False): return True
@@ -608,8 +609,29 @@ def xa_cg_sym_lit_into(sname, reg, mod):
 def xa_cg_sym_lit(sname, mod):
     return xa_cg_sym_lit_into(sname, 0, mod)
 
-# Emit startup code interning every module symbol literal directly onto a reverse IR accumulator without copying `mod`.
-def xa_init_syms_buf(symord, objpfx, buf):
+# True when `s` contains no interior NUL byte (safe for NUL-terminated packed symbol-name scanning).
+# local
+def xa_str_no_nul_p(s: str, i: int, n: int) -> bool:
+    if (i >= n):
+        return True
+    elif al_num_eq(al_at(s, i), 0):
+        return None
+    else:
+        return xa_str_no_nul_p(s, al_wrap((i + 1)), n)
+
+# True when every symbol name in `symord` is free of interior NUL bytes.
+# local
+def xa_init_syms_no_nul_p(symord) -> bool:
+    if (symord is None):
+        return True
+    elif al_truthy((lambda nm: xa_str_no_nul_p(nm, 0, al_len(nm)))(tail(head(symord)))):
+        return xa_init_syms_no_nul_p(tail(symord))
+    else:
+        return None
+
+# Emit unrolled startup code interning every module symbol literal directly onto a reverse IR accumulator.
+# local
+def xa_init_syms_unrolled(symord, objpfx, buf):
     if (symord is None):
         return buf
     else:
@@ -620,7 +642,57 @@ def xa_init_syms_buf(symord, objpfx, buf):
         slbl = (("xsym_" + idstr) if al_num_eq(al_len(objpfx), 0) else xa_cat3(objpfx, "xsym_", idstr))
         nlbl = (("xsymn_" + idstr) if al_num_eq(al_len(objpfx), 0) else xa_cat3(objpfx, "xsymn_", idstr))
         b1 = xa_asm(buf, lea_rip(7, nlbl), mov_ri(6, al_len(nm)), call("rt_intern_buf"), mov_ripr(slbl, 0))
-        return xa_init_syms_buf(tail(symord), objpfx, b1)
+        return xa_init_syms_unrolled(tail(symord), objpfx, b1)
+
+# Emit startup code interning every module symbol literal onto `buf`: uses one compact GC-safe loop over the
+# contiguous `xsym_*` slots and packed `xsymn_*` C-strings when `>= 4` NUL-free symbols exist (saves ~24 B/sym),
+# keeping `rbx` (slot byte offset = fixnum) and `r14` (name byte offset << 3 = fixnum) GC-safe across `rt_intern_buf`.
+def xa_init_syms_buf(symord, objpfx, buf):
+    n = xa_list_len(symord)
+    if ((n >= 4) and (al_wrap((n * 8)) <= 2147483640) and al_truthy(xa_init_syms_no_nul_p(symord))):
+        id0 = str(head(head(symord)))
+        slbl0 = (("xsym_" + id0) if al_num_eq(al_len(objpfx), 0) else xa_cat3(objpfx, "xsym_", id0))
+        nlbl0 = (("xsymn_" + id0) if al_num_eq(al_len(objpfx), 0) else xa_cat3(objpfx, "xsymn_", id0))
+        l_lp = (".Lsi_lp_" + objpfx)
+        l_ln = (".Lsi_ln_" + objpfx)
+        l_go = (".Lsi_go_" + objpfx)
+        l_dn = (".Lsi_dn_" + objpfx)
+        return xa_asm(
+            buf,
+            mov_ri(3, 0),
+            mov_ri(14, 0),
+            label(l_lp),
+            cmp_ri(3, al_wrap((n * 8))),
+            jcc("ae", l_dn),
+            lea_rip(7, nlbl0),
+            mov_rr(10, 14),
+            shr_ri(10, 3),
+            add_rr(7, 10),
+            mov_rr(10, 7),
+            label(l_ln),
+            movzx_rm8(11, 10, 0),
+            cmp_ri(11, 0),
+            jcc("e", l_go),
+            add_ri(10, 1),
+            jmp(l_ln),
+            label(l_go),
+            mov_rr(6, 10),
+            sub_rr(6, 7),
+            lea_rm(11, 6, 1),
+            shl_ri(11, 3),
+            add_rr(14, 11),
+            call("rt_intern_buf"),
+            lea_rip(11, slbl0),
+            add_rr(11, 3),
+            mov_mr(11, 0, 0),
+            add_ri(3, 8),
+            jmp(l_lp),
+            label(l_dn),
+            mov_ri(3, 7),
+            mov_ri(14, 7)
+        )
+    else:
+        return xa_init_syms_unrolled(symord, objpfx, buf)
 
 # Emit startup code parsing every module bignum literal directly onto a reverse IR accumulator without copying `mod`.
 def xa_init_bigs_buf(bigord, objpfx, buf):
@@ -1130,17 +1202,25 @@ def xa_emit_data_symslots(symord, mod, acc):
         slbl = xa_obj_sym("xsym_", sid, mod)
         return xa_asm(acc, label(slbl), quad_data(7), xa_emit_data_symslots(tail(symord), mod))
 
-# Emit NUL-terminated C-string name buffers (`xsymn_*`) passed to `rt_intern_buf` at startup.
-def xa_emit_data_symstrs(symord, mod, acc):
+# Emit packed NUL-terminated C-string name buffers (`xsymn_*`) without per-string padding.
+# local
+def xa_emit_data_symstrs_loop(symord, mod, acc):
     if (symord is None):
-        return acc
+        return xa_asm(acc, align8())
     else:
         ent = head(symord)
         sid = head(ent)
         nm = tail(ent)
         nlbl = xa_obj_sym("xsymn_", sid, mod)
-        buf = xa_rt_data_cstr(nlbl, nm, acc)
-        return xa_emit_data_symstrs(tail(symord), mod, buf)
+        buf = xa_rt_data_packed_cstr(nlbl, nm, acc)
+        return xa_emit_data_symstrs_loop(tail(symord), mod, buf)
+
+# Emit packed NUL-terminated C-string name buffers (`xsymn_*`) passed to `rt_intern_buf` at startup, ending 8B-aligned.
+def xa_emit_data_symstrs(symord, mod, acc):
+    if (symord is None):
+        return acc
+    else:
+        return xa_emit_data_symstrs_loop(symord, mod, acc)
 
 # Emit NUL-terminated decimal C-string buffers (`xbign_*`) passed to `rt_cstr_to_num` at startup.
 def xa_emit_data_bigstrs(bigord, mod, acc):
@@ -1180,8 +1260,20 @@ def xa_emit_data_strs(strord, mod, acc):
             xa_emit_data_strs(tail(strord), mod)
         )
 
-# Emit static top-level function name C-strings (`xen_*`) and static closure objects (`xclo_*`) for all module functions.
-def xa_emit_data_fnclos(names, mod, acc):
+# Emit packed NUL-terminated function name C-strings (`xen_*`) for `names` without per-string 8B padding.
+# local
+def xa_emit_data_fnnames_packed(names, mod, acc):
+    if (names is None):
+        return xa_asm(acc, align8())
+    else:
+        fname = head(names)
+        frec = tail(xa_sb_get(fname, xa_cmod_xcmfuns(mod)))
+        elbl = xa_obj_sym("xen_", head(frec), mod)
+        return xa_emit_data_fnnames_packed(tail(names), mod, xa_rt_data_packed_cstr(elbl, fname, acc))
+
+# Emit 8-byte-aligned static closure objects (`xclo_*`) for `names`.
+# local
+def xa_emit_data_fnbclos_only(names, mod, acc):
     if (names is None):
         return acc
     else:
@@ -1191,11 +1283,14 @@ def xa_emit_data_fnclos(names, mod, acc):
         arity = nth(1, frec)
         flbl = xa_fn_lbl_of(fid, fname, mod)
         clbl = xa_clo_lbl_of(fid, fname, mod)
-        elbl = xa_obj_sym("xen_", fid, mod)
-        __th_1 = acc
-        __th_2 = xa_rt_data_cstr(elbl, fname, __th_1)
-        __th_3 = xa_rt_data_bclo(clbl, flbl, arity, __th_2)
-        return xa_emit_data_fnclos(tail(names), mod, __th_3)
+        return xa_emit_data_fnbclos_only(tail(names), mod, xa_rt_data_bclo(clbl, flbl, arity, acc))
+
+# Emit static top-level function name C-strings (`xen_*`, tightly packed) and static closure objects (`xclo_*`).
+def xa_emit_data_fnclos(names, mod, acc):
+    if (names is None):
+        return acc
+    else:
+        return xa_emit_data_fnbclos_only(names, mod, xa_emit_data_fnnames_packed(names, mod, acc))
 
 # Filter the module's function order down to names present in the explicit `(export ...)` set.
 def xa_filter_export_names(names, eset, acc):
@@ -1514,9 +1609,20 @@ def xa_emit_data_btbl(mod, acc):
 def xa_build_user_data(mod):
     return xa_build_user_data_opts(mod, None, True)
 
-# Emit static function name C-strings (`xen_*`) and closures (`xclo_*`) only for labels present in `live-m`.
+# Emit live packed `xen_*` C-strings for labels present in `live-m`.
 # local
-def xa_emit_data_fnclos_live(names, mod, live_m, acc):
+def xa_emit_data_fnnames_live(names, mod, live_m, acc):
+    if (names is None):
+        return xa_asm(acc, align8())
+    else:
+        fname = head(names)
+        frec = tail(xa_sb_get(fname, xa_cmod_xcmfuns(mod)))
+        elbl = xa_obj_sym("xen_", head(frec), mod)
+        return xa_emit_data_fnnames_live(tail(names), mod, live_m, (xa_rt_data_packed_cstr(elbl, fname, acc) if al_truthy(xa_sb_has_p(elbl, live_m)) else acc))
+
+# Emit live `xclo_*` closure objects for labels present in `live-m`.
+# local
+def xa_emit_data_fnbclos_live(names, mod, live_m, acc):
     if (names is None):
         return acc
     else:
@@ -1526,10 +1632,15 @@ def xa_emit_data_fnclos_live(names, mod, live_m, acc):
         arity = nth(1, frec)
         flbl = xa_fn_lbl_of(fid, fname, mod)
         clbl = xa_clo_lbl_of(fid, fname, mod)
-        elbl = xa_obj_sym("xen_", fid, mod)
-        a1 = (xa_rt_data_cstr(elbl, fname, acc) if al_truthy(xa_sb_has_p(elbl, live_m)) else acc)
-        a2 = (xa_rt_data_bclo(clbl, flbl, arity, a1) if al_truthy(xa_sb_has_p(clbl, live_m)) else a1)
-        return xa_emit_data_fnclos_live(tail(names), mod, live_m, a2)
+        return xa_emit_data_fnbclos_live(tail(names), mod, live_m, (xa_rt_data_bclo(clbl, flbl, arity, acc) if al_truthy(xa_sb_has_p(clbl, live_m)) else acc))
+
+# Emit static function name C-strings (`xen_*`, packed) and closures (`xclo_*`) only for labels present in `live-m`.
+# local
+def xa_emit_data_fnclos_live(names, mod, live_m, acc):
+    if (names is None):
+        return acc
+    else:
+        return xa_emit_data_fnbclos_live(names, mod, live_m, xa_emit_data_fnnames_live(names, mod, live_m, acc))
 
 # Select pooling only for native AOT finalization; code and labels have all been collected at this point.
 def xa_build_user_data_pooled(mod):
@@ -1847,4 +1958,588 @@ def xa_par_fill_cacc(cacc, rev_idx: int, dst: int, out: list[int], rels_fwd):
             return xa_par_fill_str(el, al_len(el), tail(cacc), rev_idx, dst, out, rels_fwd)
         else:
             return xa_par_fill_cacc(tail(cacc), al_wrap((rev_idx + 1)), al_wrap((dst - 1)), i64_vec_set(out, dst, el), rels_fwd)
+
+# Push every element of proper/improper list `xs` individually onto work stack `stk` (never pushing list spines as calls).
+# local
+def xa_air_m4b_push_all(xs, stk):
+    if (xs is None):
+        return stk
+    elif pairp(xs):
+        return xa_air_m4b_push_all(tail(xs), cons(head(xs), stk))
+    else:
+        return cons(xs, stk)
+
+# Push clause body expressions of a `case` form onto `stk`, skipping constant datum key lists `(car c)`.
+# local
+def xa_air_m4b_push_case_bodies(cls, stk):
+    if (not pairp(cls)):
+        return stk
+    else:
+        c = head(cls)
+        return xa_air_m4b_push_case_bodies(tail(cls), (xa_air_m4b_push_all(tail(c), stk) if (pairp(c) and pairp(tail(c))) else stk))
+
+# True when S-expression stack `stk` contains a non-quoted call `(values ...)` or `(ffi-f64-dot-norm-ptr ...)`.
+# Skips `(quote ...)` data and `(case expr ((keys...) body...) ...)` constant datum key lists.
+# local
+def xa_air_m4b_sexp_has_mv_prod_p(stk) -> bool:
+    if (stk is None):
+        return None
+    else:
+        x = head(stk)
+        rem = tail(stk)
+        if pairp(x):
+            hd = head(x)
+            tl = tail(x)
+            if al_eq(hd, sym("quote")):
+                return xa_air_m4b_sexp_has_mv_prod_p(rem)
+            elif al_eq(hd, sym("case")):
+                return xa_air_m4b_sexp_has_mv_prod_p((cons(head(tl), xa_air_m4b_push_case_bodies(tail(tl), rem)) if pairp(tl) else rem))
+            elif (al_eq(hd, sym("values")) or al_eq(hd, sym("ffi-f64-dot-norm-ptr"))):
+                return True
+            else:
+                return xa_air_m4b_sexp_has_mv_prod_p(cons(hd, xa_air_m4b_push_all(tl, rem)))
+        else:
+            return xa_air_m4b_sexp_has_mv_prod_p(rem)
+
+# Collect every scanned def `(fname params retcnt caps body ...)` whose `retcnt > 1` or `body` contains `values`/`ffi-f64-dot-norm-ptr`.
+# local
+def xa_air_m4b_collect_mv_defs(defs, m):
+    if (defs is None):
+        return m
+    else:
+        d = head(defs)
+        nm = str(nth(0, d))
+        rc = nth(2, d)
+        body = nth(4, d)
+        return xa_air_m4b_collect_mv_defs(tail(defs), (
+            map_put(m, nm, True)
+            if ((numberp(rc) and (rc > 1)) or
+                al_truthy(xa_air_m4b_sexp_has_mv_prod_p(xa_air_m4b_push_all(body, None))))
+            else m
+        ))
+
+# True when S-expression stack `stk` calls any symbol whose string name is in `mv-m`.
+# local
+def xa_air_m4b_sexp_calls_mvm_p(stk, mv_m) -> bool:
+    if (stk is None):
+        return None
+    else:
+        x = head(stk)
+        rem = tail(stk)
+        if pairp(x):
+            hd = head(x)
+            tl = tail(x)
+            if al_eq(hd, sym("quote")):
+                return xa_air_m4b_sexp_calls_mvm_p(rem, mv_m)
+            elif al_eq(hd, sym("case")):
+                return xa_air_m4b_sexp_calls_mvm_p((cons(head(tl), xa_air_m4b_push_case_bodies(tail(tl), rem)) if pairp(tl) else rem), mv_m)
+            elif (symbolp(hd) and (str(hd) in mv_m)):
+                return True
+            else:
+                return xa_air_m4b_sexp_calls_mvm_p(cons(hd, xa_air_m4b_push_all(tl, rem)), mv_m)
+        else:
+            return xa_air_m4b_sexp_calls_mvm_p(rem, mv_m)
+
+# Push every initializer expression from a `let`/`let*`/`letrec` binding list `bs` individually onto `stk`.
+# local
+def xa_air_m4b_push_let_inits(bs, stk):
+    if (not pairp(bs)):
+        return stk
+    else:
+        b = head(bs)
+        return xa_air_m4b_push_let_inits(tail(bs), (xa_air_m4b_push_all(tail(b), stk) if (pairp(b) and pairp(tail(b))) else stk))
+
+# Push every clause test and body expression of a `cond` form individually onto `stk` (so `(cond (mv-prod) ...)`
+# never misreads a bare symbol clause test as a call head).
+# local
+def xa_air_m4b_push_cond_exprs(cls, stk):
+    if (not pairp(cls)):
+        return stk
+    else:
+        c = head(cls)
+        return xa_air_m4b_push_cond_exprs(tail(cls), (xa_air_m4b_push_all(c, stk) if pairp(c) else cons(c, stk)))
+
+# True when any symbol in `m0` escapes in non-call-head position OR any `(lambda ...)` contains an MV producer.
+# Failing closed when an MV producer can escape as a closure guarantees no `funcall`/`apply` can invoke an MV producer.
+# local
+def xa_air_m4b_sexp_mv_esc_p(stk, m0) -> bool:
+    if (stk is None):
+        return None
+    else:
+        x = head(stk)
+        rem = tail(stk)
+        if symbolp(x):
+            if (str(x) in m0):
+                return True
+            else:
+                return xa_air_m4b_sexp_mv_esc_p(rem, m0)
+        elif pairp(x):
+            hd = head(x)
+            tl = tail(x)
+            if al_eq(hd, sym("quote")):
+                return xa_air_m4b_sexp_mv_esc_p(rem, m0)
+            elif al_eq(hd, sym("cond")):
+                return xa_air_m4b_sexp_mv_esc_p(xa_air_m4b_push_cond_exprs(tl, rem), m0)
+            elif (al_eq(hd, sym("case")) or al_eq(hd, sym("match"))):
+                return xa_air_m4b_sexp_mv_esc_p((cons(head(tl), xa_air_m4b_push_case_bodies(tail(tl), rem)) if pairp(tl) else rem), m0)
+            elif al_eq(hd, sym("lambda")):
+                lb = (tail(tl) if pairp(tl) else None)
+                if al_truthy(xa_air_m4b_sexp_has_mv_prod_p(xa_air_m4b_push_all(lb, None))):
+                    return True
+                else:
+                    return xa_air_m4b_sexp_mv_esc_p(xa_air_m4b_push_all(lb, rem), m0)
+            elif (al_eq(hd, sym("let")) or al_eq(hd, sym("let*")) or al_eq(hd, sym("letrec"))):
+                s1 = (xa_air_m4b_push_all(tail(tl), rem) if pairp(tl) else rem)
+                bs = (head(tl) if pairp(tl) else None)
+                return xa_air_m4b_sexp_mv_esc_p(xa_air_m4b_push_let_inits(bs, s1), m0)
+            elif (al_eq(hd, sym("bind")) or
+                al_eq(hd, sym("mv-let")) or
+                al_eq(hd, sym("mv-bind")) or
+                al_eq(hd, sym("multiple-value-bind"))):
+                return xa_air_m4b_sexp_mv_esc_p((xa_air_m4b_push_all(tail(tl), rem) if (pairp(tl) and pairp(tail(tl))) else rem), m0)
+            elif symbolp(hd):
+                return xa_air_m4b_sexp_mv_esc_p(xa_air_m4b_push_all(tl, rem), m0)
+            else:
+                return xa_air_m4b_sexp_mv_esc_p(cons(hd, xa_air_m4b_push_all(tl, rem)), m0)
+        else:
+            return xa_air_m4b_sexp_mv_esc_p(rem, m0)
+
+# True when any def in `defs` escapes an MV producer from `m0` as a value or contains a multi-value `lambda`.
+# local
+def xa_air_m4b_defs_mv_esc_p(defs, m0) -> bool:
+    if (defs is None):
+        return None
+    elif al_truthy(xa_air_m4b_sexp_mv_esc_p(xa_air_m4b_push_all(nth(4, head(defs)), None), m0)):
+        return True
+    else:
+        return xa_air_m4b_defs_mv_esc_p(tail(defs), m0)
+
+# Return the last element of a non-empty list `xs`.
+# local
+def xa_air_m4b_last_expr(xs):
+    if ((xs is None) or (tail(xs) is None)):
+        return head(xs)
+    else:
+        return xa_air_m4b_last_expr(tail(xs))
+
+# Push tail expressions of `cond`/`case`/`match` clause list `cls` onto `stk` (`cond-p`: 1-elem `(test)` is tail).
+# local
+def xa_air_m4b_push_clause_tails(cls, cond_p, stk):
+    if (cls is None):
+        return stk
+    else:
+        c = head(cls)
+        return xa_air_m4b_push_clause_tails(tail(cls), cond_p, (stk if (not pairp(c)) else (cons(xa_air_m4b_last_expr(tail(c)), stk) if pairp(tail(c)) else (cons(head(c), stk) if al_truthy(cond_p) else stk))))
+
+# Collect every direct callee symbol reachable in tail position of expressions on `stk` into `m`.
+# Any indirect/closure tailcall (`funcall`/`apply`/`lambda`/non-symbol) sets `'__indirect__` so BFS fails closed.
+# local
+def xa_air_m4b_tail_callees(stk, m):
+    if (stk is None):
+        return m
+    else:
+        x = head(stk)
+        rem = tail(stk)
+        if (not pairp(x)):
+            return xa_air_m4b_tail_callees(rem, m)
+        else:
+            hd = head(x)
+            tl = tail(x)
+            if al_eq(hd, sym("quote")):
+                return xa_air_m4b_tail_callees(rem, m)
+            elif al_eq(hd, sym("if")):
+                s1 = (cons(nth(1, tl), rem) if (pairp(tl) and pairp(tail(tl))) else rem)
+                s2 = (cons(nth(2, tl), s1) if (pairp(tl) and pairp(tail(tl)) and pairp(tail(tail(tl)))) else s1)
+                return xa_air_m4b_tail_callees(s2, m)
+            elif (al_eq(hd, sym("progn")) or
+                al_eq(hd, sym("begin")) or
+                al_eq(hd, sym("with-arena")) or
+                al_eq(hd, sym("catch-return")) or
+                al_eq(hd, sym("and")) or
+                al_eq(hd, sym("or"))):
+                return xa_air_m4b_tail_callees((cons(xa_air_m4b_last_expr(tl), rem) if pairp(tl) else rem), m)
+            elif (al_eq(hd, sym("let")) or
+                al_eq(hd, sym("let*")) or
+                al_eq(hd, sym("letrec")) or
+                al_eq(hd, sym("when")) or
+                al_eq(hd, sym("unless")) or
+                al_eq(hd, sym("with-caps"))):
+                return xa_air_m4b_tail_callees((cons(xa_air_m4b_last_expr(tail(tl)), rem) if (pairp(tl) and pairp(tail(tl))) else rem), m)
+            elif (al_eq(hd, sym("bind")) or
+                al_eq(hd, sym("mv-let")) or
+                al_eq(hd, sym("mv-bind")) or
+                al_eq(hd, sym("multiple-value-bind"))):
+                return xa_air_m4b_tail_callees((
+                    cons(xa_air_m4b_last_expr(tail(tail(tl))), rem)
+                    if (pairp(tl) and pairp(tail(tl)) and pairp(tail(tail(tl))))
+                    else rem
+                ), m)
+            elif al_eq(hd, sym("cond")):
+                return xa_air_m4b_tail_callees(xa_air_m4b_push_clause_tails(tl, True, rem), m)
+            elif (al_eq(hd, sym("case")) or al_eq(hd, sym("match"))):
+                return xa_air_m4b_tail_callees((xa_air_m4b_push_clause_tails(tail(tl), None, rem) if pairp(tl) else rem), m)
+            elif al_eq(hd, sym("values")):
+                return xa_air_m4b_tail_callees(rem, m)
+            elif (al_eq(hd, sym("funcall")) or al_eq(hd, sym("apply")) or al_eq(hd, sym("lambda"))):
+                return xa_air_m4b_tail_callees(rem, map_put(m, sym("__indirect__"), True))
+            elif symbolp(hd):
+                return xa_air_m4b_tail_callees(rem, map_put(m, str(hd), True))
+            else:
+                return xa_air_m4b_tail_callees(rem, map_put(m, sym("__indirect__"), True))
+
+# True when `nm` is a verified non-closure builtin/inline primitive safe in tail position (never an indirect jump).
+# local
+def xa_air_m4b_safe_tail_bi_p(nm: str, rt_m) -> bool:
+    bi = xa_air_l_rt_builtin(nm)
+    return al_or(
+        (
+            (lambda rtn: al_or(xa_be_x64_peep_rt_sv_p(rtn), lambda: al_bool((rtn in rt_m))))(nth(2, bi))
+            if pairp(bi)
+            else None
+        ),
+        lambda: (
+            al_equal(nm, "cons") or
+            (
+                al_equal(nm, "car") or
+                (
+                    al_equal(nm, "cdr") or
+                    (
+                        al_equal(nm, "list") or
+                        (
+                            al_equal(nm, "vec") or
+                            (
+                                al_equal(nm, "null") or
+                                (
+                                    al_equal(nm, "not") or
+                                    (
+                                        al_equal(nm, "eq") or
+                                        (
+                                            al_equal(nm, "equal") or
+                                            (
+                                                al_equal(nm, "error") or
+                                                (
+                                                    al_equal(nm, "+") or
+                                                    (
+                                                        al_equal(nm, "-") or
+                                                        (
+                                                            al_equal(nm, "*") or
+                                                            (
+                                                                al_equal(nm, "/") or
+                                                                (
+                                                                    al_equal(nm, "mod") or
+                                                                    (
+                                                                        al_equal(nm, "=") or
+                                                                        (
+                                                                            al_equal(nm, "<") or
+                                                                            (
+                                                                                al_equal(nm, ">") or
+                                                                                (
+                                                                                    al_equal(nm, "<=") or
+                                                                                    (
+                                                                                        al_equal(nm, ">=") or
+                                                                                        (
+                                                                                            al_equal(nm, "fx+") or
+                                                                                            (
+                                                                                                al_equal(nm, "fx-") or
+                                                                                                (
+                                                                                                    al_equal(nm, "fx*") or
+                                                                                                    (
+                                                                                                        al_equal(nm, "fx/") or
+                                                                                                        (
+                                                                                                            al_equal(nm, "fxmod") or
+                                                                                                            (
+                                                                                                                al_equal(nm, "fx=") or
+                                                                                                                (
+                                                                                                                    al_equal(nm, "fx<") or
+                                                                                                                    (
+                                                                                                                        al_equal(nm, "fx>") or
+                                                                                                                        (
+                                                                                                                            al_equal(nm, "fx<=") or
+                                                                                                                            (
+                                                                                                                                al_equal(nm, "fx>=") or
+                                                                                                                                (
+                                                                                                                                    al_equal(nm, "f64") or
+                                                                                                                                    (
+                                                                                                                                        al_equal(nm, "f64+") or
+                                                                                                                                        (
+                                                                                                                                            al_equal(nm, "f64-") or
+                                                                                                                                            (
+                                                                                                                                                al_equal(nm, "f64*") or
+                                                                                                                                                (
+                                                                                                                                                    al_equal(nm, "f64/") or
+                                                                                                                                                    (
+                                                                                                                                                        al_equal(nm, "f64=") or
+                                                                                                                                                        (
+                                                                                                                                                            al_equal(nm, "f64<") or
+                                                                                                                                                            (
+                                                                                                                                                                al_equal(nm, "f64>") or
+                                                                                                                                                                (
+                                                                                                                                                                    al_equal(nm, "f64<=") or
+                                                                                                                                                                    (
+                                                                                                                                                                        al_equal(nm, "f64>=") or
+                                                                                                                                                                        (
+                                                                                                                                                                            al_equal(nm, "f64p") or
+                                                                                                                                                                            (
+                                                                                                                                                                                al_equal(nm, "pairp") or
+                                                                                                                                                                                (
+                                                                                                                                                                                    al_equal(nm, "symbolp") or
+                                                                                                                                                                                    (
+                                                                                                                                                                                        al_equal(nm, "stringp") or
+                                                                                                                                                                                        (
+                                                                                                                                                                                            al_equal(nm, "numberp") or
+                                                                                                                                                                                            (
+                                                                                                                                                                                                al_equal(nm, "vecp") or
+                                                                                                                                                                                                (
+                                                                                                                                                                                                    al_equal(nm, "int") or
+                                                                                                                                                                                                    (
+                                                                                                                                                                                                        al_equal(nm, "str") or
+                                                                                                                                                                                                        (
+                                                                                                                                                                                                            al_equal(nm, "sym") or
+                                                                                                                                                                                                            (
+                                                                                                                                                                                                                al_equal(nm, "sub") or
+                                                                                                                                                                                                                (
+                                                                                                                                                                                                                    al_equal(nm, "cat") or
+                                                                                                                                                                                                                    (
+                                                                                                                                                                                                                        al_equal(nm, "len") or
+                                                                                                                                                                                                                        (
+                                                                                                                                                                                                                            al_equal(nm, "at") or
+                                                                                                                                                                                                                            (
+                                                                                                                                                                                                                                al_equal(nm, "put") or
+                                                                                                                                                                                                                                (
+                                                                                                                                                                                                                                    al_equal(nm, "get") or
+                                                                                                                                                                                                                                    (
+                                                                                                                                                                                                                                        al_equal(nm, "has") or
+                                                                                                                                                                                                                                        (
+                                                                                                                                                                                                                                            al_equal(nm, "nth") or
+                                                                                                                                                                                                                                            (
+                                                                                                                                                                                                                                                al_equal(nm, "reverse") or
+                                                                                                                                                                                                                                                (
+                                                                                                                                                                                                                                                    al_equal(nm, "string-join") or
+                                                                                                                                                                                                                                                    (
+                                                                                                                                                                                                                                                        al_equal(nm, "string-append") or
+                                                                                                                                                                                                                                                        (
+                                                                                                                                                                                                                                                            al_equal(nm, "string-ref") or
+                                                                                                                                                                                                                                                            (
+                                                                                                                                                                                                                                                                al_equal(nm, "char-code-at") or
+                                                                                                                                                                                                                                                                (
+                                                                                                                                                                                                                                                                    al_equal(nm, "vec-ref") or
+                                                                                                                                                                                                                                                                    (
+                                                                                                                                                                                                                                                                        al_equal(nm, "vec-len") or
+                                                                                                                                                                                                                                                                        (
+                                                                                                                                                                                                                                                                            al_equal(nm, "vec-set") or
+                                                                                                                                                                                                                                                                            (
+                                                                                                                                                                                                                                                                                al_equal(nm, "i64-vec-ref") or
+                                                                                                                                                                                                                                                                                (
+                                                                                                                                                                                                                                                                                    al_equal(nm, "i32-vec-ref") or
+                                                                                                                                                                                                                                                                                    (al_equal(nm, "u8-vec-ref") or (al_equal(nm, "f64-vec-ref") or al_equal(nm, "f32-vec-ref")))
+                                                                                                                                                                                                                                                                                )
+                                                                                                                                                                                                                                                                            )
+                                                                                                                                                                                                                                                                        )
+                                                                                                                                                                                                                                                                    )
+                                                                                                                                                                                                                                                                )
+                                                                                                                                                                                                                                                            )
+                                                                                                                                                                                                                                                        )
+                                                                                                                                                                                                                                                    )
+                                                                                                                                                                                                                                                )
+                                                                                                                                                                                                                                            )
+                                                                                                                                                                                                                                        )
+                                                                                                                                                                                                                                    )
+                                                                                                                                                                                                                                )
+                                                                                                                                                                                                                            )
+                                                                                                                                                                                                                        )
+                                                                                                                                                                                                                    )
+                                                                                                                                                                                                                )
+                                                                                                                                                                                                            )
+                                                                                                                                                                                                        )
+                                                                                                                                                                                                    )
+                                                                                                                                                                                                )
+                                                                                                                                                                                            )
+                                                                                                                                                                                        )
+                                                                                                                                                                                    )
+                                                                                                                                                                                )
+                                                                                                                                                                            )
+                                                                                                                                                                        )
+                                                                                                                                                                    )
+                                                                                                                                                                )
+                                                                                                                                                            )
+                                                                                                                                                        )
+                                                                                                                                                    )
+                                                                                                                                                )
+                                                                                                                                            )
+                                                                                                                                        )
+                                                                                                                                    )
+                                                                                                                                )
+                                                                                                                            )
+                                                                                                                        )
+                                                                                                                    )
+                                                                                                                )
+                                                                                                            )
+                                                                                                        )
+                                                                                                    )
+                                                                                                )
+                                                                                            )
+                                                                                        )
+                                                                                    )
+                                                                                )
+                                                                            )
+                                                                        )
+                                                                    )
+                                                                )
+                                                            )
+                                                        )
+                                                    )
+                                                )
+                                            )
+                                        )
+                                    )
+                                )
+                            )
+                        )
+                    )
+                )
+            )
+        )
+    )
+
+# Extract a bound variable name string from a parameter/binding entry (`sym` or `(sym type ...)`), else `nil`.
+# local
+def xa_air_m4b_bvar_name(b):
+    if stringp(b):
+        return b
+    elif symbolp(b):
+        return str(b)
+    elif (pairp(b) and stringp(head(b))):
+        return head(b)
+    elif (pairp(b) and symbolp(head(b))):
+        return str(head(b))
+    else:
+        return None
+
+# Add every variable name in parameter/binding list `xs` into `m`.
+# local
+def xa_air_m4b_add_bvars(xs, m):
+    if (not pairp(xs)):
+        return m
+    else:
+        vn = xa_air_m4b_bvar_name(head(xs))
+        return xa_air_m4b_add_bvars(tail(xs), (m if (vn is None) else map_put(m, vn, True)))
+
+# Conservatively collect every lexically bound variable name across `stk` into `m` so shadowed tail calls fail closed.
+# local
+def xa_air_m4b_collect_bvars(stk, m):
+    if (stk is None):
+        return m
+    else:
+        x = head(stk)
+        rem = tail(stk)
+        if (not pairp(x)):
+            return xa_air_m4b_collect_bvars(rem, m)
+        else:
+            hd = head(x)
+            tl = tail(x)
+            if al_eq(hd, sym("quote")):
+                return xa_air_m4b_collect_bvars(rem, m)
+            elif (al_eq(hd, sym("let")) or
+                al_eq(hd, sym("let*")) or
+                al_eq(hd, sym("letrec")) or
+                al_eq(hd, sym("bind")) or
+                al_eq(hd, sym("mv-let")) or
+                al_eq(hd, sym("mv-bind")) or
+                al_eq(hd, sym("multiple-value-bind")) or
+                al_eq(hd, sym("lambda"))):
+                m1 = (xa_air_m4b_add_bvars(head(tl), m) if pairp(tl) else m)
+                return xa_air_m4b_collect_bvars(xa_air_m4b_push_all(tl, rem), m1)
+            else:
+                return xa_air_m4b_collect_bvars(cons(hd, xa_air_m4b_push_all(tl, rem)), m)
+
+# True when every symbol in `ks` is unshadowed by `bvars` and is a known module def in `bmap` or verified builtin.
+# local
+def xa_air_m4b_tcs_known_p(ks, bmap, rt_m, bvars) -> bool:
+    if (ks is None):
+        return True
+    elif (head(ks) in bvars):
+        return None
+    elif ((head(ks) in bmap) or al_truthy(xa_air_m4b_safe_tail_bi_p(head(ks), rt_m))):
+        return xa_air_m4b_tcs_known_p(tail(ks), bmap, rt_m, bvars)
+    else:
+        return None
+
+# Build `(name -> (params . body))` lookup map for scanned def list `defs`.
+# local
+def xa_air_m4b_def_body_map(defs, m):
+    if (defs is None):
+        return m
+    else:
+        d = head(defs)
+        return xa_air_m4b_def_body_map(tail(defs), map_put(m, str(nth(0, d)), cons(nth(1, d), nth(4, d))))
+
+# Add every def in `defs` that calls any function in `mv-prod` into `acc` (seed for forward tailcall closure).
+# local
+def xa_air_m4b_seed_mv_callers(defs, mv_prod, acc):
+    if (defs is None):
+        return acc
+    else:
+        d = head(defs)
+        nm = str(nth(0, d))
+        body = nth(4, d)
+        return xa_air_m4b_seed_mv_callers(tail(defs), mv_prod, (
+            map_put(acc, nm, True)
+            if ((nm in mv_prod) or
+                al_truthy(xa_air_m4b_sexp_calls_mvm_p(xa_air_m4b_push_all(body, None), mv_prod)))
+            else acc
+        ))
+
+# Forward-only BFS tailcall closure from worklist `wl` over `bmap`: fails closed (`nil`) on indirect/shadowed/unknown calls.
+# local
+def xa_air_m4b_tail_bfs(wl, bmap, rt_m, excl):
+    if (wl is None):
+        return excl
+    else:
+        nm = head(wl)
+        rem = tail(wl)
+        ent = bmap.get(nm)
+        if (ent is None):
+            return xa_air_m4b_tail_bfs(rem, bmap, rt_m, excl)
+        else:
+            body = tail(ent)
+            bvars = xa_air_m4b_collect_bvars(xa_air_m4b_push_all(body, None), xa_air_m4b_add_bvars(head(ent), {}))
+            tcs = xa_air_m4b_tail_callees(([xa_air_m4b_last_expr(body)] if pairp(body) else None), {})
+            ks = map_keys(tcs)
+            if ((sym("__indirect__") in tcs) or (not al_truthy(xa_air_m4b_tcs_known_p(ks, bmap, rt_m, bvars)))):
+                return None
+            else:
+                r = xa_air_m4b_tail_bfs_add(ks, bmap, excl, rem)
+                return xa_air_m4b_tail_bfs(tail(r), bmap, rt_m, head(r))
+
+# Insert unseen module-def tail-callee names `ks` into `(excl . wl)`.
+# local
+def xa_air_m4b_tail_bfs_add(ks, bmap, excl, wl):
+    if (ks is None):
+        return cons(excl, wl)
+    else:
+        k = head(ks)
+        if ((k in excl) or (not (k in bmap))):
+            return xa_air_m4b_tail_bfs_add(tail(ks), bmap, excl, wl)
+        else:
+            return xa_air_m4b_tail_bfs_add(tail(ks), bmap, map_put(excl, k, True), cons(k, wl))
+
+# Build `(excl-m . rt-m)` context for closed-world standalone ELF `"sv-clean-x64"` tagging, failing closed (`nil`)
+# whenever any MV producer escapes as a closure, any `lambda` produces MV, or any MV caller reaches an indirect,
+# lexically shadowed, or unknown tailcall.
+def xa_air_m4b_build_mv_excl_map(defs, top_defs):
+    m0 = xa_air_m4b_collect_mv_defs(top_defs, xa_air_m4b_collect_mv_defs(defs, {}))
+    rt_m = xa_air_ipa_svnm_x64_rt_map()
+    if al_num_eq(al_len(m0), 0):
+        return cons(m0, rt_m)
+    elif (al_truthy(xa_air_m4b_defs_mv_esc_p(defs, m0)) or
+        al_truthy(xa_air_m4b_defs_mv_esc_p(top_defs, m0))):
+        return None
+    else:
+        m1 = xa_air_m4b_seed_mv_callers(top_defs, m0, xa_air_m4b_seed_mv_callers(defs, m0, m0))
+        bmap = xa_air_m4b_def_body_map(top_defs, xa_air_m4b_def_body_map(defs, {}))
+        closed = xa_air_m4b_tail_bfs(map_keys(m1), bmap, rt_m, m1)
+        if (closed is None):
+            return None
+        else:
+            return cons(closed, rt_m)
 
