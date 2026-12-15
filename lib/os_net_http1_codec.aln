@@ -47,7 +47,7 @@
     os-net-http1-codec-resp-new os-net-http1-codec-resp-feed
     os-net-http1-codec-resp-feed-t1-tls os-net-http1-codec-resp-feed-with
     os-net-http1-codec-resp-eof os-net-http1-codec-parse-all
-    os-net-http1-codec-parse-spans!)
+    os-net-http1-codec-parse-spans! os-net-http1-codec-parse-spans-packed! os-net-http1-codec-try-fast-feed)
 
   (import os_net_abi :as abi)
   (import os_net_url :as url)
@@ -1309,8 +1309,8 @@
            (t -3)))
         (t cl))))
 
-  ;; Fast 6-arg AVX2 Phase 1 header-line scanner specialized for responses with len(raw) <= 8449
-  ;; (eliminates per-line lhi min computation & bytes-find-byte-in branch; every line is inherently <= 8448 B).
+  ;; Lean 6-arg AVX2 Phase 1 header-line scanner for short responses (<= 8,449 B).
+  ;; Keeps <= 6 live bindings (zero register spills) while recording ows-dirty in sp[3].
   (def- span-scan-lines-short! ((raw str) (pos i64) (lim i64) (base i64) (max-base i64)
                                 (sp !i64-vec)) -> !i64-vec
     (cond
@@ -1456,13 +1456,13 @@
       (t -1)))
 
   ;; Fused Phase 2: single strictly self-tail-recursive pass over spans[base..end-base) validating BOTH header names
-  ;; (1-4 word pure-leaf SWAR) AND special headers in O(1) stack. Returns parsed cl (>= -1) or -2 on error.
+  ;; (SWAR fast leaf when u56-safe bit 34 is set, else span-name-slow-ok) AND special headers.
   (def- span-chk-names-and-specials ((raw str) (sp &i64-vec) (base i64) (end-base i64)
                                      (cl i64) (flags i64)) -> i64
     (if (fx>= base end-base)
       cl
-      (let* ((pos (i64-vec-ref sp base))
-             (nl (i64-vec-ref sp (fx+ base 1)))
+      (let* ((nl (i64-vec-ref sp (fx+ base 1)))
+             (pos (i64-vec-ref sp base))
              (name-ok (if (and (not (fx= (fxand (fxshr flags 34) 1) 0)) (span-name-leaf-ok raw pos nl))
                         t
                         (span-name-slow-ok raw pos nl))))
@@ -1470,7 +1470,8 @@
           ((not name-ok) -2)
           ;; Bitmask 214272 = (1<<8)|(1<<10)|(1<<14)|(1<<16)|(1<<17) selects Location/Connection/CL/CE/TE in 1 shift+and!
           ((and (fx<= nl 17) (not (fx= (fxand (fxshr 214272 nl) 1) 0)))
-           (let ((vs (i64-vec-ref sp (fx+ base 2)))
+           (let ((pos (i64-vec-ref sp base))
+                 (vs (i64-vec-ref sp (fx+ base 2)))
                  (vl (i64-vec-ref sp (fx+ base 3))))
              (cond
                ((and (fx= nl 14) (fx< cl 0) (fx= (fxand flags 1) 0) (fx<= vl 4) (span-ci-eq-cl raw pos))
@@ -1547,6 +1548,215 @@
                      (i64-vec-set s2 0 -1)
                      (i64-vec-set (i64-vec-set s2 2 boff) 3 blen)))))))))))
 
+  ;; Packed Phase 1 scanner (<= 8,449 B): writes 1 u64 slot per header:
+  ;;   sp[4 + k] = pos | (nl << 16) | (vs << 32) | (vl << 48)
+  ;; (4x fewer i64-vec writes and 4x fewer i64-vec reads than unpacked 4-slot layout).
+  (def- span-scan-packed-short! ((raw str) (pos i64) (lim i64) (idx i64) (max-idx-dirty i64)
+                                 (sp !i64-vec)) -> !i64-vec
+    (cond
+      ((fx>= pos lim) (i64-vec-set sp 0 -1))
+      ((fx= (byte raw pos) 13)
+       (if (fx= (byte raw (fx+ pos 1)) 10)
+         (i64-vec-set (i64-vec-set (i64-vec-set sp 1 (fx- idx 4)) 2 pos)
+                      3 (fxand max-idx-dirty 1))
+         (i64-vec-set sp 0 -1)))
+      ((fx>= idx (fxshr max-idx-dirty 1)) (i64-vec-set sp 0 -1))
+      (t
+       (let ((col (bytes-find-byte raw pos 58)))
+         (if (fx<= col pos)
+           (i64-vec-set sp 0 -1)
+           (let* ((n (fx+ lim 1))
+                  (v0 (fx+ col 1))
+                  (p0 (bytes-find-json-special raw v0 n))
+                  (cr (if (and (fx< p0 lim) (fx= (bytes-u16-at raw p0) 2573))
+                        p0
+                        (span-find-cr-slow raw p0 n n))))
+             (if (fx< cr v0)
+               (i64-vec-set sp 0 -1)
+               (let* ((vw (if (fx<= (fx+ v0 2) cr) (bytes-u16-at raw v0) 0))
+                      (fast-sp (and (fx= (fxand vw 255) 32) (fx> (fxshr vw 8) 32)))
+                      (vs (if fast-sp (fx+ v0 1) v0))
+                      (vl (fx- cr vs))
+                      (dirty (if (or (and fast-sp (fx> (byte raw (fx- cr 1)) 32)) (fx= vs cr)) 0 1)))
+                 ;; Alien fixnums are 61-bit signed: vl << 48 fits strictly 12 unsigned bits (0..4095); reject >= 4096 fail-closed.
+                 (if (fx>= vl 4096)
+                   (i64-vec-set sp 0 -1)
+                   (let ((packed (fxor pos (fxor (fxshl (fx- col pos) 16)
+                                                 (fxor (fxshl vs 32) (fxshl vl 48))))))
+                     (span-scan-packed-short! raw (fx+ cr 2) lim (fx+ idx 1) (fxor max-idx-dirty dirty)
+                                              (i64-vec-set sp idx packed))))))))))))
+
+  ;; Fast packed Phase 2 validator when u56-safe (bpos + 7 <= n) and 200+ non-204 response:
+  ;; returns -3 on any non-trivial special header so parse-spans-packed! delegates to unpacked reference.
+  (def- span-chk-packed-u56 ((raw str) (sp &i64-vec) (idx i64) (end-idx i64) (cl-hb i64)) -> i64
+    (if (fx>= idx end-idx)
+      cl-hb
+      (let* ((w (i64-vec-ref sp idx))
+             (pos (fxand w 65535))
+             (nl (fxand (fxshr w 16) 65535))
+             (vl (fxshr w 48)))
+        (if (not (or (span-name-leaf-ok raw pos nl) (span-name-slow-ok raw pos nl)))
+          -2
+          (if (and (fx<= nl 17) (not (fx= (fxand (fxshr 214272 nl) 1) 0)))
+            (let ((vs (fxand (fxshr w 32) 65535))
+                  (cl (fx- (fxand cl-hb 268435455) 1))
+                  (nhb (fx+ (fxshr cl-hb 28) (fx+ nl vl))))
+              (cond
+                ((and (fx= nl 14) (fx< cl 0) (fx> vl 0) (span-ci-eq-cl raw pos))
+                 (let ((pv (if (fx<= vl 4) (span-parse-dec4 raw vs vl)
+                             (if (fx<= vl 18) (span-parse-dec raw vs (fx+ vs vl) 0) -3))))
+                   (cond
+                     ((and (fx>= pv 0) (fx<= pv 268435454))
+                      (span-chk-packed-u56 raw sp (fx+ idx 1) end-idx (fxor (fx+ pv 1) (fxshl nhb 28))))
+                     ((fx= pv -3) -3)
+                     (t -3))))
+                ((and (fx= nl 10) (fx= vl 10) (span-ci-eq-conn raw pos)
+                      (fx= (bytes-u32-at raw vs) 1885693291)
+                      (fx= (bytes-u32-at raw (fx+ vs 4)) 1768710445)
+                      (fx= (bytes-u16-at raw (fx+ vs 8)) 25974))
+                 (span-chk-packed-u56 raw sp (fx+ idx 1) end-idx (fxor (fxand cl-hb 268435455) (fxshl nhb 28))))
+                ((and (fx= nl 10) (fx= vl 5) (span-ci-eq-conn raw pos)
+                      (fx= (fxor (bytes-u32-at raw vs) 538976288) 1936682083)
+                      (fx= (fxor (byte raw (fx+ vs 4)) 32) 101))
+                 (span-chk-packed-u56 raw sp (fx+ idx 1) end-idx (fxor (fxand cl-hb 268435455) (fxshl nhb 28))))
+                ((and (fx= nl 14) (span-ci-eq-cl raw pos)) -3)
+                ((and (fx= nl 17) (ascii-eq-lower-p (sub raw pos (fx+ pos 17)) "transfer-encoding")) -2)
+                ((and (fx= nl 16) (ascii-eq-lower-p (sub raw pos (fx+ pos 16)) "content-encoding")) -3)
+                ((and (fx= nl 10) (span-ci-eq-conn raw pos)) -3)
+                ((and (fx= nl 8) (ascii-eq-lower-p (sub raw pos (fx+ pos 8)) "location")) -3)
+                (t (span-chk-packed-u56 raw sp (fx+ idx 1) end-idx (fxor (fxand cl-hb 268435455) (fxshl nhb 28))))))
+            (span-chk-packed-u56 raw sp (fx+ idx 1) end-idx (fx+ cl-hb (fxshl (fx+ nl vl) 28))))))))
+
+  ;; Packed Phase 2 validator over sp[idx..end-idx): 1 i64-vec-ref per header; returns -3 for unpacked fallback.
+  (def- span-chk-packed ((raw str) (sp &i64-vec) (idx i64) (end-idx i64) (cl-hb i64) (flags i64)) -> i64
+    (if (fx>= idx end-idx)
+      cl-hb
+      (let* ((w (i64-vec-ref sp idx))
+             (pos (fxand w 65535))
+             (nl (fxand (fxshr w 16) 65535))
+             (vl (fxshr w 48))
+             (name-ok (if (and (not (fx= (fxand (fxshr flags 34) 1) 0)) (span-name-leaf-ok raw pos nl))
+                        t
+                        (span-name-slow-ok raw pos nl))))
+        (cond
+          ((or (not name-ok) (fx<= nl 0)) -2)
+          ((and (fx<= nl 17) (not (fx= (fxand (fxshr 214272 nl) 1) 0)))
+           (let ((vs (fxand (fxshr w 32) 65535))
+                 (cl (fx- (fxand cl-hb 268435455) 1))
+                 (nhb (fx+ (fxshr cl-hb 28) (fx+ nl vl))))
+             (cond
+               ((and (fx= nl 14) (fx< cl 0) (fx= (fxand flags 1) 0) (fx> vl 0) (span-ci-eq-cl raw pos))
+                (let ((pv (if (fx<= vl 4) (span-parse-dec4 raw vs vl)
+                            (if (fx<= vl 18) (span-parse-dec raw vs (fx+ vs vl) 0) -3))))
+                  (if (and (fx>= pv 0) (fx<= pv 268435454))
+                    (span-chk-packed raw sp (fx+ idx 1) end-idx (fxor (fx+ pv 1) (fxshl nhb 28))
+                                     (fxor flags (fxor (fxshl vl 2) (fxshl vs 18))))
+                    -3)))
+               ((and (fx= nl 10) (fx= vl 10) (span-ci-eq-conn raw pos)
+                     (fx= (bytes-u32-at raw vs) 1885693291)
+                     (fx= (bytes-u32-at raw (fx+ vs 4)) 1768710445)
+                     (fx= (bytes-u16-at raw (fx+ vs 8)) 25974))
+                (span-chk-packed raw sp (fx+ idx 1) end-idx (fxor (fxand cl-hb 268435455) (fxshl nhb 28)) flags))
+               ((and (fx= nl 10) (fx= vl 5) (span-ci-eq-conn raw pos)
+                     (fx= (fxor (bytes-u32-at raw vs) 538976288) 1936682083)
+                     (fx= (fxor (byte raw (fx+ vs 4)) 32) 101))
+                (span-chk-packed raw sp (fx+ idx 1) end-idx (fxor (fxand cl-hb 268435455) (fxshl nhb 28)) flags))
+               ((and (fx= nl 14) (span-ci-eq-cl raw pos)) -3)
+               ((and (fx= nl 17) (ascii-eq-lower-p (sub raw pos (fx+ pos 17)) "transfer-encoding")) -2)
+               ((and (fx= nl 16) (ascii-eq-lower-p (sub raw pos (fx+ pos 16)) "content-encoding")) -3)
+               ((and (fx= nl 10) (span-ci-eq-conn raw pos)) -3)
+               ((and (fx= nl 8) (ascii-eq-lower-p (sub raw pos (fx+ pos 8)) "location")) -3)
+               (t (span-chk-packed raw sp (fx+ idx 1) end-idx (fxor (fxand cl-hb 268435455) (fxshl nhb 28)) flags)))))
+          (t (span-chk-packed raw sp (fx+ idx 1) end-idx
+                              (fx+ cl-hb (fxshl (fx+ nl vl) 28)) flags))))))
+
+  ;; Exact fallback repacker: runs unpacked os-net-http1-codec-parse-spans! for non-trivial special headers
+  ;; (Location, Content-Encoding: identity, repeated/comma/long Content-Length, Connection token lists).
+  ;; Enforces vl < 4096 fail-closed so 61-bit fixnum packing (vl << 48) can never wrap or truncate.
+  (def- span-repack-loop ((u &i64-vec) (i i64) (cnt i64) (hb i64) (sp !i64-vec)) -> !i64-vec
+    (if (fx>= i cnt)
+      (i64-vec-set sp 3 (fxor (i64-vec-ref u 3) (fxshl hb 32)))
+      (let* ((base (fx+ 4 (fxshl i 2)))
+             (pos (i64-vec-ref u base)) (nl (i64-vec-ref u (fx+ base 1)))
+             (vs (i64-vec-ref u (fx+ base 2))) (vl (i64-vec-ref u (fx+ base 3))))
+        (if (or (fx< vl 0) (fx>= vl 4096))
+          (i64-vec-set sp 0 -1)
+          (let ((pw (fxor pos (fxor (fxshl nl 16) (fxor (fxshl vs 32) (fxshl vl 48))))))
+            (span-repack-loop u (fx+ i 1) cnt (fx+ hb (fx+ nl vl)) (i64-vec-set sp (fx+ 4 i) pw)))))))
+  ;; Delegate non-trivial special-header validation to os-net-http1-codec-parse-spans! and repack into sp.
+  (def- span-repack-from-unpacked! ((raw str) (sp !i64-vec)) -> !i64-vec
+    (let* ((slen (len sp))
+           (u (os-net-http1-codec-parse-spans! raw (i64-vec-make 516 0)))
+           (st (i64-vec-ref u 0)) (cnt (i64-vec-ref u 1)))
+      (if (or (fx< st 0) (fx> (fx+ 4 cnt) slen))
+        (i64-vec-set sp 0 -1)
+        (span-repack-loop u 0 cnt 0
+          (i64-vec-set (i64-vec-set (i64-vec-set sp 0 st) 1 cnt) 2 (i64-vec-ref u 2))))))
+
+  ;; Trim leading/trailing RFC 9110 OWS (SP/HTAB) in packed sp[idx..end-idx) when dirty!=0.
+  (def- span-trim-packed-ows! ((raw str) (idx i64) (end-idx i64) (sp !i64-vec)) -> !i64-vec
+    (if (fx>= idx end-idx)
+      sp
+      (let* ((w (i64-vec-ref sp idx))
+             (vs0 (fxand (fxshr w 32) 65535))
+             (ve0 (fx+ vs0 (fxand (fxshr w 48) 4095)))
+             (vs (skip-ows-loop raw vs0 ve0))
+             (ve (rskip-ows-loop raw vs ve0))
+             (nvl (fx- ve vs))
+             (nw (fxor (fxand w 4294967295) (fxor (fxshl vs 32) (fxshl nvl 48)))))
+        (if (or (fx< nvl 0) (fx>= nvl 4096))
+          (i64-vec-set sp 0 -1)
+          (span-trim-packed-ows! raw (fx+ idx 1) end-idx (if (fx= nw w) sp (i64-vec-set sp idx nw)))))))
+
+  ;; Compact packed HTTP/1.1 response span parser (zero-alloc on the common path; special-header fallback
+  ;; delegates to os-net-http1-codec-parse-spans! with a 516-slot temporary vector). Supports responses
+  ;; len <= 8,449 B with encoded value span length <= 4,095 B (sp[0..3]=status,cnt,boff,blen|(hdr_bytes<<32);
+  ;; sp[4+k] = pos | nl<<16 | vs<<32 | vl<<48); rejects larger responses/values fail-closed (use parse-spans!).
+  (def os-net-http1-codec-parse-spans-packed! ((raw str) (spans !i64-vec)) -> !i64-vec
+    (let ((slen (len spans)) (n (len raw)))
+      (cond
+        ((fx< slen 4) (if (fx= slen 0) spans (i64-vec-set spans 0 -1)))
+        ((or (fx< n 16) (fx> n 8449)
+             (not (fx= (bytes-u32-at raw 0) 1347703880))
+             (not (fx= (bytes-u32-at raw 4) 825110831))
+             (not (fx= (byte raw 8) 32)) (not (fx= (byte raw 12) 32)))
+         (i64-vec-set spans 0 -1))
+        (t
+         (let* ((d0 (fx- (byte raw 9) 48)) (d1 (fx- (byte raw 10) 48)) (d2 (fx- (byte raw 11) 48))
+                (code (fx+ (fx* d0 100) (fx+ (fx* d1 10) d2)))
+                (lim (fx- n 1))
+                (p0 (bytes-find-json-special raw 13 n))
+                (cr0 (if (and (fx< p0 lim) (fx= (bytes-u16-at raw p0) 2573)) p0 (span-find-cr-slow raw p0 n n)))
+                (max-idx (fx+ 4 (min-i64 128 (fx- slen 4)))))
+           (if (or (fx< d0 1) (fx> d0 5) (fx< d1 0) (fx> d1 9) (fx< d2 0) (fx> d2 9)
+                   (fx= code 101) (fx< cr0 13) (fx> cr0 8448))
+             (i64-vec-set spans 0 -1)
+             (let* (((s1 !i64-vec) (span-scan-packed-short! raw (fx+ cr0 2) lim 4 (fxshl max-idx 1)
+                                                            (i64-vec-set spans 0 code)))
+                    (st1 (i64-vec-ref s1 0)) (cnt (i64-vec-ref s1 1))
+                    (bpos (i64-vec-ref s1 2)) (dirty (i64-vec-ref s1 3)))
+               (if (or (fx< st1 0) (fx>= (bytes-find-byte-in raw 13 bpos 127) 0))
+                 (i64-vec-set s1 0 -1)
+                 (let* (((s2 !i64-vec) (if (fx= dirty 0) s1 (span-trim-packed-ows! raw 4 (fx+ 4 cnt) s1)))
+                        (no-fr (if (or (fx< code 200) (fx= code 204)) 1 0))
+                        (u56-bit (if (fx<= (fx+ bpos 7) n) 17179869184 0))
+                        (no-bd (or (fx< code 200) (fx= code 204) (fx= code 304)))
+                        (res-p (cond
+                                 ((fx= cnt 0) 0)
+                                 ((and (fx= no-fr 0) (not (fx= u56-bit 0)))
+                                  (span-chk-packed-u56 raw s2 4 (fx+ 4 cnt) 0))
+                                 (t (span-chk-packed raw s2 4 (fx+ 4 cnt) 0 (fxor no-fr u56-bit)))))
+                        (cl (if (fx< res-p 0) -2 (fx- (fxand res-p 268435455) 1)))
+                        (hb (if (fx< res-p 0) 0 (fxshr res-p 28)))
+                        (boff (fx+ bpos 2))
+                        (avail (fx- n boff))
+                        (blen (cond (no-bd 0) ((fx>= cl 0) cl) (t avail))))
+                   (cond
+                     ((fx= res-p -3) (span-repack-from-unpacked! raw s2))
+                     ((or (fx< cl -1) (fx> blen avail) (fx> blen 67108864))
+                      (i64-vec-set s2 0 -1))
+                     (t (i64-vec-set (i64-vec-set s2 2 boff) 3 (fxor blen (fxshl hb 32))))))))))))))
+
   ;; Materialize wire-case (name . val) list and detect Content-Length presence (Connection validated by parse-spans!).
   ;; Returns (packed . (has-cl . hdrs)).
   (def- materialize-span-hdrs ((raw str) (spans &i64-vec) (i i64) (packed i64) (has-cl bool)
@@ -1564,37 +1774,119 @@
              (hcl2 (or has-cl (and (fx= nl 14) (span-ci-eq-cl raw pos)))))
         (materialize-span-hdrs raw spans (fx- i 1) np hcl2 (cons (cons nm val) acc)))))
 
+  ;; Direct single-pass header scanner for small complete fixed-Content-Length responses (<= 512 B):
+  ;; 6-register-arg ABI (zero stack-arg spills!): pk = cnt | (packed<<8) | (code<<28).
+  (def- fast-feed-direct-loop ((raw str) (pos i64) (pk i64) (cl i64)
+                               (max-resp i64) (acc (list (pair str str)))) -> (? Http1CodecStep)
+    (let* ((n (len raw)) (lim (fx- n 1))
+           (cnt (fxand pk 255)) (packed (fxand (fxshr pk 8) 1048575)))
+      (cond
+        ((fx>= pos lim) nil)
+        ((fx= (bytes-u16-at raw pos) 2573)
+         (let ((boff (fx+ pos 2)) (code (fxshr pk 28)))
+           (if (or (fx< cl 0) (fx> cl max-resp) (fx> (fx+ boff cl) n) (fx> packed 65536)
+                   (fx>= (bytes-find-byte-in raw 13 pos 127) 0))
+             nil
+             (let ((body (if (fx= cl 0) "" (sub raw boff (fx+ boff cl)))))
+               (CodecComplete (abi/make-netresponsehead code (reverse acc) cl) body boff nil 0
+                              (fx< (fx+ boff cl) n))))))
+        ((fx>= cnt 128) nil)
+        (t
+         (let* ((p0 (bytes-find-json-special raw pos n))
+                (cr (if (and (fx< p0 lim) (fx= (bytes-u16-at raw p0) 2573)) p0 -1)))
+           (if (or (fx<= cr pos) (fx> (fx- cr pos) 8448))
+             nil
+             (let ((col (bytes-find-byte-in raw pos cr 58)))
+               (if (fx<= col pos)
+                 nil
+                 (let* ((nl (fx- col pos))
+                        (is-cl (and (fx= nl 14) (span-ci-eq-cl raw pos)))
+                        (is-conn (and (fx= nl 10) (span-ci-eq-conn raw pos)))
+                        (is-ct (and (fx= nl 12)
+                                    (fx= (fxor (bytes-u32-at raw pos) 538976288) 1953394531)
+                                    (fx= (fxor (bytes-u32-at raw (fx+ pos 4)) 2105376) 762605157)
+                                    (fx= (fxor (bytes-u32-at raw (fx+ pos 8)) 538976288) 1701869940))))
+                   (if (not (or is-cl is-conn is-ct (span-tchar-bitset-ok raw pos col)))
+                     nil
+                     (let* ((vs0 (fx+ col 1))
+                            (vs (if (and (fx< vs0 cr) (fx= (byte raw vs0) 32))
+                                  (if (and (fx< (fx+ vs0 1) cr) (not (ows-p (byte raw (fx+ vs0 1)))))
+                                    (fx+ vs0 1) (skip-ows-loop raw vs0 cr))
+                                  (if (and (fx< vs0 cr) (ows-p (byte raw vs0))) (skip-ows-loop raw vs0 cr) vs0)))
+                            (ve (if (and (fx> cr vs) (ows-p (byte raw (fx- cr 1)))) (rskip-ows-loop raw vs cr) cr))
+                            (vl (fx- ve vs))
+                            (np (fx+ packed (fx+ (fx+ nl vl) 4)))
+                            (is-special (or (fx= nl 17) (fx= nl 16) (fx= nl 8) (fx= nl 7))))
+                       (if (or is-special (fx> np 65536)
+                               (and is-conn
+                                    (not (and (fx= vl 5)
+                                              (fx= (fxor (bytes-u32-at raw vs) 538976288) 1936682083)
+                                              (fx= (fxor (byte raw (fx+ vs 4)) 32) 101)))))
+                         nil
+                         (let ((ncl (if is-cl
+                                      (if (or (fx>= cl 0) (fx>= vs ve)) -2 (span-parse-dec raw vs ve 0))
+                                      cl)))
+                           (if (or (fx= ncl -2) (and is-cl (fx< ncl 0)))
+                             nil
+                             (fast-feed-direct-loop raw (fx+ cr 2)
+                                                    (fxor (fxand pk -268435456) (fxor (fxshl np 8) (fx+ cnt 1)))
+                                                    ncl max-resp
+                                                    (cons (cons (sub raw pos col) (sub raw vs ve)) acc))))))))))))))))
+
+  ;; Try single-pass SWAR/bitset fast feed for a complete non-1xx/non-204/non-304 fixed Content-Length
+  ;; response chunk; returns nil when streaming, chunked, 1xx, 204/304, redirect-candidate, or error
+  ;; requires the full incremental parser (100% parity on every valid and invalid wire sequence).
+  (def os-net-http1-codec-try-fast-feed ((is-head-req bool) (is-flow bool) (max-resp-bytes i64)
+                                         (raw str) (allow-3xx bool)) -> (? Http1CodecStep)
+    (let ((n (len raw)))
+      (if (or is-head-req is-flow (fx< n 16))
+        nil
+        (if (fx<= n 512)
+          ;; Zero-vector single-pass direct path for <= 512 B complete fixed-CL responses.
+          (if (or (not (fx= (bytes-u32-at raw 0) 1347703880))
+                  (not (fx= (bytes-u32-at raw 4) 825110831))
+                  (not (fx= (byte raw 8) 32)) (not (fx= (byte raw 12) 32)))
+            nil
+            (let* ((d0 (fx- (byte raw 9) 48)) (d1 (fx- (byte raw 10) 48)) (d2 (fx- (byte raw 11) 48))
+                   (code (fx+ (fx* d0 100) (fx+ (fx* d1 10) d2)))
+                   (lim (fx- n 1))
+                   (p0 (bytes-find-json-special raw 13 n))
+                   (cr0 (if (and (fx< p0 lim) (fx= (bytes-u16-at raw p0) 2573)) p0 (span-find-cr-slow raw p0 n n))))
+              (if (or (fx< d0 2) (fx> d0 5) (fx< d1 0) (fx> d1 9) (fx< d2 0) (fx> d2 9)
+                      (fx= code 204) (fx= code 304) (fx< cr0 13)
+                      (and (not allow-3xx) (fx>= code 300) (fx<= code 399)))
+                nil
+                (fast-feed-direct-loop raw (fx+ cr0 2) (fxor (fxshl code 28) 2048) -1 max-resp-bytes nil))))
+          (let* ((slen (if (fx<= n 1024) 68 516))
+                 ((sp !i64-vec) (os-net-http1-codec-parse-spans! raw (i64-vec-make slen 0)))
+                 (code (i64-vec-ref sp 0))
+                 (cnt (i64-vec-ref sp 1))
+                 (boff (i64-vec-ref sp 2))
+                 (blen (i64-vec-ref sp 3)))
+            (if (and (fx>= code 200) (not (fx= code 204)) (not (fx= code 304))
+                     (or allow-3xx (fx< code 300) (fx> code 399))
+                     (fx<= blen max-resp-bytes))
+              (let* ((mat (materialize-span-hdrs raw sp (fx- cnt 1) 8 nil nil))
+                     (packed (car mat))
+                     (has-cl (car (cdr mat)))
+                     (hdrs (cdr (cdr mat))))
+                (if (and has-cl (fx>= packed 0) (fx<= packed (HTTP1-HEAD-MAX-BYTES)))
+                  (let ((body (if (fx= blen 0) "" (sub raw boff (fx+ boff blen)))))
+                    (CodecComplete (abi/make-netresponsehead code hdrs blen) body boff nil 0
+                                   (fx< (fx+ boff blen) n)))
+                  nil))
+              nil))))))
+
   ;; Convenience helper: feed a complete wire buffer and signal EOF if the parser needs more bytes.
   ;; Uses the zero-alloc span fast path for complete non-1xx/non-204/non-304 fixed Content-Length responses,
   ;; falling back cleanly to the full incremental parser for streaming, chunked, 1xx, close-delimited, or errors.
   (def os-net-http1-codec-parse-all ((is-head-req bool) (is-flow bool) (is-tls bool)
                                      (max-resp-bytes i64) (raw str)
                                      (close-notify bool)) -> Http1CodecStep
-    (if (and (not is-head-req) (not is-flow) (fx>= (len raw) 16))
-      (let* (((sp !i64-vec) (os-net-http1-codec-parse-spans! raw (i64-vec-make 516 0)))
-             (code (i64-vec-ref sp 0))
-             (cnt (i64-vec-ref sp 1))
-             (boff (i64-vec-ref sp 2))
-             (blen (i64-vec-ref sp 3)))
-        (if (and (fx>= code 200) (not (fx= code 204)) (not (fx= code 304))
-                 (fx<= blen max-resp-bytes))
-          (let* ((mat (materialize-span-hdrs raw sp (fx- cnt 1) 8 nil nil))
-                 (packed (car mat))
-                 (has-cl (car (cdr mat)))
-                 (hdrs (cdr (cdr mat))))
-            (if (and has-cl (fx>= packed 0) (fx<= packed (HTTP1-HEAD-MAX-BYTES)))
-              (let ((body (if (fx= blen 0) "" (sub raw boff (fx+ boff blen)))))
-                (CodecComplete (abi/make-netresponsehead code hdrs blen) body boff nil 0
-                               (fx< (fx+ boff blen) (len raw))))
-              (match (os-net-http1-codec-resp-feed
-                       (os-net-http1-codec-resp-new is-head-req is-flow is-tls max-resp-bytes) raw)
-                ((CodecNeedMore p1) (os-net-http1-codec-resp-eof p1 close-notify))
-                (done done))))
-          (match (os-net-http1-codec-resp-feed
-                   (os-net-http1-codec-resp-new is-head-req is-flow is-tls max-resp-bytes) raw)
-            ((CodecNeedMore p1) (os-net-http1-codec-resp-eof p1 close-notify))
-            (done done))))
-      (match (os-net-http1-codec-resp-feed
-               (os-net-http1-codec-resp-new is-head-req is-flow is-tls max-resp-bytes) raw)
-        ((CodecNeedMore p1) (os-net-http1-codec-resp-eof p1 close-notify))
-        (done done)))))
+    (let ((fast (os-net-http1-codec-try-fast-feed is-head-req is-flow max-resp-bytes raw t)))
+      (if (not (null fast))
+        fast
+        (match (os-net-http1-codec-resp-feed
+                 (os-net-http1-codec-resp-new is-head-req is-flow is-tls max-resp-bytes) raw)
+          ((CodecNeedMore p1) (os-net-http1-codec-resp-eof p1 close-notify))
+          (done done))))))

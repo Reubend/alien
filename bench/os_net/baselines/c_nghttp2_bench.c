@@ -15,7 +15,7 @@
 
 #include <nghttp2/nghttp2.h>
 
-#define WARMUP_ITERS 200
+#define WARMUP_ITERS 300
 #define MEAS_ITERS   2000
 #define DATA_BYTES   16384
 
@@ -93,13 +93,13 @@ static int run_step(nghttp2_hd_deflater *def, nghttp2_hd_inflater *inf,
     fbuf[5] = 0; fbuf[6] = 0; fbuf[7] = 0; fbuf[8] = 1; /* stream 1 */
     memcpy(fbuf + 9, data16k, DATA_BYTES);
 
-    /* Decode 9-byte header + copy payload */
+    /* Decode 9-byte header + copy payload (poison/verify outside timer, 1:1 with Alien) */
     uint32_t plen = ((uint32_t)fbuf[0] << 16) | ((uint32_t)fbuf[1] << 8) | (uint32_t)fbuf[2];
     uint8_t ftype = fbuf[3];
     if (ftype != 0 || plen != DATA_BYTES) return -5;
     memcpy(out16k, fbuf + 9, plen);
     __asm__ volatile("" : : "r"(out16k) : "memory");
-    return decoded + (int)plen + (int)(out16k[0] ^ out16k[DATA_BYTES - 1]);
+    return decoded + (int)plen;
 }
 
 int main(void) {
@@ -131,11 +131,16 @@ int main(void) {
     uint64_t samples[MEAS_ITERS];
     uint64_t t_start = now_ns();
     for (int i = 0; i < MEAS_ITERS; i++) {
+        out16k[0] = (uint8_t)(data16k[0] ^ 0xff);
         uint64_t t0 = now_ns();
         int r = run_step(def, inf, data16k, hbuf, sizeof(hbuf), fbuf, out16k);
         uint64_t dt = now_ns() - t0;
-        if (r <= 0) {
-            fprintf(stderr, "c_nghttp2_bench: measured step failed (%d)\n", r);
+        if (r <= 0 || out16k[0] != data16k[0] || out16k[DATA_BYTES - 1] != data16k[DATA_BYTES - 1]) {
+            fprintf(stderr, "c_nghttp2_bench: measured step or payload check failed (%d)\n", r);
+            return 1;
+        }
+        if (i == MEAS_ITERS - 1 && memcmp(out16k, data16k, DATA_BYTES) != 0) {
+            fprintf(stderr, "c_nghttp2_bench: final full 16 KiB payload mismatch\n");
             return 1;
         }
         sink += r;

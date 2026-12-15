@@ -441,8 +441,9 @@
                         ""
                         (u8-encode-hdrs-inner (cdr hdrs) used2 (fx+ cnt 1) (fx+ (fx+ vp0 1) (fxand vtag 127)) u2)))
                     (let* ((fb0 (byte raw-nm 0))
-                           (forb (if (or (fx= fb0 58) (fx= fb0 99) (fx= fb0 104) (fx= fb0 107)
-                                         (fx= fb0 112) (fx= fb0 116) (fx= fb0 117))
+                           (forb (if (and (fx<= fb0 117)
+                                          (or (fx= fb0 58) (fx= fb0 99) (fx= fb0 104) (fx= fb0 107)
+                                              (fx= fb0 112) (fx= fb0 116) (fx= fb0 117)))
                                    (fast-forbidden-hdr-p raw-nm val)
                                    nil)))
                       (if forb

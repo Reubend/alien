@@ -1,0 +1,200 @@
+#!/usr/bin/env alien-run
+;;; bench/alien_os/run_wl_crypto_bench.aln -- Pure-Alien 5-round ABBA runner & parity gate for C-WL1..C-WL6.
+;;;
+;;; Reproduces bench/alien_os/aliennet_wl_crypto_results.json end-to-end:
+;;;   1. Compiles bench/alien_os/aliennet_wl_crypto_bench.aln (-O2) and aliennet_wl_crypto_c_ref.c (-O3 -march=native -lcrypto).
+;;;   2. Runs 5 interleaved ABBA rounds pinned via taskset -c ${ALIEN_BENCH_CPU:-0}.
+;;;   3. Verifies 8/8 valid 64-char lowercase-hex SHA-256 parity + 8/8 weighted checksum parity across ALL 5 rounds fail-closed.
+;;;   4. Queries live OpenSSL version via pkg-config and writes bench/alien_os/aliennet_wl_crypto_results.json atomically.
+
+(import sh :as sh)
+(import str :as s)
+(import sjson :as j)
+
+(def- US-KEYS () -> (list str)
+  (list "aes128_cmac_64b_us" "aes128_ccm_star_128b_us" "aes256_kw_32b_us"
+        "hmac_sha384_64b_us" "p256_ecdh_us" "p384_ecdh_us"
+        "sae_h2e_pt_g19_us" "sae_h2e_pt_g20_us"))
+
+(def- CHK-KEYS () -> (list str)
+  (list "aes128_cmac_chk" "aes128_ccm_star_chk" "aes256_kw_chk"
+        "hmac_sha384_chk" "p256_ecdh_chk" "p384_ecdh_chk"
+        "sae_h2e_pt_g19_chk" "sae_h2e_pt_g20_chk"))
+
+(def- SHA-KEYS () -> (list str)
+  (list "aes128_cmac_sha256" "aes128_ccm_star_sha256" "aes256_kw_sha256"
+        "hmac_sha384_sha256" "p256_ecdh_sha256" "p384_ecdh_sha256"
+        "sae_h2e_pt_g19_sha256" "sae_h2e_pt_g20_sha256"))
+
+(def- RESULTS-PATH () -> str "bench/alien_os/aliennet_wl_crypto_results.json")
+
+(def- as-f64 ((v any)) -> f64 (if (f64p v) v (f64 v)))
+
+;; True iff s is a valid 64-character lowercase hexadecimal SHA-256 digest.
+(def- hex64-loop ((s str) (i i64)) -> bool
+  (if (fx>= i 64) t
+    (let ((c (byte s i)))
+      (if (or (and (fx>= c 48) (fx<= c 57)) (and (fx>= c 97) (fx<= c 102)))
+        (hex64-loop s (fx+ i 1))
+        nil))))
+(def- valid-sha256-hex-p ((v any)) -> bool
+  (and (stringp v) (fx= (len v) 64) (hex64-loop v 0)))
+
+(def- ins-f64 ((x f64) (xs (list f64))) -> (list f64)
+  (cond ((null xs) (list x))
+        ((not (f64> x (car xs))) (cons x xs))
+        (t (cons (car xs) (ins-f64 x (cdr xs))))))
+
+(def- sort-f64 ((xs (list f64)) (acc (list f64))) -> (list f64)
+  (if (null xs) acc (sort-f64 (cdr xs) (ins-f64 (car xs) acc))))
+
+(def- med-key ((k str) (rs (list (map str any))) (acc (list f64))) -> f64
+  (if (null rs)
+    (let ((ss (sort-f64 acc nil))) (nth (fxshr (len ss) 1) ss))
+    (med-key k (cdr rs) (cons (as-f64 (get (car rs) k)) acc))))
+
+;; Verify exact key-by-key parity between two benchmark maps (strict 64-hex for SHA, numeric for chk/us).
+(def- check-parity-keys ((ks (list str)) (a (map str any)) (b (map str any)) (kind i64)) -> bool
+  (if (null ks) t
+    (let* ((k (car ks))
+           (va (get-or a k nil))
+           (vb (get-or b k nil))
+           (ok (and (not (null va)) (not (null vb))
+                    (cond
+                      ((fx= kind 2) (and (valid-sha256-hex-p va) (valid-sha256-hex-p vb) (equal va vb)))
+                      ((fx= kind 1) (and (fixnump va) (fixnump vb) (fx= va vb)))
+                      (t (and (or (f64p va) (fixnump va)) (or (f64p vb) (fixnump vb))
+                              (f64= (as-f64 va) (as-f64 vb))))))))
+      (if ok (check-parity-keys (cdr ks) a b kind) nil))))
+
+;; Verify all 5 ABBA round pairs match 8/8 SHA-256 + 8/8 chk against both each other and round 0.
+(def- check-all-rounds-parity ((ars (list (map str any))) (ors (list (map str any))) (ref (map str any))) -> bool
+  (if (or (null ars) (null ors)) (and (null ars) (null ors))
+    (let ((a (car ars)) (o (car ors)))
+      (and (check-parity-keys (CHK-KEYS) a o 1)
+           (check-parity-keys (CHK-KEYS) a ref 1)
+           (check-parity-keys (SHA-KEYS) a o 2)
+           (check-parity-keys (SHA-KEYS) a ref 2)
+           (check-all-rounds-parity (cdr ars) (cdr ors) ref)))))
+
+(def- decode-map ((raw str)) -> (? (map str any))
+  (let ((dr (j/decode (s/trim raw))))
+    (if (and (pairp dr) (eq (car dr) 'ok) (mapp (cdr dr))) (cdr dr) nil)))
+
+(def- run-json ((ts (? str)) (cpu str) (binp str)) -> (? (map str any)) (!exec !io)
+  (let* ((argv (if (null ts) (list binp) (list ts "-c" cpu binp)))
+         (r (sh/exec-cmd argv "")))
+    (if (not (fx= (at r 0) 0))
+      (progn (print-err (cat "[ERR] cmd failed code=" (str (at r 0)) " bin=" binp " err=" (at r 2))) nil)
+      (let ((m (decode-map (at r 1))))
+        (if (null m) (progn (print-err (cat "[ERR] json decode failed bin=" binp " out=" (at r 1))) nil) m)))))
+
+(def- abba-loop ((r i64) (ts (? str)) (cpu str) (abin str) (obin str)
+                 (ars (list (map str any))) (ors (list (map str any))))
+  -> (? (pair (list (map str any)) (list (map str any)))) (!exec !io)
+  (if (fx>= r 5)
+    (cons ars ors)
+    (let* ((even (fx= (fxmod r 2) 0))
+           (m1 (run-json ts cpu (if even abin obin)))
+           (m2 (if (null m1) nil (run-json ts cpu (if even obin abin)))))
+      (if (or (null m1) (null m2)) nil
+        (abba-loop (fx+ r 1) ts cpu abin obin
+                   (cons (if even m1 m2) ars)
+                   (cons (if even m2 m1) ors))))))
+
+(def- copy-keys ((ks (list str)) (src (map str any)) (dst (map str any))) -> (map str any)
+  (if (null ks) dst (copy-keys (cdr ks) src (put dst (car ks) (get src (car ks))))))
+
+(def- set-med-keys ((ks (list str)) (rs (list (map str any))) (dst (map str any))) -> (map str any)
+  (if (null ks) dst (set-med-keys (cdr ks) rs (put dst (car ks) (med-key (car ks) rs nil)))))
+
+;; Query live OpenSSL libcrypto version via pkg-config (or "unknown").
+(def- detect-openssl-ver () -> str (!exec !fs-ro)
+  (let ((pkg (sh/which "pkg-config")))
+    (if (null pkg) "unknown"
+      (let ((r (sh/exec-cmd (list pkg "--modversion" "libcrypto") "")))
+        (if (fx= (at r 0) 0) (s/trim (at r 1)) "unknown")))))
+
+;; Query live host architecture via uname -m (or "unknown").
+(def- detect-arch () -> str (!exec !fs-ro)
+  (let ((un (sh/which "uname")))
+    (if (null un) "unknown"
+      (let ((r (sh/exec-cmd (list un "-m") "")))
+        (if (fx= (at r 0) 0) (s/trim (at r 1)) "unknown")))))
+
+(def- run-check () -> i64 (!fs-ro !io)
+  (let ((doc (decode-map (read-file (RESULTS-PATH)))))
+    (if (null doc)
+      (progn (print-err "[FAIL] invalid JSON in aliennet_wl_crypto_results.json") 1)
+      (let* ((a (get-or doc "alien_pure_ct" (map)))
+             (o (get-or doc "openssl3_c11_o3" (map)))
+             (ob (get-or o "benchmarks" (map)))
+             (chk-ok (check-parity-keys (CHK-KEYS) a o 1))
+             (sha-ok (check-parity-keys (SHA-KEYS) a o 2))
+             (sync-ok (and (check-parity-keys (US-KEYS) o ob 0)
+                           (check-parity-keys (CHK-KEYS) o ob 1)
+                           (check-parity-keys (SHA-KEYS) o ob 2)))
+             (flag-ok (j/json-true-p (get-or doc "sha256_parity_verified" nil))))
+        (if (and chk-ok sha-ok sync-ok flag-ok)
+          (progn (print "[PASS] run_wl_crypto_bench --check: 8/8 SHA-256 + 8/8 chk parity verified and synced") 0)
+          (progn (print-err "[FAIL] run_wl_crypto_bench --check: parity, flag, or nested sync mismatch") 1))))))
+
+(def- run-bench () -> i64 (!exec !fs !fs-ro !io !try)
+  (let* ((gcc-p (sh/which "gcc"))
+         (pkg-p (sh/which "pkg-config")))
+    (if (or (null gcc-p) (null pkg-p))
+      (progn (print "[SKIP] run_wl_crypto_bench: gcc or pkg-config not found") 0)
+      (let* ((pc (sh/exec-cmd (list pkg-p "--cflags" "--libs" "libcrypto") "")))
+        (if (not (fx= (at pc 0) 0))
+          (progn (print "[SKIP] run_wl_crypto_bench: libcrypto pkg-config not found") 0)
+          (let* ((tmp (sh/mktemp-dir "wl_crypto_bench"))
+                 (abin (sh/path-join tmp "wl_alien"))
+                 (obin (sh/path-join tmp "wl_ossl"))
+                 (ts (sh/which "taskset"))
+                 (_tn (if (null ts) (print "[INFO] run_wl_crypto_bench: taskset not found; running unpinned") nil))
+                 (cpu-env (sh/getenv "ALIEN_BENCH_CPU"))
+                 (cpu (if (or (null cpu-env) (fx= (len cpu-env) 0)) "0" cpu-env))
+                 (arch (detect-arch))
+                 (c-flags (if (fx= (at pc 0) 0) (s/split-ws (s/trim (at pc 1))) (list "-lcrypto")))
+                 (ca (sh/exec-cmd (list "build/alien" "-O2" "--lib-dir" "lib"
+                                        "--file" "bench/alien_os/aliennet_wl_crypto_bench.aln" "--out-elf" abin) ""))
+                 (co (sh/exec-cmd (append (list gcc-p "-O3" "-march=native"
+                                                "bench/alien_os/aliennet_wl_crypto_c_ref.c" "-o" obin) c-flags) "")))
+            (if (or (not (fx= (at ca 0) 0)) (not (fx= (at co 0) 0)))
+              (progn (sh/rm-rf tmp) (print-err (cat "[FAIL] wl_crypto build failed: " (at ca 2) " " (at co 2))) 1)
+              (let ((pr (abba-loop 0 ts cpu abin obin nil nil)))
+                (sh/rm-rf tmp)
+                (if (null pr)
+                  (progn (print-err "[FAIL] wl_crypto ABBA run failed") 1)
+                  (let* ((ars (car pr)) (ors (cdr pr))
+                         (a0 (car ars)) (o0 (car ors))
+                         (ossl-ver (get-or o0 "openssl_runtime_version" (detect-openssl-ver)))
+                         (all-ok (check-all-rounds-parity ars ors a0)))
+                    (if (not all-ok)
+                      (progn (print-err "[FAIL] wl_crypto 5-round 8/8 SHA-256/chk parity mismatch; JSON NOT written") 1)
+                      (let* ((a-m (copy-keys (SHA-KEYS) a0 (copy-keys (CHK-KEYS) a0 (set-med-keys (US-KEYS) ars (map)))))
+                             (o-b (copy-keys (SHA-KEYS) o0 (copy-keys (CHK-KEYS) o0 (set-med-keys (US-KEYS) ors (map)))))
+                             (o-m (put (put (put (put o-b "flags" "gcc -O3 -march=native -lcrypto")
+                                                 "source" "bench/alien_os/aliennet_wl_crypto_c_ref.c")
+                                            "openssl_version" ossl-ver)
+                                       "benchmarks" o-b))
+                             (doc (put (put (put (put (put (put (put (put (put (map)
+                                    "schema" "aliennet-wl-crypto-v2")
+                                    "arch" arch)
+                                    "optimization" "O2")
+                                    "interleaved_abba_rounds" 5)
+                                    "checksums_matched_openssl" "8/8")
+                                    "sha256_parity_verified" (j/json-true))
+                                    "ct_gate_command" "make verify-aliennet")
+                                    "alien_pure_ct" a-m)
+                                    "openssl3_c11_o3" o-m))
+                             (wr (sh/write-atomic (RESULTS-PATH) (cat (j/encode-pretty doc) "\n") nil)))
+                        (if wr
+                          (progn (print (cat "[PASS] run_wl_crypto_bench (OpenSSL " ossl-ver "): 5-round 8/8 SHA-256 parity PASS; wrote aliennet_wl_crypto_results.json")) 0)
+                          (progn (print-err "[FAIL] write-atomic failed for aliennet_wl_crypto_results.json") 1))))))))))))))
+
+(def- has-check ((args (list str))) -> bool
+  (if (null args) nil (or (equal (car args) "--check") (has-check (cdr args)))))
+
+(def xa-cli-main () -> i64 (!exec !fs !fs-ro !io !try)
+  (if (has-check (cdr (sys-argv))) (run-check) (run-bench)))

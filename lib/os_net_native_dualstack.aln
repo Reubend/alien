@@ -868,12 +868,9 @@
         (let* ((fl (lb/make-provfloor (cs/netprincipal-hwm-cls sp) (cs/netprincipal-foreign-hwm sp)
                                       (cs/netprincipal-sinks-ceil sp) src-dom))
                (ev (lb/make-loopbackevent ev-class src-dom dst-dom src-rec-id dst-rec-id
-                                          src-gen dst-gen is-dst-lsn payload fl)))
-          (match (lb/loopback-enqueue reg0 conn-id ev)
-            ((res/Err ec) (cons ds (lb/make-loopbackpubresult nil ec st reg0 nil nil nil)))
-            ((res/Ok reg1)
-             (let ((pr (lb/loopback-publish-event st reg1 conn-id sample-ms src-slot dst-slot
-                                                  src-lease dst-lease t t)))
-               (cons (ds-with-broker-lb ds (lb/loopbackpubresult-state pr)
-                                        (lb/loopbackpubresult-registry pr))
-                     pr)))))))))
+                                          src-gen dst-gen is-dst-lsn payload fl))
+               (pr (lb/loopback-enqueue-and-publish st reg0 conn-id ev sample-ms src-slot dst-slot
+                                                    src-lease dst-lease t t))
+               (st1 (lb/loopbackpubresult-state pr))
+               (reg1 (lb/loopbackpubresult-registry pr)))
+          (cons (if (and (eq st1 st) (eq reg1 reg0)) ds (ds-with-broker-lb ds st1 reg1)) pr))))))

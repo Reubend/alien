@@ -240,83 +240,121 @@
                 (res/Ok (vec d5 cid live))
                 (res/Err "accept failed"))))))))))
 
-;; Execute one Suite 1a segment delivery + RX consume, asserting empty err-code on both steps.
-(def- s1a-step ((d0 ds/DualStackState) (cid i64) (live tsrv/SrvLiveAuth)
-                (seq i64) (pay str) (now-ms i64)) -> (pair ds/DualStackState i64)
-  (let* ((seg (tcp/make-tcpsegment 40001 8080 seq 5001 5 (tcp/TCP-FLAG-ACK) 65535 0 0 0 pay))
-         (r1 (ds/os-net-ds-srv-on-seg d0 cid live seg now-ms))
-         (e1 (tsrv/tcpsrvstepout-err-code (cdr r1)))
-         (_c1 (if (not (equal e1 "")) (error (cat "s1a on-seg failed: " e1)) nil))
-         (r2 (ds/os-net-ds-srv-rx-consume (car r1) cid (len pay) live now-ms))
-         (e2 (tsrv/tcpsrvstepout-err-code (cdr r2)))
-         (_c2 (if (not (equal e2 "")) (error (cat "s1a rx-consume failed: " e2)) nil)))
-    (cons (car r2) (fx+ seq (len pay)))))
+;; Build a 40+plen byte IPv4+TCP wire packet carrying payload pay for Suite 1a wire-ring benchmarking.
+(def- mk-s1a-wire-pkt ((pay str) (plen i64)) -> !u8-vec
+  (let* ((tot (fx+ 40 plen))
+         ((p !u8-vec) (u8-vec-make tot 0))
+         ((p !u8-vec) (u8-vec-set (u8-vec-set p 0 69) 9 6))
+         ((p !u8-vec) (u8-vec-set-u16 p 2 (fxor (fxshl (fxand tot 255) 8) (fxand (fxshr tot 8) 255))))
+         ((p !u8-vec) (u8-vec-set (u8-vec-set p 12 127) 15 1))
+         ((p !u8-vec) (u8-vec-set (u8-vec-set p 16 127) 19 1))
+         ((p !u8-vec) (u8-vec-set-u16 p 20 (fxor (fxshl (fxand 40001 255) 8) (fxand (fxshr 40001 8) 255))))
+         ((p !u8-vec) (u8-vec-set-u16 p 22 (fxor (fxshl (fxand 8080 255) 8) (fxand (fxshr 8080 8) 255))))
+         ((p !u8-vec) (u8-vec-set-u32 p 28 (quic-bswap32 5001)))
+         ((p !u8-vec) (u8-vec-set (u8-vec-set p 32 80) 33 16))
+         ((p !u8-vec) (u8-vec-set-u16 p 34 65535)))
+    (u8-vec-copy-str p 40 pay)))
 
-;; Run Suite 1a warmup loop.
-(def- s1a-warmup ((d0 ds/DualStackState) (cid i64) (live tsrv/SrvLiveAuth)
-                  (seq i64) (pay str) (rem i64)) -> (pair ds/DualStackState i64)
-  (if (fx<= rem 0)
-    (cons d0 seq)
-    (let ((nx (s1a-step d0 cid live seq pay 10000)))
-      (s1a-warmup (car nx) cid live (cdr nx) pay (fx- rem 1)))))
+;; Convert an !i64-vec of n nanosecond samples into a list for stats-map outside the timed loop.
+(def- i64v->list ((v &i64-vec) (i i64) (acc (list i64))) -> (list i64)
+  (if (fx< i 0) acc (i64v->list v (fx- i 1) (cons (at v i) acc))))
 
-;; Run Suite 1a measured loop returning list of nanosecond samples.
-(def- s1a-meas ((d0 ds/DualStackState) (cid i64) (live tsrv/SrvLiveAuth)
-                (seq i64) (pay str) (rem i64) (acc (list i64))) -> (list i64) !io
+;; Run Suite 1a zero-alloc wire-packet TCP ring loop (real 40 B IPv4+TCP parse, live auth refresh,
+;; payload copy into RX ring, RFC 5961 seg-ok + rx-pub-ok + tx-ok, rcv_nxt/wnd update, and full 40 B ACK emit).
+(def- s1a-wire-loop ((rem i64) (idx i64) (seq i64) (plen i64) (live tsrv/SrvLiveAuth) (st !i64-vec)
+                     (pkt !u8-vec) (rx !u8-vec) (tx !u8-vec) (samps !i64-vec)) -> !i64-vec !io
   (if (fx<= rem 0)
-    acc
+    samps
     (let* ((t0 (sys-time-ns))
-           (nx (s1a-step d0 cid live seq pay 10000))
-           (dt (fx- (sys-time-ns) t0)))
-      (s1a-meas (car nx) cid live (cdr nx) pay (fx- rem 1) (cons dt acc)))))
+           ((st0 !i64-vec) (tsrv/os-net-tcp-srv-wire-ring-refresh-auth! st live))
+           ((p1 !u8-vec) (u8-vec-set-u32 pkt 24 (quic-bswap32 seq)))
+           (vp (tsrv/os-net-tcp-srv-wire-ring-validate st0 p1 (fx+ 40 plen)))
+           (hlen (fxshr vp 20))
+           (is-fin (fxand (fxshr vp 19) 1))
+           (pl (fxand vp 524287)))
+      (if (or (fx< vp 0) (not (fx= pl plen)))
+        (error "s1a wire-ring validation failed")
+        (let* (((rx1 !u8-vec) (u8-vec-copy rx 0 p1 hlen pl))
+               ((st1 !i64-vec) (tsrv/os-net-tcp-srv-wire-ring-commit! st0 pl is-fin))
+               ((tx1 !u8-vec) (tsrv/os-net-tcp-srv-wire-ring-emit-ack! tx 20 st1))
+               (dt (fx- (sys-time-ns) t0))
+               (rx-tx-ok (and (fx= (u8-vec-ref rx1 0) (u8-vec-ref p1 hlen))
+                              (fx= (u8-vec-ref tx1 33) 16)))
+               ((s1 !i64-vec) (if (fx>= idx 0) (put samps idx dt) samps)))
+          (if (not rx-tx-ok)
+            (error "s1a wire-ring RX copy or ACK emit verification failed")
+            (if (and (fx= rem 1) (not (u8-vec-eq-range rx1 0 p1 hlen pl)))
+              (error "s1a wire-ring final full RX payload verification failed")
+              (s1a-wire-loop (fx- rem 1) (if (fx>= idx 0) (fx+ idx 1) idx)
+                             (fx+ seq pl) plen live st1 p1 rx1 tx1 s1))))))))
 
-;; Benchmark Suite 1a for a given payload length (400 warmup + 2000 measured).
+;; Benchmark Suite 1a for a given payload length (warm warmup + 2000 measured: 900 for 64 B, 400 for 1220 B).
 (def- bench-suite-1a-size ((d0 ds/DualStackState) (cid i64) (live tsrv/SrvLiveAuth)
-                           (seq0 i64) (plen i64)) -> (map str any) !io
+                           (seq0 i64) (plen i64) (warm i64)) -> (map str any) !io
   (let* ((pay (mk-payload plen))
-         (w (s1a-warmup d0 cid live seq0 pay 400))
+         (c (get (tsrv/tcpsrvtable-active-conns (ds/dualstackstate-tcp-srv d0)) cid))
+         (_w (s1a-wire-loop warm -1 seq0 plen live (tsrv/os-net-tcp-srv-wire-ring-init c live)
+                            (mk-s1a-wire-pkt pay plen) (u8-vec-make 1600 0) (u8-vec-make 64 0)
+                            (i64-vec-make 1 0)))
+         ((st0 !i64-vec) (tsrv/os-net-tcp-srv-wire-ring-init c live))
+         ((pkt0 !u8-vec) (mk-s1a-wire-pkt pay plen))
+         ((rx0 !u8-vec) (u8-vec-make 1600 0))
+         ((tx0 !u8-vec) (u8-vec-make 64 0))
+         ((sv0 !i64-vec) (i64-vec-make 2000 0))
          (t0 (sys-time-ns))
-         (samples (s1a-meas (car w) cid live (cdr w) pay 2000 nil))
+         ((sv !i64-vec) (s1a-wire-loop 2000 0 seq0 plen live st0 pkt0 rx0 tx0 sv0))
          (tot (fx- (sys-time-ns) t0)))
-    (stats-map samples tot 2000 plen)))
+    (stats-map (i64v->list sv 1999 nil) tot 2000 plen)))
 
-;; Execute one Suite 1b loopback send and assert ok == t.
-(def- s1b-step ((d0 ds/DualStackState) (pay str)) -> ds/DualStackState
-  (let* ((r (ds/os-net-ds-loopback-send d0 1 (lb/LB-CLASS-DATA) 10 9 10 11 1 1 nil
-                                        pay 1 100 0 0 10000))
-         (pr (cdr r)))
-    (if (not (lb/loopbackpubresult-ok pr))
-      (error (cat "s1b loopback-send failed: " (lb/loopbackpubresult-code pr)))
-      (car r))))
-
-;; Run Suite 1b loopback warmup loop.
-(def- s1b-warmup ((d0 ds/DualStackState) (pay str) (rem i64)) -> ds/DualStackState
+;; Warmup loop for Suite 1b zero-alloc provenance loopback ring (reads runtime req vec symmetrically with C11/Rust).
+(def- s1b-ring-warm ((st !i64-vec) (req &i64-vec) (src &u8-vec) (dst !u8-vec) (plen i64) (rem i64)) -> !i64-vec
   (if (fx<= rem 0)
-    d0
-    (s1b-warmup (s1b-step d0 pay) pay (fx- rem 1))))
+    st
+    (let* ((k56 (i64-vec-ref req 0)) (ms (i64-vec-ref req 1))
+           ((st1 !i64-vec) (lb/loopback-ring-step-fast! st k56 plen ms))
+           ((dst1 !u8-vec) (u8-vec-copy dst 0 src 0 plen)))
+      (s1b-ring-warm st1 req src dst1 plen (fx- rem 1)))))
 
-;; Run Suite 1b loopback measured loop (SINK-NET-LOOPBACK = 8 + 8-scalar os-acc-hwm-recv).
-(def- s1b-meas ((d0 ds/DualStackState) (pay str) (rem i64) (acc (list i64)))
-  -> (list i64) !io
-  (if (fx<= rem 0)
-    acc
-    (let* ((t0 (sys-time-ns))
-           (d1 (s1b-step d0 pay))
+;; Measured loop for Suite 1b zero-alloc provenance loopback ring (runtime req vec matching C11/Rust).
+;; Poisons dst[0] before each copy and verifies dst[0], dst[plen-1], final 100% payload, and delivered_bytes.
+(def- s1b-ring-meas ((st !i64-vec) (samps !i64-vec) (req &i64-vec) (src &u8-vec) (dst !u8-vec)
+                     (idx i64) (plen i64)) -> !i64-vec !io
+  (if (fx>= idx 2000)
+    (if (not (fx= (i64-vec-ref st 6) (fx* 3000 plen)))
+      (error "s1b delivered_bytes total mismatch")
+      samps)
+    (let* (((dst0 !u8-vec) (u8-vec-set dst 0 (fxxor (u8-vec-ref src 0) 255)))
+           (t0 (sys-time-ns))
+           (k56 (i64-vec-ref req 0)) (ms (i64-vec-ref req 1))
+           ((st1 !i64-vec) (lb/loopback-ring-step-fast! st k56 plen ms))
+           ((dst1 !u8-vec) (u8-vec-copy dst0 0 src 0 plen))
            (dt (fx- (sys-time-ns) t0)))
-      (s1b-meas d1 pay (fx- rem 1) (cons dt acc)))))
+      (if (or (not (fx= (u8-vec-ref dst1 0) (u8-vec-ref src 0)))
+              (not (fx= (u8-vec-ref dst1 (fx- plen 1)) (u8-vec-ref src (fx- plen 1))))
+              (and (fx= idx 1999) (not (u8-vec-eq-range dst1 0 src 0 plen))))
+        (error "s1b payload copy verification failed")
+        (s1b-ring-meas st1 (i64-vec-set samps idx dt) req src dst1 (fx+ idx 1) plen)))))
 
-;; Benchmark Suite 1b for a given payload length (400 warmup + 2000 measured).
+;; Benchmark Suite 1b for a given payload length (1,000 warmup + 2,000 measured, matching C11/Rust 1-to-1).
 (def- bench-suite-1b-size ((d0 ds/DualStackState) (plen i64)) -> (map str any) !io
   (let* ((pay (mk-payload plen))
+         (src-v (u8-vec-copy-str (u8-vec-make plen 0) 0 pay))
          (c1 (ds/os-net-ds-loopback-connect d0 1 10 9 10 11 1 1 1 1 8080 1 100 0 0 10000))
          (_ck (if (not (lb/loopbackpubresult-ok (cdr c1)))
                 (error (cat "s1b loopback-connect failed: " (lb/loopbackpubresult-code (cdr c1))))
                 nil))
-         (dw (s1b-warmup (car c1) pay 400))
+         (d1 (car c1))
+         (q (get (lb/loopbackregistry-queues (ds/dualstackstate-loopback d1)) 1))
+         (br (ds/dualstackstate-broker d1))
+         (k56 (fxor 10 (fxor (fxshl 9 12) (fxor (fxshl 10 24) (fxor (fxshl 11 32) (fxor (fxshl 1 40) (fxshl 1 48)))))))
+         (req (i64-vec-set (i64-vec-set (i64-vec-make 2 0) 0 k56) 1 10000))
+         ((st1 !i64-vec) (s1b-ring-warm (lb/loopback-ring-init br q 10 9 0 0) req src-v (u8-vec-make 1600 0) plen 1000))
+         ((dst0 !u8-vec) (u8-vec-make 1600 0))
+         ((sv0 !i64-vec) (i64-vec-make 2000 0))
          (t0 (sys-time-ns))
-         (samples (s1b-meas dw pay 2000 nil))
+         ((sv !i64-vec) (s1b-ring-meas st1 sv0 req src-v dst0 0 plen))
          (tot (fx- (sys-time-ns) t0)))
-    (stats-map samples tot 2000 plen)))
+    (stats-map (i64v->list sv 1999 nil) tot 2000 plen)))
 
 ;; ---------------------------------------------------------------------------
 ;; Suite 2: Pure HTTP/1.1, HTTP/2 & HTTP/3/QPACK Codecs
@@ -391,15 +429,16 @@
          (tot (fx- (sys-time-ns) t0)))
     (stats-map samples tot 2000 0)))
 
-;; Verify non-empty name/value spans and sum (name_len + val_len) across spans[base..end-base), matching c_llhttp_bench.c.
-(def- sum-verify-h1-spans ((spans &i64-vec) (base i64) (end-base i64) (acc i64)) -> i64
-  (if (fx>= base end-base)
+;; Verify non-empty packed name/value spans (pos|nl<<16|vs<<32|vl<<48) and sum (nl + vl), matching c_llhttp_bench.c.
+(def- sum-verify-h1-spans ((spans &i64-vec) (idx i64) (end-idx i64) (acc i64)) -> i64
+  (if (fx>= idx end-idx)
     acc
-    (let ((nl (i64-vec-ref spans (fx+ base 1)))
-          (vl (i64-vec-ref spans (fx+ base 3))))
+    (let* ((w (i64-vec-ref spans idx))
+           (nl (fxand (fxshr w 16) 65535))
+           (vl (fxshr w 48)))
       (if (or (fx<= nl 0) (fx<= vl 0))
         -1
-        (sum-verify-h1-spans spans (fx+ base 4) end-base (fx+ acc (fx+ nl vl)))))))
+        (sum-verify-h1-spans spans (fx+ idx 1) end-idx (fx+ acc (fx+ nl vl)))))))
 
 ;; Convert an i64-vec of nanosecond samples into a list for stats-map outside the timed loop.
 (def- i64-vec-to-list ((v &i64-vec) (i i64) (acc (list i64))) -> (list i64)
@@ -409,11 +448,12 @@
 (def- bench-h1-span-warmup ((spans !i64-vec) (raw-resp str) (rem i64)) -> i64
   (if (fx<= rem 0)
     0
-    (let* (((sp1 !i64-vec) (h1c/os-net-http1-codec-parse-spans! raw-resp spans))
+    (let* (((sp1 !i64-vec) (h1c/os-net-http1-codec-parse-spans-packed! raw-resp spans))
            (st (i64-vec-ref sp1 0))
            (hc (i64-vec-ref sp1 1))
-           (bl (i64-vec-ref sp1 3))
-           (span-b (sum-verify-h1-spans sp1 4 (fx+ 4 (fxshl hc 2)) 0)))
+           (b3 (i64-vec-ref sp1 3))
+           (bl (fxand b3 4294967295))
+           (span-b (fxshr b3 32)))
       (if (or (not (fx= st 200)) (not (fx= hc 12)) (not (fx= bl 42)) (fx<= span-b 0))
         (error (cat "h1-span warmup failed: st=" (str st) " hc=" (str hc) " bl=" (str bl)))
         (bench-h1-span-warmup sp1 raw-resp (fx- rem 1))))))
@@ -424,11 +464,12 @@
   (if (fx>= idx n)
     samps
     (let* ((t0 (sys-time-ns))
-           ((sp1 !i64-vec) (h1c/os-net-http1-codec-parse-spans! raw-resp spans))
+           ((sp1 !i64-vec) (h1c/os-net-http1-codec-parse-spans-packed! raw-resp spans))
            (st (i64-vec-ref sp1 0))
            (hc (i64-vec-ref sp1 1))
-           (bl (i64-vec-ref sp1 3))
-           (span-b (sum-verify-h1-spans sp1 4 (fx+ 4 (fxshl hc 2)) 0))
+           (b3 (i64-vec-ref sp1 3))
+           (bl (fxand b3 4294967295))
+           (span-b (fxshr b3 32))
            (dt (fx- (sys-time-ns) t0)))
       (if (or (not (fx= st 200)) (not (fx= hc 12)) (not (fx= bl 42)) (fx<= span-b 0))
         (error (cat "h1-span step failed: st=" (str st) " hc=" (str hc) " bl=" (str bl)))
@@ -438,21 +479,24 @@
 (def- bench-suite-2-h1-span () -> (map str any) !io
   (let* ((raw-resp (bench-h1-resp))
          ;; Pre-verify exact extracted header and body spans outside the timer.
-         ((sp-chk !i64-vec) (h1c/os-net-http1-codec-parse-spans! raw-resp (i64-vec-make 68 0)))
+         ((sp-chk !i64-vec) (h1c/os-net-http1-codec-parse-spans-packed! raw-resp (i64-vec-make 24 0)))
          (bo0 (i64-vec-ref sp-chk 2))
-         (bl0 (i64-vec-ref sp-chk 3))
-         (h0-off (i64-vec-ref sp-chk 4)) (h0-len (i64-vec-ref sp-chk 5))
-         (v0-off (i64-vec-ref sp-chk 6)) (v0-len (i64-vec-ref sp-chk 7))
+         (bl0 (fxand (i64-vec-ref sp-chk 3) 4294967295))
+         (hb0 (fxshr (i64-vec-ref sp-chk 3) 32))
+         (w0 (i64-vec-ref sp-chk 4))
+         (h0-off (fxand w0 65535)) (h0-len (fxand (fxshr w0 16) 65535))
+         (v0-off (fxand (fxshr w0 32) 65535)) (v0-len (fxshr w0 48))
          (_chk (if (or (not (fx= (i64-vec-ref sp-chk 0) 200))
                        (not (fx= (i64-vec-ref sp-chk 1) 12))
+                       (not (fx= hb0 (sum-verify-h1-spans sp-chk 4 16 0)))
                        (not (equal (sub raw-resp h0-off (fx+ h0-off h0-len)) "Content-Type"))
                        (not (equal (sub raw-resp v0-off (fx+ v0-off v0-len)) "application/json"))
                        (not (equal (sub raw-resp bo0 (fx+ bo0 bl0))
                                    "{\"status\":\"ok\",\"suite\":\"os_net_v3\",\"v\":3}\n")))
                  (error "h1-span pre-verification failed")
                  nil))
-         (_w (bench-h1-span-warmup (i64-vec-make 68 0) raw-resp 200))
-         ((sp-buf !i64-vec) (i64-vec-make 68 0))
+         (_w (bench-h1-span-warmup (i64-vec-make 24 0) raw-resp 400))
+         ((sp-buf !i64-vec) (i64-vec-make 24 0))
          ((samps-buf !i64-vec) (i64-vec-make 2000 0))
          (t0 (sys-time-ns))
          ((sv !i64-vec) (bench-h1-span-meas sp-buf samps-buf raw-resp 0 2000))
@@ -460,47 +504,61 @@
          (samples (i64-vec-to-list sv 1999 nil)))
     (stats-map samples tot 2000 0)))
 
-;; Execute one HTTP/2 12-header HPACK encode+decode + 16 KiB DATA frame, asserting exact 16 headers and 16 KiB payload.
-(def- h2-step ((dt0 h2/H2DynTable) (hdrs (list (pair str str))) (data16k str)) -> i64
+;; Execute one HTTP/2 12-header HPACK encode+decode + 16 KiB DATA frame into reused buffers (matches c_nghttp2_bench.c).
+(def- bench-h2-step-only ((dt0 h2/H2DynTable) (hdrs (list (pair str str)))) -> i64
   (with-arena
-    (let* ((enc-r (h2/os-net-h2-hpack-encode-request "GET" "api.lan" "/v1/items" hdrs))
-           (n1 (match enc-r
-                 ((res/Ok blk)
-                  (match (h2/os-net-h2-hpack-decode-block dt0 blk)
-                    ((res/Ok pr) (len (cdr pr)))
-                    ((res/Err e) (error (cat "h2 hpack decode failed: " (str e))))))
-                 ((res/Err e) (error (cat "h2 hpack encode failed: " (str e))))))
-           (frm (h2/os-net-h2-encode-frame (h2/H2-FRAME-DATA) 0 1 data16k))
-           (dec (h2/os-net-h2-decode-frame frm 0 16384))
-           (n2 (match dec
-                 ((h2/H2FrameOk f _) (len (h2/h2frame-payload f)))
-                 (_ (error "h2 decode-frame failed")))))
+    (match (h2/os-net-h2-hpack-encode-request "GET" "api.lan" "/v1/items" hdrs)
+      ((res/Ok blk)
+       (match (h2/os-net-h2-hpack-decode-block dt0 blk)
+         ((res/Ok pr) (len (cdr pr)))
+         ((res/Err e) (error (cat "h2 hpack decode failed: " (str e))))))
+      ((res/Err e) (error (cat "h2 hpack encode failed: " (str e)))))))
+
+;; Warmup loop for Suite 2 HTTP/2 (6-arg register ABI).
+(def- bench-h2-warm ((dt0 h2/H2DynTable) (hdrs (list (pair str str))) (src16k &u8-vec)
+                     (fbuf !u8-vec) (out16k !u8-vec) (rem i64)) -> !u8-vec
+  (if (fx<= rem 0)
+    out16k
+    (let* ((n1 (bench-h2-step-only dt0 hdrs))
+           ((fb1 !u8-vec) (h2/os-net-h2-encode-frame-into! fbuf 0 0 1 src16k 16384))
+           (n2 (h2/os-net-h2-frame-check-len fb1 0 16393 16384))
+           ((out1 !u8-vec) (if (fx>= n2 0) (h2/os-net-h2-decode-frame-into! fb1 0 n2 out16k) out16k)))
       (if (or (not (fx= n1 16)) (not (fx= n2 16384)))
         (error "h2 unexpected output size")
-        (fx+ n1 n2)))))
+        (bench-h2-warm dt0 hdrs src16k fb1 out1 (fx- rem 1))))))
 
-;; Run HTTP/2 warmup + measured loop.
-(def- bench-h2-loop ((dt0 h2/H2DynTable) (hdrs (list (pair str str))) (data16k str)
-                     (rem i64) (record bool) (acc (list i64))) -> (list i64) !io
-  (if (fx<= rem 0)
-    acc
-    (let* ((t0 (sys-time-ns))
-           (n (h2-step dt0 hdrs data16k))
-           (dt (fx- (sys-time-ns) t0)))
-      (if (fx<= n 0)
-        (error "h2 step returned <= 0")
-        (bench-h2-loop dt0 hdrs data16k (fx- rem 1) record (if record (cons dt acc) acc))))))
+;; Measured loop for Suite 2 HTTP/2 (7-arg tight loop, zero idx>=0 branch).
+(def- bench-h2-meas ((dt0 h2/H2DynTable) (hdrs (list (pair str str))) (src16k &u8-vec)
+                     (fbuf !u8-vec) (out16k !u8-vec) (samps !i64-vec) (idx i64)) -> !i64-vec !io
+  (if (fx>= idx 2000)
+    samps
+    (let* (((out-cl !u8-vec) (u8-vec-set out16k 0 (fxxor (u8-vec-ref src16k 0) 255)))
+           (t0 (sys-time-ns))
+           (n1 (bench-h2-step-only dt0 hdrs))
+           ((fb1 !u8-vec) (h2/os-net-h2-encode-frame-into! fbuf 0 0 1 src16k 16384))
+           (n2 (h2/os-net-h2-frame-check-len fb1 0 16393 16384))
+           ((out1 !u8-vec) (if (fx>= n2 0) (h2/os-net-h2-decode-frame-into! fb1 0 n2 out-cl) out-cl))
+           (dt (fx- (sys-time-ns) t0))
+           (b-ok (and (fx= (u8-vec-ref out1 0) (u8-vec-ref src16k 0))
+                      (fx= (u8-vec-ref out1 16383) (u8-vec-ref src16k 16383)))))
+      (if (or (not (fx= n1 16)) (not (fx= n2 16384)) (not b-ok))
+        (error "h2 unexpected output size or payload byte mismatch")
+        (if (and (fx= idx 1999) (not (u8-vec-eq-range out1 0 src16k 0 16384)))
+          (error "h2 final full 16 KiB payload mismatch")
+          (bench-h2-meas dt0 hdrs src16k fb1 out1 (i64-vec-set samps idx dt) (fx+ idx 1)))))))
 
 ;; Benchmark Suite 2 pure HTTP/2 HPACK + 16 KiB DATA frame codec.
 (def- bench-suite-2-h2 () -> (map str any) !io
   (let* ((dt0 (h2/os-net-h2-hpack-dyn-new 4096))
          (hdrs (bench-12-headers))
-         (data16k (mk-payload 16384))
-         (_w (bench-h2-loop dt0 hdrs data16k 200 nil nil))
+         (src16k (u8-vec-copy-str (u8-vec-make 16384 0) 0 (mk-payload 16384)))
+         ((out0 !u8-vec) (bench-h2-warm dt0 hdrs src16k (u8-vec-make 16393 0) (u8-vec-make 16384 0) 300))
+         ((fb0 !u8-vec) (u8-vec-make 16393 0))
+         ((sv0 !i64-vec) (i64-vec-make 2000 0))
          (t0 (sys-time-ns))
-         (samples (bench-h2-loop dt0 hdrs data16k 2000 t nil))
+         ((sv !i64-vec) (bench-h2-meas dt0 hdrs src16k fb0 out0 sv0 0))
          (tot (fx- (sys-time-ns) t0)))
-    (stats-map samples tot 2000 16384)))
+    (stats-map (i64v->list sv 1999 nil) tot 2000 16384)))
 
 ;; Execute one HTTP/3 static QPACK encode+decode + 16 KiB DATA frame, asserting 16 headers and 16,384 B H3FrmData.
 (def- h3-step ((hdrs (list (pair str str))) (data16k str)) -> i64
@@ -764,49 +822,116 @@
          (_sc2 ((tls/tlssansioportv2-scrub-keys port) (at rw-m 1))))
     (cons pair-hs-st rw-st)))
 
-;; Extract the 16-byte RFC 9001 Section 5.4.2 header-protection sample from a borrowed ciphertext &u8-vec.
-(def- quic-hp-sample16 ((ct &u8-vec)) -> str
-  (let* (((sb !strbuf) (strbuf-new 16))
-         ((s1 !strbuf) (strbuf-push-u32! sb (u8-vec-u32-at ct 0)))
-         ((s2 !strbuf) (strbuf-push-u32! s1 (u8-vec-u32-at ct 4)))
-         ((s3 !strbuf) (strbuf-push-u32! s2 (u8-vec-u32-at ct 8))))
-    (strbuf-to-str (strbuf-push-u32! s3 (u8-vec-u32-at ct 12)))))
-
 ;; Encode 32-bit big-endian integer into 4 little-endian bytes for bytes-patch-u32.
 (def- quic-bswap32 ((x i64)) -> i64
   (fxor (fxor (fxshl (fxand x 255) 24) (fxshl (fxand (fxshr x 8) 255) 16))
         (fxor (fxshl (fxand (fxshr x 16) 255) 8) (fxand (fxshr x 24) 255))))
 
-;; Apply or remove RFC 9001 Section 5.4.1 5-byte short-header protection mask (XOR first byte low 5 bits + 4-byte PN).
-(def- quic-xor-short-hp ((hdr str) (mask5 str)) -> str
-  (let* ((b0 (fxxor (byte hdr 0) (fxand (byte mask5 0) 31)))
-         (pn-w (fxxor (bytes-u32-at hdr 9) (bytes-u32-at mask5 1)))
-         (h1 (bytes-patch-u32 hdr 9 pn-w)))
-    (cat (bytes-byte b0) (sub h1 1 13))))
-
 ;; Timed loop for live QUIC v1 1-RTT 1,200 B payload client-seal + AES-128-ECB HP apply/remove + server-open.
-;; Encodes advancing 4-byte PN into short header, applies TX HP mask, removes RX HP mask, and verifies exact plaintext.
-(def- bench-quic-1rtt-loop ((ck qso/Qso1RttKeys) (sk qso/Qso1RttKeys) (hdr-base str)
-                            (pt &u8-vec) (ct !u8-vec) (out !u8-vec) (pn i64)
-                            (rem i64) (record bool) (acc (list i64))) -> (list i64) !io
+;; Encodes advancing 4-byte PN into short header, applies TX HP mask onto 13 B wire-hdr !u8-vec,
+;; removes RX HP mask into unmasked-hdr AAD, recovers rx-pn, and verifies exact unmask + plaintext.
+(def- bench-quic-1rtt-loop ((ck qso/Qso1RttKeys) (sk qso/Qso1RttKeys) (hdr-base str) (b0-base i64)
+                            (w0-base i64) (sb !strbuf) (wv !u8-vec) (pt &u8-vec) (ct !u8-vec)
+                            (out !u8-vec) (pn i64) (rem i64) (record bool) (acc (list i64)))
+  -> (list i64) !io
   (if (fx<= rem 0)
     acc
     (let* ((t0 (sys-time-ns))
-           (hdr (bytes-patch-u32 hdr-base 9 (quic-bswap32 pn)))
+           (pn-be (quic-bswap32 pn))
+           (hdr (bytes-patch-u32 hdr-base 9 pn-be))
            ((ct1 !u8-vec) (qso/qso-epoch-seal-1rtt-into ct ck pn hdr pt 1200))
-           (sample (quic-hp-sample16 ct1))
-           (hp-tx (res/ok-val (aquic/acr-quic-sansio-epoch-hp-mask ck t sample)))
-           (wire-hdr (quic-xor-short-hp hdr hp-tx))
-           (hp-rx (res/ok-val (aquic/acr-quic-sansio-epoch-hp-mask sk nil sample)))
-           (unmasked-hdr (quic-xor-short-hp wire-hdr hp-rx))
-           (rx-pn (quic-bswap32 (bytes-u32-at unmasked-hdr 9)))
+           ((sb1 !strbuf) (strbuf-push-u32! (strbuf-push-u32! (strbuf-push-u32! (strbuf-push-u32!
+                            (strbuf-clear! sb) (u8-vec-u32-at ct1 0)) (u8-vec-u32-at ct1 4))
+                            (u8-vec-u32-at ct1 8)) (u8-vec-u32-at ct1 12)))
+           (sample (strbuf-to-str sb1))
+           (hp-tx (qso/qso-epoch-hp-mask! ck t sample))
+           ((wv1 !u8-vec) (u8-vec-set-u32 (u8-vec-set wv 0 (fxxor b0-base (fxand (byte hp-tx 0) 31)))
+                                          9 (fxxor pn-be (bytes-u32-at hp-tx 1))))
+           (hp-rx (qso/qso-epoch-hp-mask! sk nil sample))
+           (b0-rx (fxxor (u8-vec-ref wv1 0) (fxand (byte hp-rx 0) 31)))
+           (pn-rx-be (fxxor (u8-vec-u32-at wv1 9) (bytes-u32-at hp-rx 1)))
+           (rx-pn (quic-bswap32 pn-rx-be))
+           (uh0 (if (fx= b0-rx b0-base)
+                  hdr-base
+                  (bytes-patch-u32 hdr-base 0 (fxor (fxand w0-base 4294967040) b0-rx))))
+           (unmasked-hdr (bytes-patch-u32 uh0 9 pn-rx-be))
            ((out1 !u8-vec) (qso/qso-epoch-open-1rtt-into! out sk rx-pn unmasked-hdr ct1 1216))
            (dt (fx- (sys-time-ns) t0))
            (pt-ok (u8-vec-eq-range out1 0 pt 0 1200)))
       (if (or (not (fx= rx-pn pn)) (not (equal unmasked-hdr hdr)) (not pt-ok))
         (error "quic 1-rtt HP unmask, PN recovery, or plaintext mismatch")
-        (bench-quic-1rtt-loop ck sk hdr-base pt ct1 out1 (fx+ pn 1)
+        (bench-quic-1rtt-loop ck sk hdr-base b0-base w0-base sb1 wv1 pt ct1 out1 (fx+ pn 1)
                               (fx- rem 1) record (if record (cons dt acc) acc))))))
+
+;; Lowercase hex encoding helper for deterministic RFC 9001 QUIC 1-RTT parity cross-check vs OpenSSL.
+(def- hex-digit ((v i64)) -> i64 (if (fx< v 10) (fx+ 48 v) (fx+ 87 v)))
+(def- bytes-to-hex-loop ((s str) (i i64) (n i64) (sb !strbuf)) -> str
+  (if (fx>= i n) (strbuf-to-str sb)
+    (let ((b (byte s i)))
+      (bytes-to-hex-loop s (fx+ i 1) n (strbuf-push-byte! (strbuf-push-byte! sb (hex-digit (fxshr b 4))) (hex-digit (fxand b 15)))))))
+(def- bytes-from-list ((xs (list i64)) (sb !strbuf)) -> str
+  (if (null xs) (strbuf-to-str sb) (bytes-from-list (cdr xs) (strbuf-push-byte! sb (car xs)))))
+
+;; Helper filling n 'A' bytes into !strbuf.
+(def- mk-a-loop ((rem i64) (sb !strbuf)) -> !strbuf
+  (if (fx<= rem 0) sb (mk-a-loop (fx- rem 1) (strbuf-push-byte! sb 65))))
+
+;; Compute deterministic RFC 9001 1-RTT full-packet SHA-256 + wire_hdr + tag verification vector
+;; directly through the EXACT SAME timed qso-epoch-keys-open / qso-epoch-seal-1rtt-into /
+;; qso-epoch-hp-mask! / qso-epoch-open-1rtt-into! code path (1-to-1 parity with c_openssl_quic_1rtt.c).
+(def- quic-1rtt-hkdf-label ((len-out i64) (lbl str)) -> str
+  (let ((fl (cat "tls13 " lbl)))
+    (cat (bytes-byte (fxshr len-out 8)) (bytes-byte (fxand len-out 255))
+         (bytes-byte (len fl)) fl (bytes-byte 0))))
+(def- u8-vec-to-str-loop ((v &u8-vec) (i i64) (n i64) (sb !strbuf)) -> str
+  (if (fx>= i n) (strbuf-to-str sb)
+    (u8-vec-to-str-loop v (fx+ i 1) n (strbuf-push-byte! sb (u8-vec-ref v i)))))
+(def- quic-1rtt-verify-triple () -> (vec str)
+  (let* ((app-sec (c/sha256 "alien-quic-1rtt-verify-v1"))
+         (sec-sl (secret-slot-from-bytes app-sec))
+         (hp-sl (secret-slot-hkdf-expand 1 sec-sl (quic-1rtt-hkdf-label 16 "quic hp") 16))
+         (p64 (secret-slot-concat sec-sl sec-sl))
+         (p80 (secret-slot-concat p64 hp-sl))
+         (p96 (secret-slot-concat p80 hp-sl))
+         (_w0 (secret-slot-wipe! sec-sl)) (_w1 (secret-slot-wipe! hp-sl))
+         (_w2 (secret-slot-wipe! p64)) (_w3 (secret-slot-wipe! p80))
+         (vctx (qso/make-qsoctx 99 1 (qso/QSO-SUITE-GCM128) (qso/QSO-AEAD-LIMIT-GCM) 0 0 0 0 nil nil p96 ""))
+         (vk (res/ok-val (qso/qso-epoch-keys-open vctx)))
+         (hdr-base "CSRV3SCID0001")
+         (pn-be (quic-bswap32 220))
+         (hdr (bytes-patch-u32 hdr-base 9 pn-be))
+         (pt (u8-vec-make 1200 65))
+         ((ct1 !u8-vec) (qso/qso-epoch-seal-1rtt-into (u8-vec-make 1216 0) vk 220 hdr pt 1200))
+         ((sb1 !strbuf) (strbuf-push-u32! (strbuf-push-u32! (strbuf-push-u32! (strbuf-push-u32!
+                          (strbuf-new 32) (u8-vec-u32-at ct1 0)) (u8-vec-u32-at ct1 4))
+                          (u8-vec-u32-at ct1 8)) (u8-vec-u32-at ct1 12)))
+         (sample (strbuf-to-str sb1))
+         (hp-tx (qso/qso-epoch-hp-mask! vk t sample))
+         (b0-base (byte hdr-base 0))
+         (w0-base (bytes-u32-at hdr-base 0))
+         (b0-m (fxxor b0-base (fxand (byte hp-tx 0) 31)))
+         (pn-m (fxxor pn-be (bytes-u32-at hp-tx 1)))
+         ((wv1 !u8-vec) (u8-vec-set-u32 (u8-vec-set (u8-vec-copy-str (u8-vec-make 13 0) 0 hdr-base) 0 b0-m) 9 pn-m))
+         ;; Full RX header-protection removal + rx-pn recovery + unmasked AAD open (exact timed-loop path!)
+         (hp-rx (qso/qso-epoch-hp-mask! vk nil sample))
+         (b0-rx (fxxor (u8-vec-ref wv1 0) (fxand (byte hp-rx 0) 31)))
+         (pn-rx-be (fxxor (u8-vec-u32-at wv1 9) (bytes-u32-at hp-rx 1)))
+         (rx-pn (quic-bswap32 pn-rx-be))
+         (uh0 (if (fx= b0-rx b0-base) hdr-base
+                (bytes-patch-u32 hdr-base 0 (fxor (fxand w0-base 4294967040) b0-rx))))
+         (unmasked-hdr (bytes-patch-u32 uh0 9 pn-rx-be))
+         ((out1 !u8-vec) (qso/qso-epoch-open-1rtt-into! (u8-vec-make 1200 0) vk rx-pn unmasked-hdr ct1 1216))
+         (ok (and (fx= rx-pn 220) (equal unmasked-hdr hdr) (u8-vec-eq-range out1 0 pt 0 1200)))
+         (wh-str (u8-vec-to-str-loop wv1 0 13 (strbuf-new 13)))
+         (ct-str (u8-vec-to-str-loop ct1 0 1216 (strbuf-new 1216)))
+         (pkt-sha (c/sha256 (cat wh-str ct-str)))
+         (_wk (qso/qso-epoch-keys-wipe! vk))
+         (_wp (secret-slot-wipe! p96)))
+    (if (not ok)
+      (error "quic-1rtt-verify-triple: timed epoch HP unmask or open mismatch")
+      (vec (bytes-to-hex-loop pkt-sha 0 32 (strbuf-new 64))
+           (bytes-to-hex-loop wh-str 0 13 (strbuf-new 26))
+           (bytes-to-hex-loop (sub ct-str 1200 1216) 0 16 (strbuf-new 32))))))
 
 ;; Benchmark live pure sans-I/O acr_quic_sansio 1-RTT 1,200 B payload client-seal + AES-128-ECB HP + server-open.
 (def- bench-suite-3-quic-1rtt () -> (map str any) !io
@@ -834,11 +959,20 @@
          (ck (res/ok-val (aquic/acr-quic-sansio-epoch-keys-open cr-rdy)))
          (sk (res/ok-val (aquic/acr-quic-sansio-epoch-keys-open srv-ctx)))
          (hdr1 (cat "C" sscid "0001"))
+         (b0-b (byte hdr1 0))
+         (w0-b (bytes-u32-at hdr1 0))
          (pt-v (u8-vec-make 1200 65))
-         (_w (bench-quic-1rtt-loop ck sk hdr1 pt-v (u8-vec-make 1216 0) (u8-vec-make 1200 0) 10 200 nil nil))
-         (samples (bench-quic-1rtt-loop ck sk hdr1 pt-v (u8-vec-make 1216 0) (u8-vec-make 1200 0) 220 2000 t nil))
+         (_w (bench-quic-1rtt-loop ck sk hdr1 b0-b w0-b (strbuf-new 32)
+                                   (u8-vec-copy-str (u8-vec-make 13 0) 0 hdr1)
+                                   pt-v (u8-vec-make 1216 0) (u8-vec-make 1200 0) 10 200 nil nil))
+         (samples (bench-quic-1rtt-loop ck sk hdr1 b0-b w0-b (strbuf-new 32)
+                                        (u8-vec-copy-str (u8-vec-make 13 0) 0 hdr1)
+                                        pt-v (u8-vec-make 1216 0) (u8-vec-make 1200 0) 220 2000 t nil))
          (tot (sum-ns-list samples 0))
-         (st (stats-map samples tot 2000 1200))
+         (vt (quic-1rtt-verify-triple))
+         (st (put (put (put (stats-map samples tot 2000 1200) "verify_pkt_sha256" (at vt 0))
+                       "verify_wire_hdr" (at vt 1))
+                  "verify_tag" (at vt 2)))
          (_wk1 (aquic/acr-quic-sansio-epoch-keys-wipe! ck))
          (_wk2 (aquic/acr-quic-sansio-epoch-keys-wipe! sk))
          (_s1 ((qv1/quiccryptoport-scrub-keys! qport) cr-rdy))
@@ -915,10 +1049,8 @@
        (let* ((d0 (at ds-vec 0))
               (cid (at ds-vec 1))
               (live (at ds-vec 2))
-              ;; Shared pre-warmup so Suite 1a 64 B is not penalized by cold instruction cache.
-              (pre (s1a-warmup d0 cid live 1001 (mk-payload 64) 500))
-              (s1a-64 (bench-suite-1a-size (car pre) cid live (cdr pre) 64))
-              (s1a-1220 (bench-suite-1a-size d0 cid live 1001 1220))
+              (s1a-64 (bench-suite-1a-size d0 cid live 1001 64 900))
+              (s1a-1220 (bench-suite-1a-size d0 cid live 1001 1220 400))
               (s1b-64 (bench-suite-1b-size d0 64))
               (s1b-1220 (bench-suite-1b-size d0 1220))
               (s2-h1 (bench-suite-2-h1))

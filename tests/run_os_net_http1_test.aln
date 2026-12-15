@@ -14,6 +14,7 @@
 (import os_net_core_pipe :as pipe)
 (import os_net_http1 :as h1)
 (import os_net_http1_codec :as h1c)
+(import os_net_h2 :as h2)
 
 ;; Assert ok is true; print [FAIL] and return nil on failure.
 (def- chk ((ok bool) (msg str) (passed bool)) -> bool !io
@@ -644,6 +645,71 @@
            (ok2 (chk (fx= (i64-vec-ref sp 0) -1) (cat "parse-spans! " (car c)) ok)))
       (test-bad-span-cases (cdr cases) ok2))))
 
+;; Regression suite covering packed span 61-bit fixnum safety (vl >= 4096 reject), special-header fallback
+;; parity (duplicate Location, Content-Encoding: identity, >18-digit CL, 2-header OWS), fast-feed empty CL
+;; + 1xx cumulative framing accounting + ext-rem=139264, and H2 zero-alloc frame-into!/check-len/decode-into!.
+(def- test-packed-span-fast-feed-and-h2-regressions () -> bool !io
+  (let* ((ok t)
+         ;; 1. Empty Content-Length MUST be rejected by fast-feed (falls back to incremental which rejects)
+         (bad-cl "HTTP/1.1 200 OK\r\nContent-Length:   \r\n\r\n")
+         (ok (chk (null (h1c/os-net-http1-codec-try-fast-feed nil nil 65536 bad-cl nil))
+                  "fast-feed rejects empty Content-Length" ok))
+         (ok (chk (err-code-p (h1/os-net-http1-parse-response-all nil nil t 65536 (h1/os-net-http1-redirect-ctx-none) bad-cl t)
+                              "ERR_NET_PROTO")
+                  "incremental parser also rejects empty Content-Length" ok))
+         ;; 2. os-net-http1-resp-new restores http-ext-rem=139264 and preserves 1xx cumulative framing
+         (p0 (h1/os-net-http1-resp-new nil nil t 65536 (h1/os-net-http1-redirect-ctx-none)))
+         (ok (chk (fx= (h1/http1respparser-http-ext-rem p0) 139264)
+                  "os-net-http1-resp-new initializes http-ext-rem=139264" ok))
+         (st-103 (h1/os-net-http1-resp-feed p0 "HTTP/1.1 103 Early Hints\r\nLink: </a.css>\r\n\r\n"))
+         (ok (chk (match st-103
+                    ((h1/Http1NeedMore p1)
+                     (match (h1/os-net-http1-resp-feed p1 "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")
+                       ((h1/Http1Complete _ body rxf _ _ _)
+                        (and (equal body "ok") (fx> rxf 50)))
+                       (_ nil)))
+                    (_ nil))
+                  "1xx followed by 200 preserves cumulative rx-framing bytes" ok))
+         ;; 3. Packed spans: 61-bit fixnum wrap protection (vl >= 4096 MUST fail closed, never wrap/smuggle!)
+         (v5000 (cat "HTTP/1.1 200 OK\r\nX-Big: " (rep-byte "a" 5000 (strbuf-new 5000)) "\r\nContent-Length: 0\r\n\r\n"))
+         (v8200 (cat "HTTP/1.1 200 OK\r\nX-Big: " (rep-byte "a" 8200 (strbuf-new 8200)) "\r\nContent-Length: 0\r\n\r\n"))
+         (cl-smug (cat "HTTP/1.1 200 OK\r\nContent-Length: " (rep-byte "0" 5000 (strbuf-new 5000)) "5\r\n\r\nhello"))
+         ((sp1 !i64-vec) (h1c/os-net-http1-codec-parse-spans-packed! v5000 (i64-vec-make 64 0)))
+         ((sp2 !i64-vec) (h1c/os-net-http1-codec-parse-spans-packed! v8200 (i64-vec-make 64 0)))
+         ((sp3 !i64-vec) (h1c/os-net-http1-codec-parse-spans-packed! cl-smug (i64-vec-make 64 0)))
+         (ok (chk (and (fx= (at sp1 0) -1) (fx= (at sp2 0) -1) (fx= (at sp3 0) -1))
+                  "parse-spans-packed! rejects vl >= 4096 fail-closed (no 61-bit fixnum wrap)" ok))
+         ;; 4. Packed spans: exact special-header fallback parity (Location, Content-Encoding: identity, >18-digit CL, 2 OWS headers)
+         ((sp-loc !i64-vec) (h1c/os-net-http1-codec-parse-spans-packed!
+                              "HTTP/1.1 302 Found\r\nLocation: /a\r\nLocation: /b\r\nContent-Length: 0\r\n\r\n"
+                              (i64-vec-make 64 0)))
+         ((sp-ce !i64-vec) (h1c/os-net-http1-codec-parse-spans-packed!
+                             "HTTP/1.1 200 OK\r\nContent-Encoding: identity\r\nContent-Length: 2\r\n\r\nok"
+                             (i64-vec-make 64 0)))
+         ((sp-cl20 !i64-vec) (h1c/os-net-http1-codec-parse-spans-packed!
+                               "HTTP/1.1 200 OK\r\nContent-Length: 00000000000000000005\r\n\r\nhello"
+                               (i64-vec-make 64 0)))
+         ((sp-ows2 !i64-vec) (h1c/os-net-http1-codec-parse-spans-packed!
+                               "HTTP/1.1 200 OK\r\nX-A:  foo  \r\nX-B:\tbar\t\r\nContent-Length: 0\r\n\r\n"
+                               (i64-vec-make 64 0)))
+         (w-xa (at sp-ows2 4)) (w-xb (at sp-ows2 5))
+         (ok (chk (and (fx= (at sp-loc 0) -1)
+                       (fx= (at sp-ce 0) 200) (fx= (fxand (at sp-ce 3) 4294967295) 2)
+                       (fx= (at sp-cl20 0) 200) (fx= (fxand (at sp-cl20 3) 4294967295) 5)
+                       (fx= (at sp-ows2 0) 200)
+                       (fx= (fxand (fxshr w-xa 48) 4095) 3)
+                       (fx= (fxand (fxshr w-xb 48) 4095) 3))
+                  "parse-spans-packed! matches unpacked reference on Location/CE/long-CL/2-header-OWS" ok))
+         ;; 5. HTTP/2 zero-alloc frame-into! / check-len / decode-into! bounds & roundtrip
+         ((pay !u8-vec) (u8-vec-copy-str (u8-vec-make 12 0) 0 "hello-h2-v3!"))
+         ((fbuf !u8-vec) (h2/os-net-h2-encode-frame-into! (u8-vec-make 21 0) 0 1 7 pay 12))
+         (chk-ok (h2/os-net-h2-frame-check-len fbuf 0 21 16384))
+         (chk-oob (h2/os-net-h2-frame-check-len fbuf 0 99 16384))
+         ((out !u8-vec) (h2/os-net-h2-decode-frame-into! fbuf 0 chk-ok (u8-vec-make 12 0)))
+         (ok (chk (and (fx= chk-ok 12) (fx= chk-oob -1) (u8-vec-eq-range out 0 pay 0 12))
+                  "os-net-h2-encode/check/decode-frame-into! roundtrip & slen>len(src) reject" ok)))
+    ok))
+
 ;; Entrypoint running all Section 6.4 and Section 13.1 item 4 HTTP/1.1 adapter tests.
 (def xa-cli-main () -> i64 !io
   (let* ((ok (test-request-construction))
@@ -651,7 +717,8 @@
          (ok (and ok (test-chunked-trailers-and-close)))
          (ok (and ok (test-candidate-redirect-and-splits)))
          (ok (and ok (test-redirect-driver-wrapper)))
-         (ok (and ok (test-zero-alloc-span-codec))))
+         (ok (and ok (test-zero-alloc-span-codec)))
+         (ok (and ok (test-packed-span-fast-feed-and-h2-regressions))))
     (if ok
       (progn (print "[PASS] os_net_http1: all Section 6.4 / 13.1 HTTP/1.1 checks passed") 0)
       (progn (print-err "[FAIL] os_net_http1: one or more checks failed") 1))))

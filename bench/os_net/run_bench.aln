@@ -322,6 +322,81 @@
                           " Pss(probe)=" (fmt-kb (mget-i64 pm "pss_kb"))))
               (vec jm sz pm))))))))
 
+;; Compute elementwise median across 3 decoded JSON benchmark maps on stat leaves (key = "ops_per_sec").
+(def- median3-stat ((a (map str any)) (b (map str any)) (c (map str any))) -> (map str any)
+  (let ((oa (mget-f64 a "ops_per_sec")) (ob (mget-f64 b "ops_per_sec")) (oc (mget-f64 c "ops_per_sec")))
+    (cond
+      ((or (and (not (f64> oa ob)) (not (f64> ob oc))) (and (not (f64> oc ob)) (not (f64> ob oa)))) b)
+      ((or (and (not (f64> ob oa)) (not (f64> oa oc))) (and (not (f64> oc oa)) (not (f64> oa ob)))) a)
+      (t c))))
+
+(def- median3-json-keys ((ks (list str)) (a (map str any)) (b (map str any)) (c (map str any))
+                         (acc (map str any))) -> (map str any)
+  (if (null ks) acc
+    (let* ((k (car ks)) (va (get-or a k nil)) (vb (get-or b k nil)) (vc (get-or c k nil))
+           (picked
+             (if (and (mapp va) (mapp vb) (mapp vc))
+               (if (or (f64> (mget-f64 va "ops_per_sec") 0.0) (f64> (mget-f64 vb "ops_per_sec") 0.0))
+                 (median3-stat va vb vc)
+                 (median3-json-keys (map-keys va) va vb vc va))
+               va)))
+      (median3-json-keys (cdr ks) a b c (put acc k picked)))))
+
+;; Count nested stats maps with valid ok_iters == iters > 0 (or -1 if any stats map fails).
+(def- json-round-count-ok-stats ((ks (list str)) (m (map str any)) (acc i64)) -> i64
+  (if (or (fx< acc 0) (null ks)) acc
+    (let* ((k (car ks)) (v (get m k)))
+      (if (mapp v)
+        (let ((here (cond
+                      ((or (has v "ok_iters") (has v "iters"))
+                       (if (and (has v "ok_iters") (stats-iters-ok-p v)
+                                (f64> (mget-f64 v "ops_per_sec") 0.0)
+                                (f64> (mget-f64 v "p50_us") 0.0)) 1 -1))
+                      ((has v "ops_per_sec")
+                       (if (and (f64> (mget-f64 v "ops_per_sec") 0.0)
+                                (f64> (mget-f64 v "p50_us") 0.0)) 1 -1))
+                      (t 0))))
+          (if (fx< here 0) -1
+            (let ((sub (json-round-count-ok-stats (map-keys v) v (fx+ acc here))))
+              (json-round-count-ok-stats (cdr ks) m sub))))
+        (json-round-count-ok-stats (cdr ks) m acc)))))
+
+;; Recursively verify every key present in ref also exists in m (rejects truncated/incomplete rounds).
+(def- json-keys-match-p ((ks (list str)) (ref (map str any)) (m (map str any))) -> bool
+  (if (null ks) t
+    (let ((k (car ks)))
+      (if (not (has m k)) nil
+        (let ((vr (get ref k)) (vm (get m k)))
+          (and (if (mapp vr) (and (mapp vm) (json-keys-match-p (map-keys vr) vr vm)) t)
+               (json-keys-match-p (cdr ks) ref m)))))))
+
+;; Run a pinned JSON benchmark binary once, decode its JSON stdout, and verify >= 1 valid stats map + optional tx_pkts.
+(def- run-pinned-once-json-checked ((taskset-p (? str)) (out str) (want-tx i64)) -> (? (map str any)) (!exec !io)
+  (let ((rr (run-cmd (pin-argv taskset-p (list out)))))
+    (if (fx= (at rr 0) 0)
+      (let ((jm (decode-json-map (at rr 1))))
+        (if (and (not (null jm))
+                 (fx> (json-round-count-ok-stats (map-keys jm) jm 0) 0)
+                 (or (fx< want-tx 0) (fx= (mget-i64 jm "tx_pkts") want-tx)))
+          jm nil))
+      nil)))
+
+;; Run a pinned JSON benchmark binary 3 times and return elementwise median across all 3 runs
+;; (enforces symmetric recursive key-schema equality across all 3 rounds; fail-closed on any error/truncation).
+(def- run-pinned-median3-checked-json ((taskset-p (? str)) (out str) (want-tx i64)) -> (? (map str any)) (!exec !io)
+  (let* ((r1 (run-pinned-once-json-checked taskset-p out want-tx))
+         (r2 (if (null r1) nil (run-pinned-once-json-checked taskset-p out want-tx)))
+         (r3 (if (null r2) nil (run-pinned-once-json-checked taskset-p out want-tx))))
+    (if (or (null r1) (null r2) (null r3)
+            (not (json-keys-match-p (map-keys r1) r1 r2))
+            (not (json-keys-match-p (map-keys r2) r2 r1))
+            (not (json-keys-match-p (map-keys r1) r1 r3))
+            (not (json-keys-match-p (map-keys r3) r3 r1)))
+      nil
+      (median3-json-keys (map-keys r1) r1 r2 r3 r1))))
+(def- run-pinned-median3-json ((taskset-p (? str)) (out str)) -> (? (map str any)) (!exec !io)
+  (run-pinned-median3-checked-json taskset-p out -1))
+
 ;; Compile and run Go net/http baseline + uniform smaps_probe (Suite 2 + Suite 4).
 (def- run-go-http ((tmp str) (go-p (? str)) (probe-bin (? str)) (taskset-p (? str)))
   -> (vec any) (!exec !io !fs-ro)
@@ -333,8 +408,7 @@
       (if (not (fx= (at cr 0) 0))
         (progn (print-err (cat "[WARN] go_http_bench build failed: " (at cr 2))) (vec nil 0 (map)))
         (let* ((sz (sh/file-size out))
-               (rr (run-cmd (pin-argv taskset-p (list out))))
-               (jm (if (fx= (at rr 0) 0) (decode-json-map (at rr 1)) nil))
+               (jm (run-pinned-median3-json taskset-p out))
                (pm (probe-binary-smaps probe-bin taskset-p out)))
           (if (null jm)
             (vec nil sz pm)
@@ -363,8 +437,7 @@
             (progn (print-err (cat "[WARN] c_openssl_bio build failed: " (at cr 2))) (vec nil 0 (map)))
             (let* ((_st (strip-bin strip-p out))
                    (sz (sh/file-size out))
-                   (rr (run-cmd (pin-argv taskset-p (list out))))
-                   (jm (if (fx= (at rr 0) 0) (decode-json-map (at rr 1)) nil))
+                   (jm (run-pinned-median3-json taskset-p out))
                    (pm (probe-binary-smaps probe-bin taskset-p out)))
               (if (null jm)
                 (vec nil sz pm)
@@ -384,20 +457,25 @@
   -> (map str any) (!exec !io !fs-ro)
   (let* ((ppr (comparator-probe-paths slug))
          (dir (find-first-existing-path (car ppr))))
-    (if (or (null gcc-p) (null dir))
-      (probe-optional-comparator id tool slug role "in-memory-codec" features artifacts)
-      (let* ((out (sh/path-join tmp id))
+    (cond
+      ((null gcc-p)
+       (progn (print (cat "[SKIP] " id ": gcc not found"))
+              (mk-row id "unavailable" role "in-memory-codec" features artifacts
+                      (put (map) "reason" "gcc not found"))))
+      ((null dir)
+       (probe-optional-comparator id tool slug role "in-memory-codec" features artifacts))
+      (t
+       (let* ((out (sh/path-join tmp id))
              (argv (cons gcc-p (build-args-fn dir out)))
              (cr (run-cmd argv)))
         (if (not (fx= (at cr 0) 0))
           (progn
-            (print-err (cat "[SKIP] " id ": build failed: " (at cr 2)))
-            (mk-row id "unavailable" role "in-memory-codec" features artifacts
+            (print-err (cat "[FAIL] " id ": build failed: " (at cr 2)))
+            (mk-row id "error" role "in-memory-codec" features artifacts
                     (put (map) "reason" (cat tool " present locally but build failed"))))
           (let* ((_st (strip-bin strip-p out))
                  (sz (sh/file-size out))
-                 (rr (run-cmd (pin-argv taskset-p (list out))))
-                 (jm (if (fx= (at rr 0) 0) (decode-json-map (at rr 1)) nil))
+                 (jm (run-pinned-median3-json taskset-p out))
                  (mm (if (null jm) (map) (mget-map jm metric-key))))
             (if (or (null jm) (not (stats-iters-ok-p mm)))
               (progn
@@ -408,7 +486,7 @@
                             " ops=" (fmt-ops (mget-f64 mm "ops_per_sec")) "/s"
                             " p50=" (fmt2 (mget-f64 mm "p50_us")) " us"))
                 (mk-row id "ok" role "in-memory-codec" features artifacts
-                        (put mm "stripped_bytes" sz))))))))))
+                        (put mm "stripped_bytes" sz)))))))))))
 
 ;; Run optional C11 -O3 -march=native llhttp HTTP/1.1 zero-alloc response parser comparator (Suite 2, ranked vs alien_os_net_http1_span_parse).
 (def- run-c-llhttp ((tmp str) (gcc-p (? str)) (strip-p (? str)) (taskset-p (? str)))
@@ -444,7 +522,7 @@
             (cat dir "/lib/nghttp2_helper.c")
             "-o" out))))
 
-;; Run optional C11 -O3 -march=native ls-qpack HTTP/3 QPACK + 16K DATA comparator (Suite 2).
+;; Run optional C11 -O3 -march=native ls-qpack HTTP/3 QPACK + 16K DATA comparator (Suite 2, standalone-codec).
 (def- run-c-lsqpack ((tmp str) (gcc-p (? str)) (strip-p (? str)) (taskset-p (? str)))
   -> (map str any) (!exec !io !fs-ro)
   (run-c-codec-bench
@@ -457,6 +535,220 @@
             "bench/os_net/baselines/c_lsqpack_bench.c"
             (cat dir "/lsqpack.c") (cat dir "/deps/xxhash/xxhash.c") "-lm" "-o" out))))
 
+;; Compile and run real lwIP 2.2.0 NO_SYS=1 userspace dual-stack TCP/IP ring baseline (Suite 1a).
+(def- run-c-lwip-ring ((tmp str) (gcc-p (? str)) (strip-p (? str)) (taskset-p (? str)))
+  -> (map str any) (!exec !io !fs-ro)
+  (let* ((ppr (comparator-probe-paths "lwip"))
+         (dir (find-first-existing-path (car ppr)))
+         (feats (list "ipv4_ipv6" "tcp_in_process_netif" "lwip_2_2_0_no_sys" "gcc_O3_march_native"))
+         (arts (list "bench/os_net/baselines/c_lwip_ring_bench.c" "lwIP")))
+    (if (or (null gcc-p) (null dir))
+      (probe-optional-comparator "c_lwip_ring" "lwIP" "lwip" "ranked-userspace" "userspace-ring" feats arts)
+      (let* ((out (sh/path-join tmp "c_lwip_ring"))
+             (argv (list gcc-p "-O3" "-march=native" "-DNDEBUG"
+                         "-Ibench/os_net/baselines/lwip_cfg" (cat "-I" dir "/src/include")
+                         "bench/os_net/baselines/c_lwip_ring_bench.c"
+                         (cat dir "/src/core/init.c") (cat dir "/src/core/def.c")
+                         (cat dir "/src/core/ip.c") (cat dir "/src/core/mem.c")
+                         (cat dir "/src/core/memp.c") (cat dir "/src/core/netif.c")
+                         (cat dir "/src/core/pbuf.c") (cat dir "/src/core/stats.c")
+                         (cat dir "/src/core/sys.c") (cat dir "/src/core/tcp.c")
+                         (cat dir "/src/core/tcp_in.c") (cat dir "/src/core/tcp_out.c")
+                         (cat dir "/src/core/timeouts.c") (cat dir "/src/core/inet_chksum.c")
+                         (cat dir "/src/core/ipv4/ip4.c") (cat dir "/src/core/ipv4/ip4_addr.c")
+                         (cat dir "/src/core/ipv4/ip4_frag.c") (cat dir "/src/core/ipv4/icmp.c")
+                         (cat dir "/src/core/ipv6/ip6.c") (cat dir "/src/core/ipv6/ip6_addr.c")
+                         (cat dir "/src/core/ipv6/ip6_frag.c") (cat dir "/src/core/ipv6/icmp6.c")
+                         (cat dir "/src/core/ipv6/nd6.c") (cat dir "/src/core/ipv6/mld6.c")
+                         "-o" out))
+             (cr (run-cmd argv)))
+        (if (not (fx= (at cr 0) 0))
+          (progn (print-err (cat "[FAIL] c_lwip_ring: build failed: " (at cr 2)))
+                 (mk-row "c_lwip_ring" "error" "ranked-userspace" "userspace-ring" feats arts
+                         (put (map) "reason" "lwIP present locally but build failed")))
+          (let* ((_st (strip-bin strip-p out))
+                 (sz (sh/file-size out))
+                 (jm (run-pinned-median3-checked-json taskset-p out 5301))
+                 (mm (if (null jm) (map) (mget-map jm "suite1a_ring"))))
+            (if (or (null jm) (not (stats-iters-ok-p (mget-map mm "seg64")))
+                    (not (stats-iters-ok-p (mget-map mm "seg1220")))
+                    (not (fx= (mget-i64 jm "tx_pkts") 5301)))
+              (progn (print-err (cat "[FAIL] c_lwip_ring: run failed or tx_pkts != 5301 (got " (str (if (null jm) -1 (mget-i64 jm "tx_pkts"))) ")"))
+                     (mk-row "c_lwip_ring" "error" "ranked-userspace" "userspace-ring" feats arts (map)))
+              (progn
+                (print (cat "[OK] c_lwip_ring: stripped=" (fmt-bytes sz)
+                            " 64B=" (fmt-ops (mget-f64 (mget-map mm "seg64") "ops_per_sec")) "/s"
+                            " 1220B=" (fmt-ops (mget-f64 (mget-map mm "seg1220") "ops_per_sec")) "/s"))
+                (mk-row "c_lwip_ring" "ok" "ranked-userspace" "userspace-ring" feats arts
+                        (put (put mm "stripped_bytes" sz) "tx_pkts" (mget-i64 jm "tx_pkts")))))))))))
+
+;; Resolve rustc or cargo path checking PATH then $HOME/.cargo/bin.
+(def- find-rust-tool ((name str)) -> (? str) (!exec !fs-ro)
+  (let ((w (sh/which name)))
+    (if (not (null w))
+      w
+      (let* ((home (sh/getenv "HOME"))
+             (p (if (and (not (null home)) (fx> (len home) 0)) (cat home "/.cargo/bin/" name) "")))
+        (if (and (fx> (len p) 0) (sh/exists-p p)) p nil)))))
+
+;; Compile and run real Rust smoltcp v0.12.0 userspace dual-stack TCP/IP ring baseline (Suite 1a).
+(def- run-rust-smoltcp-ring ((tmp str) (strip-p (? str)) (taskset-p (? str)))
+  -> (map str any) (!exec !io !fs !fs-ro !try)
+  (let* ((cargo-p (find-rust-tool "cargo"))
+         (ppr (comparator-probe-paths "smoltcp"))
+         (dir (find-first-existing-path (car ppr)))
+         (feats (list "ipv4_ipv6" "tcp_loopback_device" "smoltcp_0_12_0" "rustc_O3_target_cpu_native"))
+         (arts (list "bench/os_net/baselines/rust_smoltcp_ring.rs" "smoltcp")))
+    (if (or (null cargo-p) (null dir))
+      (probe-optional-comparator "rust_smoltcp_ring" "smoltcp" "smoltcp" "ranked-userspace" "userspace-ring" feats arts)
+      (let* ((abs-dir (sh/abs-path dir))
+             (cdir (sh/path-join tmp "smoltcp_crate"))
+             (sdir (sh/path-join cdir "src"))
+             (_m1 (sh/mkdir-p sdir))
+             (toml (cat "[package]\nname = \"rust_smoltcp_ring\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n"
+                        "[dependencies]\nsmoltcp = { path = \"" abs-dir
+                        "\", default-features = false, features = [\"std\", \"medium-ip\", \"proto-ipv4\", \"proto-ipv6\", \"socket-tcp\"] }\n\n"
+                        "[profile.release]\nopt-level = 3\nlto = \"thin\"\ncodegen-units = 1\n"))
+             (_wt (sh/write-atomic (sh/path-join cdir "Cargo.toml") toml nil))
+             (_ws (sh/write-atomic (sh/path-join sdir "main.rs")
+                                   (read-file "bench/os_net/baselines/rust_smoltcp_ring.rs") nil))
+             (cr (run-cmd (list "env" "RUSTFLAGS=-C target-cpu=native"
+                                cargo-p "build" "--release" "--offline"
+                                "--manifest-path" (sh/path-join cdir "Cargo.toml"))))
+             (out (sh/path-join cdir "target/release/rust_smoltcp_ring")))
+        (if (or (not (fx= (at cr 0) 0)) (not (sh/exists-p out)))
+          (progn (print-err (cat "[FAIL] rust_smoltcp_ring: build failed: " (at cr 2)))
+                 (mk-row "rust_smoltcp_ring" "error" "ranked-userspace" "userspace-ring" feats arts
+                         (put (map) "reason" "smoltcp present locally but offline cargo build failed")))
+          (let* ((_st (strip-bin strip-p out))
+                 (sz (sh/file-size out))
+                 (jm (run-pinned-median3-checked-json taskset-p out 5301))
+                 (mm (if (null jm) (map) (mget-map jm "suite1a_ring"))))
+            (if (or (null jm) (not (stats-iters-ok-p (mget-map mm "seg64")))
+                    (not (stats-iters-ok-p (mget-map mm "seg1220")))
+                    (not (fx= (mget-i64 jm "tx_pkts") 5301)))
+              (progn (print-err (cat "[FAIL] rust_smoltcp_ring: run failed or tx_pkts != 5301 (got " (str (if (null jm) -1 (mget-i64 jm "tx_pkts"))) ")"))
+                     (mk-row "rust_smoltcp_ring" "error" "ranked-userspace" "userspace-ring" feats arts (map)))
+              (progn
+                (print (cat "[OK] rust_smoltcp_ring: stripped=" (fmt-bytes sz)
+                            " 64B=" (fmt-ops (mget-f64 (mget-map mm "seg64") "ops_per_sec")) "/s"
+                            " 1220B=" (fmt-ops (mget-f64 (mget-map mm "seg1220") "ops_per_sec")) "/s"))
+                (mk-row "rust_smoltcp_ring" "ok" "ranked-userspace" "userspace-ring" feats arts
+                        (put (put mm "stripped_bytes" sz) "tx_pkts" (mget-i64 jm "tx_pkts")))))))))))
+
+;; Compile and run matched C11 -O3 provenance loopback ring baseline (Suite 1b).
+(def- run-c-loopback-ring ((tmp str) (gcc-p (? str)) (strip-p (? str)) (taskset-p (? str)))
+  -> (map str any) (!exec !io !fs-ro)
+  (let ((feats (list "sink_net_loopback_8" "8_scalar_os_acc_hwm_recv" "ns7_ns8_cut" "gcc_O3_march_native"))
+        (arts (list "bench/os_net/baselines/c_loopback_ring.c")))
+    (if (null gcc-p)
+      (progn (print "[SKIP] c_loopback_ring: gcc not found")
+             (mk-row "c_loopback_ring" "unavailable" "ranked-loopback" "in-broker-loopback" feats arts (map)))
+      (let* ((out (sh/path-join tmp "c_loopback_ring"))
+             (cr (run-cmd (list gcc-p "-O3" "-march=native" "-DNDEBUG"
+                                "bench/os_net/baselines/c_loopback_ring.c" "-o" out))))
+        (if (not (fx= (at cr 0) 0))
+          (progn (print-err (cat "[FAIL] c_loopback_ring: build failed: " (at cr 2)))
+                 (mk-row "c_loopback_ring" "error" "ranked-loopback" "in-broker-loopback" feats arts (map)))
+          (let* ((_st (strip-bin strip-p out))
+                 (sz (sh/file-size out))
+                 (jm (run-pinned-median3-json taskset-p out))
+                 (mm (if (null jm) (map) (mget-map jm "suite1b_loopback"))))
+            (if (or (null jm) (not (stats-iters-ok-p (mget-map mm "seg64")))
+                    (not (stats-iters-ok-p (mget-map mm "seg1220"))))
+              (mk-row "c_loopback_ring" "error" "ranked-loopback" "in-broker-loopback" feats arts (map))
+              (progn
+                (print (cat "[OK] c_loopback_ring: stripped=" (fmt-bytes sz)
+                            " 64B=" (fmt-ops (mget-f64 (mget-map mm "seg64") "ops_per_sec")) "/s"
+                            " 1220B=" (fmt-ops (mget-f64 (mget-map mm "seg1220") "ops_per_sec")) "/s"))
+                (mk-row "c_loopback_ring" "ok" "ranked-loopback" "in-broker-loopback" feats arts
+                        (put mm "stripped_bytes" sz))))))))))
+
+;; Compile and run matched Rust -O3 provenance loopback ring baseline (Suite 1b).
+(def- run-rust-loopback-ring ((tmp str) (strip-p (? str)) (taskset-p (? str)))
+  -> (map str any) (!exec !io !fs-ro)
+  (let ((rustc-p (find-rust-tool "rustc"))
+        (feats (list "sink_net_loopback_8" "8_scalar_os_acc_hwm_recv" "ns7_ns8_cut" "rustc_O3_target_cpu_native"))
+        (arts (list "bench/os_net/baselines/rust_loopback_ring.rs")))
+    (if (null rustc-p)
+      (progn (print "[SKIP] rust_loopback_ring: rustc not found")
+             (mk-row "rust_loopback_ring" "unavailable" "ranked-loopback" "in-broker-loopback" feats arts (map)))
+      (let* ((out (sh/path-join tmp "rust_loopback_ring"))
+             (cr (run-cmd (list rustc-p "-C" "opt-level=3" "-C" "target-cpu=native"
+                                "bench/os_net/baselines/rust_loopback_ring.rs" "-o" out))))
+        (if (not (fx= (at cr 0) 0))
+          (progn (print-err (cat "[FAIL] rust_loopback_ring: build failed: " (at cr 2)))
+                 (mk-row "rust_loopback_ring" "error" "ranked-loopback" "in-broker-loopback" feats arts (map)))
+          (let* ((_st (strip-bin strip-p out))
+                 (sz (sh/file-size out))
+                 (jm (run-pinned-median3-json taskset-p out))
+                 (mm (if (null jm) (map) (mget-map jm "suite1b_loopback"))))
+            (if (or (null jm) (not (stats-iters-ok-p (mget-map mm "seg64")))
+                    (not (stats-iters-ok-p (mget-map mm "seg1220"))))
+              (mk-row "rust_loopback_ring" "error" "ranked-loopback" "in-broker-loopback" feats arts (map))
+              (progn
+                (print (cat "[OK] rust_loopback_ring: stripped=" (fmt-bytes sz)
+                            " 64B=" (fmt-ops (mget-f64 (mget-map mm "seg64") "ops_per_sec")) "/s"
+                            " 1220B=" (fmt-ops (mget-f64 (mget-map mm "seg1220") "ops_per_sec")) "/s"))
+                (mk-row "rust_loopback_ring" "ok" "ranked-loopback" "in-broker-loopback" feats arts
+                        (put mm "stripped_bytes" sz))))))))))
+
+;; Compile and run matched OpenSSL EVP QUIC v1 1-RTT 1,200 B packet-protection baseline (Suite 3),
+;; executing --verify-vec and asserting byte-exact wire_hdr + GCM tag parity against Alien's live vector.
+(def- run-c-openssl-quic-1rtt ((tmp str) (gcc-p (? str)) (pkg-p (? str)) (strip-p (? str))
+                               (taskset-p (? str)) (alien-s3 (map str any))) -> (map str any) (!exec !io !fs-ro)
+  (let ((feats (list "quic_v1_rfc9001" "aes128_gcm_1rtt_aead_plus_aes128_ecb_hp_apply_remove"
+                     "advancing_pn_header_encoded" "1200b_payload_client_seal_server_open"
+                     "byte_exact_parity_verified" "openssl3_evp_hoisted_ctx" "gcc_O3_march_native"))
+        (arts (list "bench/os_net/baselines/c_openssl_quic_1rtt.c")))
+    (if (or (null gcc-p) (null pkg-p))
+      (progn (print "[SKIP] c_openssl3_quic_1rtt: gcc or pkg-config not found")
+             (mk-row "c_openssl3_quic_1rtt" "unavailable" "ranked-quic-1rtt" "in-memory-bio" feats arts (map)))
+      (let ((pc (run-cmd (list pkg-p "--cflags" "--libs" "libcrypto")))
+            (pv (run-cmd (list pkg-p "--modversion" "libcrypto"))))
+        (if (not (fx= (at pc 0) 0))
+          (progn (print "[SKIP] c_openssl3_quic_1rtt: libcrypto pkg-config not found")
+                 (mk-row "c_openssl3_quic_1rtt" "unavailable" "ranked-quic-1rtt" "in-memory-bio" feats arts (map)))
+          (let* ((ossl-ver (if (fx= (at pv 0) 0) (s/trim (at pv 1)) "unknown"))
+                 (out (sh/path-join tmp "c_openssl_quic_1rtt"))
+                 (flags (s/split-ws (s/trim (at pc 1))))
+                 (argv (append (list gcc-p "-O3" "-march=native" "-DNDEBUG"
+                                     "bench/os_net/baselines/c_openssl_quic_1rtt.c" "-o" out) flags))
+                 (cr (run-cmd argv)))
+            (if (not (fx= (at cr 0) 0))
+              (progn (print-err (cat "[FAIL] c_openssl3_quic_1rtt: build failed: " (at cr 2)))
+                     (mk-row "c_openssl3_quic_1rtt" "error" "ranked-quic-1rtt" "in-memory-bio" feats arts (map)))
+              (let* ((_st (strip-bin strip-p out))
+                     (sz (sh/file-size out))
+                     (vr (run-cmd (list out "--verify-vec")))
+                     (vout (if (fx= (at vr 0) 0) (s/trim (at vr 1)) ""))
+                     (aq (mget-map alien-s3 "quic_1rtt_1200b_seal_open"))
+                     (a-sha (get-or aq "verify_pkt_sha256" ""))
+                     (a-hdr (get-or aq "verify_wire_hdr" ""))
+                     (a-tag (get-or aq "verify_tag" ""))
+                     (want-exact (cat "pkt_sha256=" a-sha " wire_hdr=" a-hdr " tag=" a-tag))
+                     (parity-ok (and (fx= (at vr 0) 0)
+                                     (fx= (len a-sha) 64)
+                                     (fx= (len a-hdr) 26)
+                                     (fx= (len a-tag) 32)
+                                     (equal vout want-exact)))
+                     (jm (if parity-ok (run-pinned-median3-json taskset-p out) nil))
+                     (mm (if (null jm) (map) (mget-map jm "quic_1rtt_1200b_seal_open"))))
+                (if (not parity-ok)
+                  (progn
+                    (print-err (cat "[FAIL] c_openssl3_quic_1rtt full-packet SHA-256 --verify-vec mismatch: got=" vout
+                                    " want=" want-exact))
+                    (mk-row "c_openssl3_quic_1rtt" "error" "ranked-quic-1rtt" "in-memory-bio" feats arts (map)))
+                  (if (or (null jm) (not (stats-iters-ok-p mm)))
+                    (mk-row "c_openssl3_quic_1rtt" "error" "ranked-quic-1rtt" "in-memory-bio" feats arts (map))
+                    (progn
+                      (print (cat "[OK] c_openssl3_quic_1rtt (OpenSSL " ossl-ver ", byte-exact parity PASS): stripped="
+                                  (fmt-bytes sz) " ops=" (fmt-ops (mget-f64 mm "ops_per_sec")) "/s"
+                                  " p50=" (fmt2 (mget-f64 mm "p50_us")) " us"))
+                      (mk-row "c_openssl3_quic_1rtt" "ok" "ranked-quic-1rtt" "in-memory-bio" feats arts
+                              (put (put (put mm "stripped_bytes" sz) "openssl_version" ossl-ver)
+                                   "byte_exact_parity_verified" t)))))))))))))
+
 ;; Compile and run Alien -O2 Suite 1..3 benchmark binary, asserting exit 0 and ok_iters == iters.
 (def- run-alien-suites ((tmp str) (strip-p (? str)) (taskset-p (? str)))
   -> (pair (? (map str any)) i64) (!exec !io !fs-ro)
@@ -468,14 +760,10 @@
       (progn (print-err (cat "[FAIL] alien_os_net_bench_bin build failed: " (at cr 2))) (cons nil 0))
       (let* ((_st (strip-bin strip-p out))
              (sz (sh/file-size out))
-             (rr (run-cmd (pin-argv taskset-p (list out))))
-             (jm (if (fx= (at rr 0) 0) (decode-json-map (at rr 1)) nil)))
+             (jm (run-pinned-median3-json taskset-p out)))
         (cond
-          ((not (fx= (at rr 0) 0))
-           (progn (print-err (cat "[FAIL] alien_os_net_bench_bin exited " (str (at rr 0)) ": " (at rr 2)))
-                  (cons nil sz)))
           ((null jm)
-           (progn (print-err (cat "[FAIL] alien_os_net_bench_bin bad JSON: " (at rr 2))) (cons nil sz)))
+           (progn (print-err "[FAIL] alien_os_net_bench_bin failed or bad JSON") (cons nil sz)))
           ((not (verify-alien-iters-p jm))
            (progn (print-err "[FAIL] alien_os_net_bench_bin ok_iters != iters") (cons nil sz)))
           (t
@@ -505,7 +793,7 @@
         (y-bar (fx+ y 25)))
     (cat "  <text x=\"16.0\" y=\"" (str y) ".0\" font-size=\"14.5\" font-weight=\"700\" fill=\"" c-fg "\">"
          title "</text>\n"
-         "  <text x=\"16.0\" y=\"" (str y-val) ".0\" font-size=\"14.0\" font-weight=\"600\" fill=\"" c-bar "\">"
+         "  <text x=\"16.0\" y=\"" (str y-val) ".0\" font-size=\"14.2\" font-weight=\"600\" fill=\"" c-bar "\">"
          val-txt "</text>\n"
          "  <rect x=\"16.0\" y=\"" (str y-bar) ".0\" width=\"354.0\" height=\"8.0\" rx=\"3\" fill=\"" c-track "\"/>\n"
          "  <rect x=\"16.0\" y=\"" (str y-bar) ".0\" width=\"" (bar-w val max-v) "\" height=\"8.0\" rx=\"3\" fill=\"" c-bar "\"/>\n")))
@@ -519,7 +807,7 @@
          (y-b2 (fx+ y 35)))
     (cat "  <text x=\"16.0\" y=\"" (str y) ".0\" font-size=\"14.5\" font-weight=\"700\" fill=\"" c-fg "\">"
          title "</text>\n"
-         "  <text x=\"16.0\" y=\"" (str y-val) ".0\" font-size=\"14.0\" font-weight=\"500\" fill=\"" c-sub "\">"
+         "  <text x=\"16.0\" y=\"" (str y-val) ".0\" font-size=\"14.2\" font-weight=\"500\" fill=\"" c-sub "\">"
          "<tspan font-weight=\"700\" fill=\"" c-a "\">" v1-txt "</tspan> vs "
          "<tspan font-weight=\"600\" fill=\"" c-b "\">" v2-txt "</tspan></text>\n"
          "  <rect x=\"16.0\" y=\"" (str y-b1) ".0\" width=\"354.0\" height=\"7.5\" rx=\"3\" fill=\"" c-track "\"/>\n"
@@ -527,12 +815,14 @@
          "  <rect x=\"16.0\" y=\"" (str y-b2) ".0\" width=\"354.0\" height=\"7.5\" rx=\"3\" fill=\"" c-track "\"/>\n"
          "  <rect x=\"16.0\" y=\"" (str y-b2) ".0\" width=\"" (bar-w v2 mx) "\" height=\"7.5\" rx=\"3\" fill=\"" c-b "\"/>\n")))
 
-;; Render os-net-1-{light,dark}.svg (Suites 1-3: strictly matched 2-bar pairs + separated sections).
-(def- render-svg-1 ((dark bool) (a-s1a f64) (a-s1b f64) (a-h1 f64) (g-h1 f64)
-                    (a-h1s f64) (c-h1s f64) (a-h2 f64) (c-h2 f64)
+;; Render os-net-1-{light,dark}.svg (Suites 1-3: strictly matched 2-bar ranked pairs + standalone reference section).
+(def- render-svg-1 ((dark bool) (a-s1a f64) (lwip-s1a f64) (a-s1b f64) (c-s1b f64)
+                    (a-h1 f64) (g-h1 f64) (a-h1s f64) (c-h1s f64)
+                    (a-h2 f64) (c-h2 f64) (a-h3 f64) (c-h3 f64)
                     (a-tls-hs f64) (o-tls-hs-pq f64)
                     (a-tls-seal f64) (o-tls-seal f64)
-                    (a-tls-rw f64) (o-tls-rw f64)) -> str
+                    (a-tls-rw f64) (o-tls-rw f64)
+                    (a-q1rtt f64) (o-q1rtt f64)) -> str
   (let* ((bg (if dark "#161b22" "#f6f8fa"))
          (bdr (if dark "#30363d" "#d0d7de"))
          (fg (if dark "#f0f6fc" "#1f2328"))
@@ -544,57 +834,67 @@
          (c-box (if dark "#0f3d3b" "#ccfbf1"))
          (c-bb (if dark "#14b8a6" "#5eead4"))
          (h1-x (if (f64> g-h1 0.0) (fmt2 (f64/ a-h1 g-h1)) "n/a"))
-         (p1-ok (and (f64> a-h1 0.0) (f64> g-h1 0.0)))
-         (p2-ok (and (f64> a-h1s 0.0) (f64> c-h1s 0.0)))
-         (p3-ok (and (f64> a-h2 0.0) (f64> c-h2 0.0)))
-         (p4-ok (and (f64> a-tls-seal 0.0) (f64> o-tls-seal 0.0)))
-         (p5-ok (and (f64> a-tls-rw 0.0) (f64> o-tls-rw 0.0)))
-         (tot-p (fx+ (if p1-ok 1 0) (fx+ (if p2-ok 1 0) (fx+ (if p3-ok 1 0) (fx+ (if p4-ok 1 0) (if p5-ok 1 0))))))
-         (win-p (fx+ (if (and p1-ok (f64> a-h1 g-h1)) 1 0)
-                     (fx+ (if (and p2-ok (f64> a-h1s c-h1s)) 1 0)
-                          (fx+ (if (and p3-ok (f64> a-h2 c-h2)) 1 0)
-                               (fx+ (if (and p4-ok (f64> a-tls-seal o-tls-seal)) 1 0)
-                                    (if (and p5-ok (f64> a-tls-rw o-tls-rw)) 1 0)))))))
-    (cat "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 386 738\" width=\"390\" height=\"738\" role=\"img\" aria-label=\"AlienNet v3 Suites 1-3 Throughput\">\n"
+         ;; Strictly matched ranked pairs only (HTTP/3 QPACK is unranked standalone due to static vs Huffman mode).
+         (p0a (and (f64> a-s1a 0.0) (f64> lwip-s1a 0.0)))
+         (p0b (and (f64> a-s1b 0.0) (f64> c-s1b 0.0)))
+         (p1 (and (f64> a-h1 0.0) (f64> g-h1 0.0)))
+         (p2 (and (f64> a-h1s 0.0) (f64> c-h1s 0.0)))
+         (p3 (and (f64> a-h2 0.0) (f64> c-h2 0.0)))
+         (p4 (and (f64> a-tls-seal 0.0) (f64> o-tls-seal 0.0)))
+         (p5 (and (f64> a-tls-rw 0.0) (f64> o-tls-rw 0.0)))
+         (p6 (and (f64> a-q1rtt 0.0) (f64> o-q1rtt 0.0)))
+         (tot-p (fx+ (if p0a 1 0) (fx+ (if p0b 1 0) (fx+ (if p1 1 0) (fx+ (if p2 1 0)
+                     (fx+ (if p3 1 0) (fx+ (if p4 1 0) (fx+ (if p5 1 0) (if p6 1 0)))))))))
+         (win-p (fx+ (if (and p0a (f64> a-s1a lwip-s1a)) 1 0)
+                     (fx+ (if (and p0b (f64> a-s1b c-s1b)) 1 0)
+                          (fx+ (if (and p1 (f64> a-h1 g-h1)) 1 0)
+                               (fx+ (if (and p2 (f64> a-h1s c-h1s)) 1 0)
+                                    (fx+ (if (and p3 (f64> a-h2 c-h2)) 1 0)
+                                         (fx+ (if (and p4 (f64> a-tls-seal o-tls-seal)) 1 0)
+                                              (fx+ (if (and p5 (f64> a-tls-rw o-tls-rw)) 1 0)
+                                                   (if (and p6 (f64> a-q1rtt o-q1rtt)) 1 0))))))))))
+    (cat "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 386 894\" width=\"390\" height=\"894\" role=\"img\" aria-label=\"AlienNet v3 Suites 1-3 Throughput\">\n"
          "  <title>AlienNet v3 Suites 1-3 Throughput</title>\n"
-         "  <desc>Pinned 1-core AlienNet v3 suites with strictly matched 2-bar pairs and separated boundaries.</desc>\n"
+         "  <desc>Pinned 1-core AlienNet v3 suites with strictly matched 2-bar ranked pairs and unranked standalone references.</desc>\n"
          "  <style>text { font-family: system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; }</style>\n"
-         "  <rect x=\"2.0\" y=\"2.0\" width=\"382.0\" height=\"734.0\" rx=\"10\" fill=\"" bg "\" stroke=\"" bdr "\" stroke-width=\"1\"/>\n"
-         "  <text x=\"16.0\" y=\"29.0\" font-size=\"16.5\" font-weight=\"700\" fill=\"" fg "\">AlienNet v3: Ring, Codecs &amp; TLS 1.3</text>\n"
-         "  <text x=\"16.0\" y=\"48.0\" font-size=\"13.5\" fill=\"" sub "\">Pinned 1-core | Matched pairs only</text>\n"
+         "  <rect x=\"2.0\" y=\"2.0\" width=\"382.0\" height=\"890.0\" rx=\"10\" fill=\"" bg "\" stroke=\"" bdr "\" stroke-width=\"1\"/>\n"
+         "  <text x=\"16.0\" y=\"29.0\" font-size=\"16.5\" font-weight=\"700\" fill=\"" fg "\">AlienNet v3: Ring, Codecs &amp; TLS</text>\n"
+         "  <text x=\"16.0\" y=\"48.0\" font-size=\"13.5\" fill=\"" sub "\">Pinned 1-core | 3-round median | Matched pairs</text>\n"
          "  <rect x=\"16.0\" y=\"59.0\" width=\"10.0\" height=\"10.0\" rx=\"2.5\" fill=\"" c-al "\"/>\n"
          "  <text x=\"30.0\" y=\"68.0\" font-size=\"13.0\" font-weight=\"700\" fill=\"" fg "\">Alien -O2</text>\n"
          "  <rect x=\"112.0\" y=\"59.0\" width=\"10.0\" height=\"10.0\" rx=\"2.5\" fill=\"" c-bl "\"/>\n"
          "  <text x=\"126.0\" y=\"68.0\" font-size=\"13.0\" font-weight=\"600\" fill=\"" sub "\">Go net/http</text>\n"
          "  <rect x=\"226.0\" y=\"59.0\" width=\"10.0\" height=\"10.0\" rx=\"2.5\" fill=\"" c-sl "\"/>\n"
-         "  <text x=\"240.0\" y=\"68.0\" font-size=\"13.0\" font-weight=\"600\" fill=\"" sub "\">C11 -O3 / OpenSSL</text>\n"
-         "  <text x=\"16.0\" y=\"90.0\" font-size=\"13.0\" font-weight=\"700\" fill=\"" sub "\">Suite 1a: Userspace Ring (independent scale)</text>\n"
-         (svg-bar1 110 "TCP Ring 1220 B (RFC 5961 + live auth)"
-                   (cat (fmt-ops a-s1a) " seg/s") a-s1a a-s1a fg trk c-al)
-         "  <line x1=\"16.0\" y1=\"154.0\" x2=\"370.0\" y2=\"154.0\" stroke=\"" bdr "\" stroke-width=\"1\"/>\n"
-         "  <text x=\"16.0\" y=\"172.0\" font-size=\"13.0\" font-weight=\"700\" fill=\"" sub "\">Suite 1b: In-Broker Loopback (independent)</text>\n"
-         (svg-bar1 192 "Loopback 1220 B (SINK=8 + 8-scalar HWM)"
-                   (cat (fmt-ops a-s1b) " msg/s") a-s1b a-s1b fg trk c-al)
-         "  <line x1=\"16.0\" y1=\"236.0\" x2=\"370.0\" y2=\"236.0\" stroke=\"" bdr "\" stroke-width=\"1\"/>\n"
-         "  <text x=\"16.0\" y=\"254.0\" font-size=\"13.0\" font-weight=\"700\" fill=\"" sub "\">Suite 2 &amp; 3: Matched Pairs (same work)</text>\n"
-         (svg-bar2 274 "HTTP/1.1 12-Header Codec (vs Go)"
+         "  <text x=\"240.0\" y=\"68.0\" font-size=\"13.0\" font-weight=\"600\" fill=\"" sub "\">C11/lwIP/OpenSSL</text>\n"
+         "  <text x=\"16.0\" y=\"90.0\" font-size=\"16.2\" font-weight=\"700\" fill=\"" sub "\">Suite 1: TCP Ring &amp; Loopback</text>\n"
+         (svg-bar2 110 "TCP Ring 1220 B (vs C11 lwIP 2.2)"
+                   (cat (fmt-ops a-s1a) " seg/s") (cat (fmt-ops lwip-s1a) " seg/s") a-s1a lwip-s1a fg sub trk c-al c-sl)
+         (svg-bar2 170 "Loopback 1220 B HWM (vs C11 -O3)"
+                   (cat (fmt-ops a-s1b) " msg/s") (cat (fmt-ops c-s1b) " msg/s") a-s1b c-s1b fg sub trk c-al c-sl)
+         "  <line x1=\"16.0\" y1=\"228.0\" x2=\"370.0\" y2=\"228.0\" stroke=\"" bdr "\" stroke-width=\"1\"/>\n"
+         "  <text x=\"16.0\" y=\"246.0\" font-size=\"16.2\" font-weight=\"700\" fill=\"" sub "\">Suite 2 &amp; 3: Matched Ranked Pairs</text>\n"
+         (svg-bar2 266 "HTTP/1.1 12-Header Codec (vs Go)"
                    (cat (fmt-ops a-h1) " ops/s") (cat (fmt-ops g-h1) " ops/s") a-h1 g-h1 fg sub trk c-al c-bl)
-         (svg-bar2 334 "HTTP/1.1 12-Hdr Span Parse (vs C11 llhttp)"
+         (svg-bar2 326 "HTTP/1.1 12-Hdr Span Parse (vs llhttp)"
                    (cat (fmt-ops a-h1s) " ops/s") (cat (fmt-ops c-h1s) " ops/s") a-h1s c-h1s fg sub trk c-al c-sl)
-         (svg-bar2 394 "HTTP/2 HPACK Huffman + 16 KiB DATA"
+         (svg-bar2 386 "HTTP/2 HPACK Huffman + 16K (vs nghttp2)"
                    (cat (fmt-ops a-h2) " ops/s") (cat (fmt-ops c-h2) " ops/s") a-h2 c-h2 fg sub trk c-al c-sl)
-         (svg-bar2 454 "TLS 1.3 16 KiB Seal-Only (encrypt only)"
+         (svg-bar2 446 "TLS 1.3 16 KiB Seal-Only (vs OpenSSL)"
                    (cat (fmt1 a-tls-seal) " MiB/s") (cat (fmt1 o-tls-seal) " MiB/s") a-tls-seal o-tls-seal fg sub trk c-al c-sl)
-         (svg-bar2 514 "TLS 1.3 16 KiB Bidir Seal+Open"
+         (svg-bar2 506 "TLS 1.3 16 KiB Bidir Seal+Open"
                    (cat (fmt1 a-tls-rw) " MiB/s") (cat (fmt1 o-tls-rw) " MiB/s") a-tls-rw o-tls-rw fg sub trk c-al c-sl)
-         "  <line x1=\"16.0\" y1=\"572.0\" x2=\"370.0\" y2=\"572.0\" stroke=\"" bdr "\" stroke-width=\"1\"/>\n"
-         "  <text x=\"16.0\" y=\"590.0\" font-size=\"13.0\" font-weight=\"700\" fill=\"" sub "\">Standalone (unmatched scopes, unranked)</text>\n"
-         (svg-bar1 610 "Alien PQ Client-Only HS (X25519MLKEM768)"
+         (svg-bar2 566 "QUIC v1 1-RTT 1200B Seal+HP+Open"
+                   (cat (fmt-ops a-q1rtt) " ops/s") (cat (fmt-ops o-q1rtt) " ops/s") a-q1rtt o-q1rtt fg sub trk c-al c-sl)
+         "  <line x1=\"16.0\" y1=\"624.0\" x2=\"370.0\" y2=\"624.0\" stroke=\"" bdr "\" stroke-width=\"1\"/>\n"
+         "  <text x=\"16.0\" y=\"642.0\" font-size=\"16.2\" font-weight=\"700\" fill=\"" sub "\">Standalone References (unranked)</text>\n"
+         (svg-bar2 662 "H3 QPACK Static vs ls-qpack Huffman"
+                   (cat (fmt-ops a-h3) " ops/s") (cat (fmt-ops c-h3) " ops/s") a-h3 c-h3 fg sub trk c-al c-sl)
+         (svg-bar1 726 "Alien PQ Client-Only HS (X25519MLKEM768)"
                    (cat (fmt-ops a-tls-hs) " client HS/s (PIN-verified)") a-tls-hs a-tls-hs fg trk c-al)
-         (svg-bar1 658 "OpenSSL 3.5 PQ Client+Server Pair HS"
+         (svg-bar1 774 "OpenSSL PQ Client+Server Pair HS"
                    (cat (fmt-ops o-tls-hs-pq) " pair HS/s (X25519MLKEM768)") o-tls-hs-pq o-tls-hs-pq fg trk c-sl)
-         "  <rect x=\"16.0\" y=\"700.0\" width=\"354.0\" height=\"28.0\" rx=\"6\" fill=\"" c-box "\" stroke=\"" c-bb "\" stroke-width=\"0.9\"/>\n"
-         "  <text x=\"193.0\" y=\"719.0\" text-anchor=\"middle\" font-size=\"13.0\" font-weight=\"700\" fill=\"" c-al "\">"
+         "  <rect x=\"16.0\" y=\"854.0\" width=\"354.0\" height=\"28.0\" rx=\"6\" fill=\"" c-box "\" stroke=\"" c-bb "\" stroke-width=\"0.9\"/>\n"
+         "  <text x=\"193.0\" y=\"873.0\" text-anchor=\"middle\" font-size=\"13.0\" font-weight=\"700\" fill=\"" c-al "\">"
          (str win-p) "/" (str tot-p) " Ranked #1 | HTTP/1.1 " h1-x "x vs Go</text>\n"
          "</svg>\n")))
 
@@ -625,29 +925,30 @@
          "  <rect x=\"2.0\" y=\"2.0\" width=\"382.0\" height=\"540.0\" rx=\"10\" fill=\"" bg "\" stroke=\"" bdr "\" stroke-width=\"1\"/>\n"
          "  <text x=\"16.0\" y=\"29.0\" font-size=\"16.5\" font-weight=\"700\" fill=\"" fg "\">Suite 4: Process Pss &amp; Wasm Bundles</text>\n"
          "  <text x=\"16.0\" y=\"48.0\" font-size=\"13.5\" fill=\"" sub "\">Uniform smaps_probe Pss | Lower is better</text>\n"
-         "  <text x=\"16.0\" y=\"72.0\" font-size=\"13.0\" font-weight=\"700\" fill=\"" sub "\">A. Userspace-Ring Profiles (full TCP/TLS)</text>\n"
+         "  <text x=\"16.0\" y=\"72.0\" font-size=\"16.2\" font-weight=\"700\" fill=\"" sub "\">A. Userspace-Ring Profiles</text>\n"
          (svg-bar1 92 "T1-TLS-Live (v2-live-p + acr_tls_sansio)"
                    (cat (fmt-kb t1-live-pss) " Pss") (f64 t1-live-pss) mx-u fg trk c-al)
          (svg-bar1 140 "T1-TLS-CA (CA + Roughtime interval)"
                    (cat (fmt-kb t1-ca-pss) " Pss") (f64 t1-ca-pss) mx-u fg trk c-al)
          (svg-bar1 188 "T2-Native-DualStack (IPv4/v6 + TCP srv)"
                    (cat (fmt-kb t2-ds-pss) " Pss") (f64 t2-ds-pss) mx-u fg trk c-al)
-         "  <text x=\"16.0\" y=\"240.0\" font-size=\"13.0\" font-weight=\"700\" fill=\"" sub "\">B. OS-Kernel-Socket (standalone, unranked)</text>\n"
+         "  <text x=\"16.0\" y=\"240.0\" font-size=\"16.2\" font-weight=\"700\" fill=\"" sub "\">B. OS-Kernel-Socket (unranked)</text>\n"
          (svg-bar1 260 "T2-Host-v2 (boot self-test, standalone)"
                    (cat (fmt-kb t2-host-pss) " Pss") (f64 t2-host-pss) mx-p fg trk c-al)
-         (svg-bar1 308 "Go net/http codec (post-bench, standalone)"
+         (svg-bar1 308 "Go net/http codec (standalone)"
                    (cat (fmt-kb go-pss) " Pss") (f64 go-pss) mx-p fg trk c-bl)
          (svg-bar1 356 "OpenSSL 3 BIO (post-bench, standalone)"
                    (cat (fmt-kb ossl-pss) " Pss") (f64 ossl-pss) mx-p fg trk c-sl)
-         "  <text x=\"16.0\" y=\"408.0\" font-size=\"13.0\" font-weight=\"700\" fill=\"" sub "\">C. Wasm32 + web_net_bridge.mjs (gzip)</text>\n"
+         "  <text x=\"16.0\" y=\"408.0\" font-size=\"16.2\" font-weight=\"700\" fill=\"" sub "\">C. Wasm32 + JS Bridge (gzip)</text>\n"
          (svg-bar2 428 "T3-Wasm-prod vs T3-Wasm-browser-v2"
                    (fmt-bytes wasm-prod-gz) (fmt-bytes wasm-v2-gz) (f64 wasm-prod-gz) (f64 wasm-v2-gz) fg sub trk c-al c-bl)
          "  <rect x=\"16.0\" y=\"498.0\" width=\"354.0\" height=\"32.0\" rx=\"6\" fill=\"" c-box "\" stroke=\"" c-bb "\" stroke-width=\"0.9\"/>\n"
          "  <text x=\"193.0\" y=\"519.0\" text-anchor=\"middle\" font-size=\"13.0\" font-weight=\"700\" fill=\"" c-al "\">All binaries probed via smaps_probe (Sec 8.1)</text>\n"
          "</svg>\n")))
 
-;; Build Suite 3 rows with standalone handshake scopes and matched seal-only & seal+open pairings.
+;; Build Suite 3 rows with standalone handshake scopes and matched seal-only, seal+open, and QUIC 1-RTT pairings.
 (def- build-s3-rows ((a-s3 (map str any)) (ossl-jm (? (map str any))) (ossl-sz i64)
+                     (o-q1rtt-row (map str any))
                      (s3-skips (list (map str any)))) -> (vec (map str any))
   (let* ((a-hs-row (mk-row "alien_os_net_tls_native_handshake" "ok"
                            "standalone-tls-handshake" "in-memory-bio"
@@ -709,7 +1010,7 @@
                                (list "bench/os_net/baselines/c_openssl_bio.c")
                                (mget-map ossl-jm "record_16k_seal_only"))))
          (a-q1rtt-row (mk-row "alien_os_net_quic_1rtt_1200b_seal_open" "ok"
-                              "standalone-quic-1rtt" "in-memory-bio"
+                              "ranked-quic-1rtt" "in-memory-bio"
                               (list "quic_v1_rfc9001" "aes128_gcm_1rtt_aead_plus_aes128_ecb_hp_apply_remove"
                                     "advancing_pn_header_encoded" "cached_epoch_secret_slot"
                                     "1200b_payload_client_seal_server_open"
@@ -727,7 +1028,7 @@
                                    "plaintext_memcmp_verified" "gcc_O3_march_native")
                              (list "bench/os_net/baselines/c_openssl_bio.c")
                              (mget-map ossl-jm "record_16k_write_read")))))
-    (list->vec (append (list a-hs-row a-pair-hs-row a-rec-row a-rw-row a-q1rtt-row
+    (list->vec (append (list a-hs-row a-pair-hs-row a-rec-row a-rw-row a-q1rtt-row o-q1rtt-row
                              o-hs-row o-seal-row o-rw-row)
                        s3-skips))))
 
@@ -735,8 +1036,10 @@
 (def- build-results-json ((a-jm (map str any)) (c-lo (? (map str any))) (c-lo-sz i64)
                           (go-jm (? (map str any))) (go-sz i64)
                           (ossl-jm (? (map str any))) (ossl-sz i64)
+                          (c-lwip-row (map str any)) (rs-smoltcp-row (map str any))
+                          (c-lb-row (map str any)) (rs-lb-row (map str any))
                           (c-llhttp-row (map str any)) (c-nghttp2-row (map str any))
-                          (c-lsqpack-row (map str any))
+                          (c-lsqpack-row (map str any)) (o-q1rtt-row (map str any))
                           (s4-rows (vec (map str any)))
                           (s1-skips (list (map str any)))
                           (s2-skips (list (map str any)))
@@ -745,7 +1048,7 @@
                           (list "ipv4_ipv6" "tcp_srv_rfc5961" "live_authority_cut" "os_net_access")
                           (list "lib/os_net_native_dualstack.aln" "lib/os_net_tcp_srv.aln")
                           (mget-map a-jm "suite1a_ring")))
-         (s1b-row (mk-row "alien_os_net_loopback" "ok" "standalone-loopback" "in-broker-loopback"
+         (s1b-row (mk-row "alien_os_net_loopback" "ok" "ranked-loopback" "in-broker-loopback"
                           (list "sink_net_loopback_8" "8_scalar_os_acc_hwm_recv" "rank5_to_8_cut")
                           (list "lib/os_net_loopback.aln" "lib/os_net_native_dualstack.aln")
                           (mget-map a-jm "suite1b_loopback")))
@@ -787,8 +1090,9 @@
                                 (list "lib/os_net_h3.aln") (mget-map s2-al "h3_qpack_16k"))
                         c-lsqpack-row)
                       s2-skips)))
-         (s3-rows (build-s3-rows (mget-map a-jm "suite3_tls") ossl-jm ossl-sz s3-skips))
-         (s1-rows (list->vec (append (list s1a-row s1b-row s1c-row) s1-skips))))
+         (s3-rows (build-s3-rows (mget-map a-jm "suite3_tls") ossl-jm ossl-sz o-q1rtt-row s3-skips))
+         (s1-rows (list->vec (append (list s1a-row c-lwip-row rs-smoltcp-row
+                                           s1b-row c-lb-row rs-lb-row s1c-row) s1-skips))))
     (put (put (put (put (put (put (map) "schema_version" 2)
                              "spec" "docs/ALIEN-OS-NETWORKING-V3-DESIGN.md Section 8")
                         "suite1_packet_and_loopback" s1-rows)
@@ -900,15 +1204,21 @@
 ;; Render all 4 SVGs directly from a decoded results.json document.
 (def- render-svgs-from-doc ((doc (map str any))) -> (vec str)
   (let* ((s1a-m (mget-map (find-row doc "suite1_packet_and_loopback" "alien_os_net_dualstack_ring") "metrics"))
+         (lwip-m (mget-map (find-row doc "suite1_packet_and_loopback" "c_lwip_ring") "metrics"))
          (s1b-m (mget-map (find-row doc "suite1_packet_and_loopback" "alien_os_net_loopback") "metrics"))
+         (clb-m (mget-map (find-row doc "suite1_packet_and_loopback" "c_loopback_ring") "metrics"))
          (a-s1a (mget-f64 (mget-map s1a-m "seg1220") "ops_per_sec"))
+         (lwip-s1a (mget-f64 (mget-map lwip-m "seg1220") "ops_per_sec"))
          (a-s1b (mget-f64 (mget-map s1b-m "seg1220") "ops_per_sec"))
+         (c-s1b (mget-f64 (mget-map clb-m "seg1220") "ops_per_sec"))
          (a-h1 (mget-f64 (mget-map (find-row doc "suite2_http_codecs" "alien_os_net_http1_codec") "metrics") "ops_per_sec"))
          (g-h1 (mget-f64 (mget-map (find-row doc "suite2_http_codecs" "go_net_http") "metrics") "ops_per_sec"))
          (a-h1s (mget-f64 (mget-map (find-row doc "suite2_http_codecs" "alien_os_net_http1_span_parse") "metrics") "ops_per_sec"))
          (c-h1s (mget-f64 (mget-map (find-row doc "suite2_http_codecs" "c_llhttp") "metrics") "ops_per_sec"))
          (a-h2 (mget-f64 (mget-map (find-row doc "suite2_http_codecs" "alien_os_net_h2") "metrics") "ops_per_sec"))
          (c-h2 (mget-f64 (mget-map (find-row doc "suite2_http_codecs" "c_nghttp2") "metrics") "ops_per_sec"))
+         (a-h3 (mget-f64 (mget-map (find-row doc "suite2_http_codecs" "alien_os_net_h3") "metrics") "ops_per_sec"))
+         (c-h3 (mget-f64 (mget-map (find-row doc "suite2_http_codecs" "c_ls_qpack") "metrics") "ops_per_sec"))
          (a-hs (mget-f64 (mget-map (find-row doc "suite3_tls13_bio" "alien_os_net_tls_native_handshake") "metrics") "ops_per_sec"))
          (o-hs-m (mget-map (find-row doc "suite3_tls13_bio" "c_openssl3_bio_handshake") "metrics"))
          (o-hs-pq (mget-f64 (mget-map o-hs-m "handshake_x25519mlkem768") "ops_per_sec"))
@@ -916,6 +1226,8 @@
          (o-seal (mget-f64 (mget-map (find-row doc "suite3_tls13_bio" "c_openssl3_bio_record_16k_seal_only") "metrics") "mib_per_sec"))
          (a-rw (mget-f64 (mget-map (find-row doc "suite3_tls13_bio" "alien_os_net_tls_native_record_16k_seal_open") "metrics") "mib_per_sec"))
          (o-rw (mget-f64 (mget-map (find-row doc "suite3_tls13_bio" "c_openssl3_bio_record_16k_write_read") "metrics") "mib_per_sec"))
+         (a-q1rtt (mget-f64 (mget-map (find-row doc "suite3_tls13_bio" "alien_os_net_quic_1rtt_1200b_seal_open") "metrics") "ops_per_sec"))
+         (o-q1rtt (mget-f64 (mget-map (find-row doc "suite3_tls13_bio" "c_openssl3_quic_1rtt") "metrics") "ops_per_sec"))
          (t1l-pss (mget-i64 (mget-map (find-row doc "suite4_memory_and_size" "T1-TLS-Live") "metrics") "pss_kb"))
          (t1c-pss (mget-i64 (mget-map (find-row doc "suite4_memory_and_size" "T1-TLS-CA") "metrics") "pss_kb"))
          (t2d-pss (mget-i64 (mget-map (find-row doc "suite4_memory_and_size" "T2-native-dualstack") "metrics") "pss_kb"))
@@ -924,22 +1236,24 @@
          (os-pss (mget-i64 (mget-map (find-row doc "suite4_memory_and_size" "c_openssl3_bio_proc") "metrics") "pss_kb"))
          (wp-gz (mget-i64 (mget-map (find-row doc "suite4_memory_and_size" "T3-Wasm-prod") "metrics") "bundle_total_gzip_bytes"))
          (wv-gz (mget-i64 (mget-map (find-row doc "suite4_memory_and_size" "T3-Wasm-browser-v2") "metrics") "bundle_total_gzip_bytes")))
-    (vec (render-svg-1 nil a-s1a a-s1b a-h1 g-h1 a-h1s c-h1s a-h2 c-h2 a-hs o-hs-pq a-seal o-seal a-rw o-rw)
-         (render-svg-1 t a-s1a a-s1b a-h1 g-h1 a-h1s c-h1s a-h2 c-h2 a-hs o-hs-pq a-seal o-seal a-rw o-rw)
+    (vec (render-svg-1 nil a-s1a lwip-s1a a-s1b c-s1b a-h1 g-h1 a-h1s c-h1s a-h2 c-h2 a-h3 c-h3 a-hs o-hs-pq a-seal o-seal a-rw o-rw a-q1rtt o-q1rtt)
+         (render-svg-1 t a-s1a lwip-s1a a-s1b c-s1b a-h1 g-h1 a-h1s c-h1s a-h2 c-h2 a-h3 c-h3 a-hs o-hs-pq a-seal o-seal a-rw o-rw a-q1rtt o-q1rtt)
          (render-svg-2 nil t1l-pss t1c-pss t2d-pss t2h-pss go-pss os-pss wp-gz wv-gz)
          (render-svg-2 t t1l-pss t1c-pss t2d-pss t2h-pss go-pss os-pss wp-gz wv-gz))))
 
-;; Write bench/os_net/results.json and the 4 responsive Light/Dark SVGs atomically.
-(def- write-all-outputs ((res-doc (map str any))) -> () (!fs !io !try)
+;; Write bench/os_net/results.json and the 4 responsive Light/Dark SVGs atomically, failing closed on write error.
+(def- write-checked ((p str) (data str)) -> bool (!fs !io !try)
+  (if (sh/write-atomic p data nil) t
+    (progn (print-err (cat "[FAIL] write-atomic failed for " p)) nil)))
+(def- write-all-outputs ((res-doc (map str any))) -> bool (!fs !io !try)
   (let* ((svgs (render-svgs-from-doc res-doc))
          (_mk1 (sh/mkdir-p "bench/os_net"))
-         (_mk2 (sh/mkdir-p "docs/assets/bench"))
-         (_w0 (sh/write-atomic "bench/os_net/results.json" (cat (j/encode-pretty res-doc) "\n") nil))
-         (_w1 (sh/write-atomic "docs/assets/bench/os-net-1-light.svg" (at svgs 0) nil))
-         (_w2 (sh/write-atomic "docs/assets/bench/os-net-1-dark.svg" (at svgs 1) nil))
-         (_w3 (sh/write-atomic "docs/assets/bench/os-net-2-light.svg" (at svgs 2) nil))
-         (_w4 (sh/write-atomic "docs/assets/bench/os-net-2-dark.svg" (at svgs 3) nil)))
-    nil))
+         (_mk2 (sh/mkdir-p "docs/assets/bench")))
+    (and (write-checked "bench/os_net/results.json" (cat (j/encode-pretty res-doc) "\n"))
+         (write-checked "docs/assets/bench/os-net-1-light.svg" (at svgs 0))
+         (write-checked "docs/assets/bench/os-net-1-dark.svg" (at svgs 1))
+         (write-checked "docs/assets/bench/os-net-2-light.svg" (at svgs 2))
+         (write-checked "docs/assets/bench/os-net-2-dark.svg" (at svgs 3)))))
 
 ;; Check whether needle occurs in haystack, printing a diagnostic on mismatch.
 (def- check-readme-needle ((readme str) (label str) (needle str)) -> bool !io
@@ -1021,11 +1335,7 @@
 ;; Build all Section 8.2 optional comparator skip rows after probing local install paths.
 (def- build-all-skip-rows () -> (vec (list (map str any))) (!io !fs-ro !exec)
   (vec
-    (list
-      (probe-optional-comparator "c_lwip_ring" "lwIP" "lwip" "ranked-userspace" "userspace-ring"
-                                 (list "ipv4_ipv6" "tcp_in_process_netif") (list "lwIP"))
-      (probe-optional-comparator "rust_smoltcp_ring" "smoltcp" "smoltcp" "ranked-userspace" "userspace-ring"
-                                 (list "ipv4_ipv6" "tcp_loopback_device") (list "smoltcp")))
+    nil
     (list
       (probe-optional-comparator "rust_httparse" "httparse" "httparse" "ranked-codec" "in-memory-codec"
                                  (list "http1_12hdr") (list "httparse"))
@@ -1074,9 +1384,15 @@
       (let* ((probe-bin (build-smaps-probe tmp gcc-p))
              (a-pr (run-alien-suites tmp strip-p taskset-p))
              (a-jm (car a-pr))
+             (c-lwip-r (run-c-lwip-ring tmp gcc-p strip-p taskset-p))
+             (rs-smoltcp-r (run-rust-smoltcp-ring tmp strip-p taskset-p))
+             (c-lb-r (run-c-loopback-ring tmp gcc-p strip-p taskset-p))
+             (rs-lb-r (run-rust-loopback-ring tmp strip-p taskset-p))
              (c-lo-v (run-c-loopback tmp gcc-p strip-p probe-bin taskset-p))
              (go-v (run-go-http tmp go-p probe-bin taskset-p))
              (ossl-v (run-c-openssl tmp gcc-p pkg-p strip-p probe-bin taskset-p))
+             (o-q1rtt-r (run-c-openssl-quic-1rtt tmp gcc-p pkg-p strip-p taskset-p
+                          (if (null a-jm) (map) (mget-map a-jm "suite3_tls"))))
              (c-llhttp-r (run-c-llhttp tmp gcc-p strip-p taskset-p))
              (c-nghttp2-r (run-c-nghttp2 tmp gcc-p strip-p taskset-p))
              (c-lsqpack-r (run-c-lsqpack tmp gcc-p strip-p taskset-p)))
@@ -1115,14 +1431,34 @@
                  (s4-rows (build-s4-rows m-t1-live m-t1-stub m-t1-ca m-t2-ds m-t2-tls-http
                                          m-t2-tls m-t2-quic m-t2-host m-w-prod m-w-v2 bridge
                                          c-lo-v go-v ossl-v (at skips 3)))
+                 (any-err (or (and (not (null gcc-p)) (null (at c-lo-v 0)))
+                              (and (not (null go-p)) (null (at go-v 0)))
+                              (and (not (null gcc-p)) (not (null pkg-p))
+                                   (fx= (at (run-cmd (list pkg-p "--exists" "libssl" "libcrypto")) 0) 0)
+                                   (null (at ossl-v 0)))
+                              (equal (get-or c-lwip-r "status" "") "error")
+                              (equal (get-or rs-smoltcp-r "status" "") "error")
+                              (equal (get-or c-lb-r "status" "") "error")
+                              (equal (get-or rs-lb-r "status" "") "error")
+                              (equal (get-or c-llhttp-r "status" "") "error")
+                              (equal (get-or c-nghttp2-r "status" "") "error")
+                              (equal (get-or c-lsqpack-r "status" "") "error")
+                              (equal (get-or o-q1rtt-r "status" "") "error")))
                  (res-doc (build-results-json a-jm (at c-lo-v 0) (at c-lo-v 1)
                                               (at go-v 0) (at go-v 1) (at ossl-v 0) (at ossl-v 1)
-                                              c-llhttp-r c-nghttp2-r c-lsqpack-r
-                                              s4-rows (at skips 0) (at skips 1) (at skips 2)))
-                 (_wr (write-all-outputs res-doc))
-                 (_rm (sh/rm-rf tmp)))
-            (print "[PASS] bench/os_net/run_bench.aln: wrote results.json and 4 responsive SVGs")
-            0))))))
+                                              c-lwip-r rs-smoltcp-r c-lb-r rs-lb-r
+                                              c-llhttp-r c-nghttp2-r c-lsqpack-r o-q1rtt-r
+                                              s4-rows (at skips 0) (at skips 1) (at skips 2))))
+            (if any-err
+              (progn
+                (sh/rm-rf tmp)
+                (print-err "[FAIL] bench/os_net/run_bench.aln: one or more comparator correctness/parity gates failed; outputs NOT overwritten")
+                1)
+              (let ((wrote (write-all-outputs res-doc)))
+                (sh/rm-rf tmp)
+                (if wrote
+                  (progn (print "[PASS] bench/os_net/run_bench.aln: wrote results.json and 4 responsive SVGs") 0)
+                  1)))))))))
 
 ;; Main CLI entry point: supports --check freshness mode or full benchmark run.
 (def xa-cli-main () -> i64 (!io !fs !fs-ro !exec !try)

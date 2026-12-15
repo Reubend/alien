@@ -61,7 +61,11 @@
     ;; Passive adoption, SYN/ACK/segment ingress, accept dequeue, RX consume & TX/RX authority cuts
     os-net-tcp-srv-adopt os-net-tcp-srv-on-syn os-net-tcp-srv-on-ack
     os-net-tcp-srv-accept os-net-tcp-srv-on-seg os-net-tcp-srv-rx-consume
-    os-net-tcp-srv-tx-cut os-net-tcp-srv-conn-retire)
+    os-net-tcp-srv-tx-cut os-net-tcp-srv-conn-retire
+    ;; Zero-alloc affine wire-packet ring data plane (real IPv4/IPv6+TCP parse + RFC 5961 + ACK emit)
+    os-net-tcp-srv-wire-ring-init os-net-tcp-srv-wire-ring-refresh-auth!
+    os-net-tcp-srv-wire-ring-validate os-net-tcp-srv-wire-ring-commit!
+    os-net-tcp-srv-wire-ring-emit-ack!)
 
   (import os_net_abi :as abi)
   (import os_net_access :as acc)
@@ -1164,10 +1168,10 @@
   ;; gates EVERY receive publication (including 0-byte RST/FIN terminals) with rx-pub-ok.
   (def os-net-tcp-srv-on-seg ((tbl TcpSrvTable) (tcp-id i64) (live SrvLiveAuth)
                               (seg tcp/TcpSegment) (now-ms i64)) -> TcpSrvStepOut
-    (if (not (has (tcpsrvtable-active-conns tbl) tcp-id))
-      (make-tcpsrvstepout tbl nil "ERR_ENOENT")
-      (let* ((c (get (tcpsrvtable-active-conns tbl) tcp-id))
-             (sst (conn-to-srv-state (tcp/tcpconn-state c)))
+    (let ((c (get-or (tcpsrvtable-active-conns tbl) tcp-id nil)))
+      (if (null c)
+        (make-tcpsrvstepout tbl nil "ERR_ENOENT")
+        (let* ((sst (conn-to-srv-state (tcp/tcpconn-state c)))
              (fl (tcp/tcpsegment-flags seg))
              (is-rst (b01 (not (fx= (fxand fl (tcp/TCP-FLAG-RST)) 0))))
              (is-syn (b01 (not (fx= (fxand fl (tcp/TCP-FLAG-SYN)) 0))))
@@ -1246,21 +1250,19 @@
                                                      (tcp/tcpsegment-payload seg) eff-fin)))
                             (if tx-ok (list deliv ack-cmd) (list deliv)))
                           nil)))
-             (make-tcpsrvstepout tbl2 cmds "")))))))
+             (make-tcpsrvstepout tbl2 cmds ""))))))))
 
   ;; Release nbytes of consumed RX credit (clamped at 0), reopen rcv-wnd up to 65,535
   ;; (bounded by rx-cap <= SRV-DEFAULT-RX-CAP), and emit a window-update ACK (SrvEmitSeg)
   ;; gated by os-net-tcp-srv-tx-ok so streams > 64 KiB never stall.
   (def os-net-tcp-srv-rx-consume ((tbl TcpSrvTable) (conn-id i64) (nbytes i64)
                                   (auth SrvLiveAuth) (now-ms i64)) -> TcpSrvStepOut
-    (cond
-      ((not (has (tcpsrvtable-active-conns tbl) conn-id))
-       (make-tcpsrvstepout tbl nil "ERR_ENOENT"))
-      ((fx< nbytes 0)
-       (make-tcpsrvstepout tbl nil "ERR_ARG"))
-      (t
-       (let* ((c (get (tcpsrvtable-active-conns tbl) conn-id))
-              (sst (conn-to-srv-state (tcp/tcpconn-state c)))
+    (let ((c (get-or (tcpsrvtable-active-conns tbl) conn-id nil)))
+      (cond
+        ((null c) (make-tcpsrvstepout tbl nil "ERR_ENOENT"))
+        ((fx< nbytes 0) (make-tcpsrvstepout tbl nil "ERR_ARG"))
+        (t
+         (let* ((sst (conn-to-srv-state (tcp/tcpconn-state c)))
               (tx-ok (sa/os-net-tcp-srv-tx-ok
                        sst (srvliveauth-cap-live auth) (srvliveauth-anc-alive auth)
                        (srvliveauth-lease-ok auth) (srvliveauth-ifc-ep-match auth)
@@ -1284,7 +1286,7 @@
                                        (tcp/tcpconn-peer-port c) (tcp/tcpconn-snd-nxt c)
                                        (tcp/tcpconn-rcv-nxt c) (tcp/TCP-FLAG-ACK)
                                        new-rwnd 0 "")))
-             (make-tcpsrvstepout tbl2 (list ack-cmd) "")))))))
+             (make-tcpsrvstepout tbl2 (list ack-cmd) ""))))))))
 
   ;; Final IfcQueueLock TX cut for any server connection or listener emission (NS5).
   (def os-net-tcp-srv-tx-cut ((srv-state i64) (live SrvLiveAuth)) -> bool
@@ -1314,4 +1316,198 @@
           (tcpsrvtable-next-tcp-id tbl) (tcpsrvtable-next-tcp-gen tbl)
           (tcpsrvtable-active-count tbl) (tcpsrvtable-max-listeners tbl)
           (tcpsrvtable-max-conns-total tbl) (tcpsrvtable-total-reserved-conns tbl)
-          (del (tcpsrvtable-conn-listeners tbl) tcp-id))))))
+          (del (tcpsrvtable-conn-listeners tbl) tcp-id)))))
+
+  ;; Byte-swap helpers for network-order IPv4/IPv6 + TCP wire headers.
+  (def- wire-bswap16 ((x i64)) -> i64
+    (fxor (fxshl (fxand x 255) 8) (fxand (fxshr x 8) 255)))
+  (def- wire-bswap32 ((x i64)) -> i64
+    (fxor (fxor (fxshl (fxand x 255) 24) (fxshl (fxand (fxshr x 8) 255) 16))
+          (fxor (fxshl (fxand (fxshr x 16) 255) 8) (fxand (fxshr x 24) 255))))
+
+  ;; Parse either a 4-byte raw IPv4 string or canonical dotted-quad ASCII ("127.0.0.1") into wire-order u32 (or -1).
+  (def- wire-parse-v4-oct ((s str) (i i64) (n i64) (acc i64) (cnt i64)) -> i64
+    (if (or (fx>= i n) (fx= (byte s i) 46))
+      (if (or (fx= cnt 0) (fx> acc 255)) -1 (fxor (fxshl i 16) acc))
+      (let ((d (fx- (byte s i) 48)))
+        (if (or (fx>= cnt 3) (fx< d 0) (fx> d 9) (and (fx> cnt 0) (fx= acc 0))) -1
+          (wire-parse-v4-oct s (fx+ i 1) n (fx+ (fx* acc 10) d) (fx+ cnt 1))))))
+  ;; Parse raw 4-byte or dotted-quad ASCII IPv4 address into lossless wire-order u32 (or -1).
+  (def- wire-parse-ip4-le ((s str)) -> i64
+    (let ((n (len s)))
+      (if (fx= n 4)
+        (bytes-u32-at s 0)
+        (let* ((r0 (wire-parse-v4-oct s 0 n 0 0))
+               (p1 (if (fx< r0 0) -1 (fx+ (fxshr r0 16) 1)))
+               (r1 (if (or (fx< p1 1) (fx>= p1 n) (not (fx= (byte s (fx- p1 1)) 46))) -1 (wire-parse-v4-oct s p1 n 0 0)))
+               (p2 (if (fx< r1 0) -1 (fx+ (fxshr r1 16) 1)))
+               (r2 (if (or (fx< p2 1) (fx>= p2 n) (not (fx= (byte s (fx- p2 1)) 46))) -1 (wire-parse-v4-oct s p2 n 0 0)))
+               (p3 (if (fx< r2 0) -1 (fx+ (fxshr r2 16) 1)))
+               (r3 (if (or (fx< p3 1) (fx>= p3 n) (not (fx= (byte s (fx- p3 1)) 46))) -1 (wire-parse-v4-oct s p3 n 0 0))))
+          (if (or (fx< r3 0) (not (fx= (fxshr r3 16) n))) -1
+            (fxor (fxand r0 255) (fxor (fxshl (fxand r1 255) 8)
+                                       (fxor (fxshl (fxand r2 255) 16) (fxshl (fxand r3 255) 24)))))))))
+
+  ;; Initialize a 25-word !i64-vec wire-ring slot from an accepted TcpConn + SrvLiveAuth.
+  ;; Layout: 0=state 1=snd_una 2=snd_nxt 3=rcv_nxt 4=max_snd_wnd 5=rcv_wnd 6=rx_used 7=rx_cap
+  ;;         8=local_port 9=peer_port 10=cap_live 11=anc_alive 12=lease_ok 13=ifc_ep_match 14=quar 15=rx_bytes
+  ;;         16=ip_ver(4|6) 17..20=local_ip u32 limbs (lossless 32-bit, zero 61-bit fixnum wrap!)
+  ;;         21..24=peer_ip u32 limbs (lossless 32-bit, zero 61-bit fixnum wrap!)
+  (def os-net-tcp-srv-wire-ring-init ((c tcp/TcpConn) (live SrvLiveAuth)) -> !i64-vec
+    (let* (((s !i64-vec) (i64-vec-make 25 0))
+           (cap-eff (if (fx> (tcp/tcpconn-rx-cap c) (SRV-DEFAULT-RX-CAP))
+                      (SRV-DEFAULT-RX-CAP) (tcp/tcpconn-rx-cap c)))
+           (lip (tcp/tcpconn-local-ip c))
+           (pip (tcp/tcpconn-peer-ip c))
+           (l4 (wire-parse-ip4-le lip))
+           (p4 (wire-parse-ip4-le pip))
+           (ip-ver (if (and (fx>= l4 0) (fx>= p4 0)) 4
+                     (if (and (fx= (len lip) 16) (fx= (len pip) 16)) 6 0)))
+           (l0 (if (fx= ip-ver 4) l4 (if (fx= ip-ver 6) (bytes-u32-at lip 0) -1)))
+           (l1 (if (fx= ip-ver 6) (bytes-u32-at lip 4) 0))
+           (l2 (if (fx= ip-ver 6) (bytes-u32-at lip 8) 0))
+           (l3 (if (fx= ip-ver 6) (bytes-u32-at lip 12) 0))
+           (p0 (if (fx= ip-ver 4) p4 (if (fx= ip-ver 6) (bytes-u32-at pip 0) -1)))
+           (p1 (if (fx= ip-ver 6) (bytes-u32-at pip 4) 0))
+           (p2 (if (fx= ip-ver 6) (bytes-u32-at pip 8) 0))
+           (p3 (if (fx= ip-ver 6) (bytes-u32-at pip 12) 0))
+           ((s !i64-vec) (put (put (put (put (put s 0 (conn-to-srv-state (tcp/tcpconn-state c)))
+                                             1 (tcp/tcpconn-snd-una c))
+                                        2 (tcp/tcpconn-snd-nxt c))
+                                   3 (tcp/tcpconn-rcv-nxt c))
+                              4 (tcp/tcpconn-max-snd-wnd c)))
+           ((s !i64-vec) (put (put (put (put (put s 5 (tcp/tcpconn-rcv-wnd c))
+                                             6 (tcp/tcpconn-rx-credit-used c))
+                                        7 cap-eff)
+                                   8 (tcp/tcpconn-local-port c))
+                              9 (tcp/tcpconn-peer-port c)))
+           ((s !i64-vec) (put (put (put (put (put s 10 (srvliveauth-cap-live live))
+                                             11 (srvliveauth-anc-alive live))
+                                        12 (srvliveauth-lease-ok live))
+                                   13 (srvliveauth-ifc-ep-match live))
+                              14 (srvliveauth-quarantined live)))
+           ((s !i64-vec) (put (put (put (put (put s 16 ip-ver) 17 l0) 18 l1) 19 l2) 20 l3)))
+      (put (put (put (put s 21 p0) 22 p1) 23 p2) 24 p3)))
+
+  ;; Refresh live authority flags (cap_live, anc_alive, lease_ok, ifc_ep_match, quarantined) in-place on slot.
+  (def os-net-tcp-srv-wire-ring-refresh-auth! ((st !i64-vec) (live SrvLiveAuth)) -> !i64-vec
+    (if (fx< (len st) 25)
+      (error "os-net-tcp-srv-wire-ring-refresh-auth!: slot too small")
+      (put (put (put (put (put st 10 (srvliveauth-cap-live live))
+                          11 (srvliveauth-anc-alive live))
+                     12 (srvliveauth-lease-ok live))
+                13 (srvliveauth-ifc-ep-match live))
+           14 (srvliveauth-quarantined live))))
+
+  ;; Validate an IPv4/IPv6+TCP wire packet fail-closed (enforcing 40 <= pkt-len <= len(pkt), len(st) >= 25,
+  ;; IPv4 non-fragmented MF/offset==0, exact lossless 128-bit/32-bit peer/local IP match, ports,
+  ;; non-RST/SYN data/FIN only, RFC 5961 seg-ok with FIN seq length, rx-pub-ok on payload or FIN, and tx-ok);
+  ;; returns (hdr_len << 20 | is_fin << 19 | payload_len) >= 0 or < 0.
+  (def os-net-tcp-srv-wire-ring-validate ((st &i64-vec) (pkt &u8-vec) (pkt-len i64)) -> i64
+    (if (or (fx< (len st) 25) (fx< pkt-len 40) (fx> pkt-len (len pkt)))
+      -1
+      (let* ((v0 (fxshr (u8-vec-ref pkt 0) 4))
+             (ip-hlen (cond
+                        ((and (fx= v0 4) (fx= (at st 16) 4) (fx= (u8-vec-ref pkt 0) 69)
+                              (fx= (u8-vec-ref pkt 9) 6)
+                              (fx= (fxand (wire-bswap16 (u8-vec-u16-at pkt 6)) 16383) 0)
+                              (fx= (u8-vec-u32-at pkt 12) (at st 21))
+                              (fx= (u8-vec-u32-at pkt 16) (at st 17))) 20)
+                        ((and (fx= v0 6) (fx= (at st 16) 6) (fx>= pkt-len 60) (fx= (u8-vec-ref pkt 6) 6)
+                              (fx= (u8-vec-u32-at pkt 8) (at st 21)) (fx= (u8-vec-u32-at pkt 12) (at st 22))
+                              (fx= (u8-vec-u32-at pkt 16) (at st 23)) (fx= (u8-vec-u32-at pkt 20) (at st 24))
+                              (fx= (u8-vec-u32-at pkt 24) (at st 17)) (fx= (u8-vec-u32-at pkt 28) (at st 18))
+                              (fx= (u8-vec-u32-at pkt 32) (at st 19)) (fx= (u8-vec-u32-at pkt 36) (at st 20))) 40)
+                        (t -1))))
+        (if (fx< ip-hlen 0)
+          -1
+          (let* ((ip-tot (if (fx= ip-hlen 20)
+                           (wire-bswap16 (u8-vec-u16-at pkt 2))
+                           (fx+ 40 (wire-bswap16 (u8-vec-u16-at pkt 4)))))
+                 (sport (wire-bswap16 (u8-vec-u16-at pkt ip-hlen)))
+                 (dport (wire-bswap16 (u8-vec-u16-at pkt (fx+ ip-hlen 2))))
+                 (seq (wire-bswap32 (u8-vec-u32-at pkt (fx+ ip-hlen 4))))
+                 (ack (wire-bswap32 (u8-vec-u32-at pkt (fx+ ip-hlen 8))))
+                 (doff (fxshl (fxshr (u8-vec-ref pkt (fx+ ip-hlen 12)) 4) 2))
+                 (fl (u8-vec-ref pkt (fx+ ip-hlen 13)))
+                 (hdr-len (fx+ ip-hlen doff))
+                 (plen (fx- ip-tot hdr-len)))
+            (if (or (fx< doff 20) (fx< plen 0) (fx> ip-tot pkt-len)
+                    (not (fx= (fxand fl 6) 0))
+                    (not (fx= sport (at st 9))) (not (fx= dport (at st 8))))
+              -2
+              (let* ((sst (at st 0)) (cl (at st 10)) (aa (at st 11))
+                     (lo (at st 12)) (ie (at st 13)) (q (at st 14))
+                     (rx-ok (sa/os-net-tcp-srv-rx-pub-ok sst cl aa lo ie q))
+                     (is-fin (not (fx= (fxand fl 1) 0)))
+                     (seq-len (fx+ plen (if is-fin 1 0)))
+                     (act (sa/os-net-tcp-srv-seg-ok
+                            sst 0 0 (if (not (fx= (fxand fl 16) 0)) 1 0)
+                            seq (at st 3) (at st 5) ack (at st 1) (at st 2) (at st 4) seq-len))
+                     (tx-ok (sa/os-net-tcp-srv-tx-ok sst cl aa lo ie q)))
+                (if (or (not (fx= sst (sa/SRV-ESTABLISHED)))
+                        (not (fx= ack (at st 1)))
+                        (not (fx= act (sa/SRV-SEG-ACCEPT)))
+                        (and (or (fx> plen 0) is-fin) (not rx-ok))
+                        (not tx-ok))
+                  -3
+                  (fxor (fxshl hdr-len 20) (fxor (fxshl (if is-fin 1 0) 19) plen))))))))))
+
+  ;; Commit rcv_nxt advance (plen + is_fin), transition ESTABLISHED+FIN -> SRV-CLOSE-WAIT
+  ;; (non-ESTABLISHED closing states route through os-net-tcp-srv-on-seg), RX credit & rcv_wnd reopen.
+  (def os-net-tcp-srv-wire-ring-commit! ((st !i64-vec) (plen i64) (is-fin i64)) -> !i64-vec
+    (if (or (fx< (len st) 25) (not (fx= (at st 0) (sa/SRV-ESTABLISHED)))
+            (fx< plen 0) (fx> plen 65535) (fx< is-fin 0) (fx> is-fin 1))
+      (error "os-net-tcp-srv-wire-ring-commit!: invalid state, plen, or is-fin")
+      (let* ((new-rcv (ta/os-net-tcp-u32 (fx+ (at st 3) (fx+ plen is-fin))))
+             (rx-used1 (fx+ (at st 6) plen))
+             (rx-used2 (if (fx> rx-used1 plen) (fx- rx-used1 plen) 0))
+             (cap-eff (at st 7))
+             (raw-w (if (fx> cap-eff rx-used2) (fx- cap-eff rx-used2) 0))
+             (new-rwnd (if (fx> raw-w 65535) 65535 raw-w))
+             (prev-tot (at st 15))
+             ((st1 !i64-vec) (put (put (put (put st 3 new-rcv) 5 new-rwnd) 6 rx-used2) 15 (fx+ prev-tot plen))))
+        (if (fx= is-fin 1) (put st1 0 (sa/SRV-CLOSE-WAIT)) st1))))
+
+  ;; Write the full IPv4 (20 B) or IPv6 (40 B) + 20-byte TCP ACK header using the slot's actual local/peer IPs,
+  ;; enforcing live tx-ok authority and buffer/header-length bounds fail-closed.
+  (def os-net-tcp-srv-wire-ring-emit-ack! ((tx !u8-vec) (ip-hlen i64) (st &i64-vec)) -> !u8-vec
+    (if (or (fx< (len st) 25)
+            (not (or (and (fx= ip-hlen 20) (fx= (at st 16) 4))
+                     (and (fx= ip-hlen 40) (fx= (at st 16) 6))))
+            (fx> (fx+ ip-hlen 20) (len tx))
+            (not (sa/os-net-tcp-srv-tx-ok (at st 0) (at st 10) (at st 11) (at st 12) (at st 13) (at st 14))))
+      (error "os-net-tcp-srv-wire-ring-emit-ack!: unauthorized, family mismatch, or tx buffer too small")
+      (let* ((lport (wire-bswap16 (at st 8)))
+             (pport (wire-bswap16 (at st 9)))
+             (sn (wire-bswap32 (at st 2)))
+             (rn (wire-bswap32 (at st 3)))
+             (rw (wire-bswap16 (at st 5)))
+             ((t0 !u8-vec)
+              (if (fx= ip-hlen 20)
+                (u8-vec-set-u32
+                  (u8-vec-set-u32
+                    (u8-vec-set-u32
+                      (u8-vec-set-u32
+                        (u8-vec-set-u32 tx 0 671088709) 4 0) 8 1600) 12 (at st 17)) 16 (at st 21))
+                (u8-vec-set-u32
+                  (u8-vec-set-u32
+                    (u8-vec-set-u32
+                      (u8-vec-set-u32
+                        (u8-vec-set-u32
+                          (u8-vec-set-u32
+                            (u8-vec-set-u32
+                              (u8-vec-set-u32
+                                (u8-vec-set-u32
+                                  (u8-vec-set-u32 tx 0 96) 4 1074140160)
+                                8 (at st 17)) 12 (at st 18)) 16 (at st 19)) 20 (at st 20))
+                          24 (at st 21)) 28 (at st 22)) 32 (at st 23)) 36 (at st 24)))))
+        (u8-vec-set-u32
+          (u8-vec-set-u32
+            (u8-vec-set-u32
+              (u8-vec-set-u32
+                (u8-vec-set-u32 t0 ip-hlen (fxor lport (fxshl pport 16)))
+                (fx+ ip-hlen 4) sn)
+              (fx+ ip-hlen 8) rn)
+            (fx+ ip-hlen 12) (fxor 80 (fxor (fxshl 16 8) (fxshl rw 16))))
+          (fx+ ip-hlen 16) 0)))))

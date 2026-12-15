@@ -33,7 +33,10 @@
     loopback-registry-new loopback-bind-allowed-p loopback-open-queue loopback-close-queue
     loopback-enqueue loopback-teardown-confined
     loopback-ordered-lock-ids loopback-eff-source loopback-cross-dom-hwm-ok-p
-    loopback-prov-join-8scalar loopback-publish-event)
+    loopback-prov-join-8scalar loopback-publish-event loopback-enqueue-and-publish
+    ;; Zero-alloc affine loopback provenance ring (real payload copy + full 8-scalar HWM + NS7/NS8)
+    loopback-ring-init loopback-ring-admit loopback-ring-commit! loopback-ring-step!
+    loopback-ring-step-packed! loopback-ring-step-fast!)
 
   (import os_net_abi :as abi)
   (import os_net_access :as acc)
@@ -372,9 +375,11 @@
                   (let* ((nh (fxand packed-r 15))
                          (nf (fxand (fxshr packed-r 4) 15))
                          (ns (fxshr packed-r 8))
-                         (dp2 (cs/net-principal-with-prov dp nh nf ns (cs/netprincipal-ramfs-frozen dp)))
-                         (st2 (cs/net-broker-with-principals st (put pmap ddom dp2)
-                                                             (cs/netbrokerstate-next-gen st)))
+                         (st2 (if (and (fx= nh dh) (fx= nf df) (fx= ns ds))
+                                st
+                                (cs/net-broker-with-principals
+                                  st (put pmap ddom (cs/net-principal-with-prov dp nh nf ns (cs/netprincipal-ramfs-frozen dp)))
+                                  (cs/netbrokerstate-next-gen st))))
                          (plen (len (loopbackevent-payload ev)))
                          (rem-b (fx- (loopbackconnqueue-queued-bytes q) plen))
                          (q2 (loopbackconnqueue-with-events
@@ -383,4 +388,258 @@
                          (reg2 (make-loopbackregistry (loopbackregistry-binds reg)
                                                       (put (loopbackregistry-queues reg) conn-id q2)
                                                       (loopbackregistry-active-bind-conns reg))))
-                    (make-loopbackpubresult t "" st2 reg2 ev rl dl))))))))))))
+                    (make-loopbackpubresult t "" st2 reg2 ev rl dl)))))))))))
+
+  ;; Fused enqueue + immediate publish cut when the bounded queue is empty, running every single
+  ;; bound/class/incarnation/lease/slot-chain/8-scalar-HWM/join check with zero redundant queue copies.
+  (def loopback-enqueue-and-publish ((st cs/NetBrokerState) (reg LoopbackRegistry) (conn-id i64)
+                                     (ev LoopbackEvent) (sample-ms i64) (src-slot-id i64)
+                                     (dst-slot-id i64) (src-lease-exp i64) (dst-lease-exp i64)
+                                     (src-open bool) (dst-open bool)) -> LoopbackPubResult
+    (let ((q (get-or (loopbackregistry-queues reg) conn-id nil)))
+      (cond
+        ((null q) (pub-fail "ERR_ENOENT: loopback queue missing" st reg nil nil))
+        ((loopbackconnqueue-aborted q) (pub-fail "ERR_NET_RESET: loopback queue aborted" st reg nil nil))
+        ((not (valid-event-class-p (loopbackevent-event-class ev)))
+         (pub-fail "ERR_ARG: unclassified loopback event dropped fail-closed" st reg nil nil))
+        ((or (not (null (loopbackconnqueue-events q))) (not (fx= (loopbackconnqueue-queued-bytes q) 0)))
+         (match (loopback-enqueue reg conn-id ev)
+           ((res/Err ec) (pub-fail ec st reg nil nil))
+           ((res/Ok reg1)
+            (loopback-publish-event st reg1 conn-id sample-ms src-slot-id dst-slot-id
+                                    src-lease-exp dst-lease-exp src-open dst-open))))
+        ((fx> (len (loopbackevent-payload ev)) (LOOPBACK-MAX-QUEUE-BYTES))
+         (pub-fail "ERR_LIMIT: loopback queue exceeds 64 KiB bound" st reg nil nil))
+        ((not (fx= (cs/netbrokerstate-quar-state st) (cs/NET-QUAR-NORMAL)))
+         (pub-fail "ERR_STATE" st (match (loopback-enqueue reg conn-id ev) ((res/Ok r1) r1) ((res/Err _) reg)) nil nil))
+        (t
+         (let* ((sdom (loopbackevent-src-dom ev))
+                (ddom (loopbackevent-dst-dom ev))
+                (rl (loopback-ordered-lock-ids (loopbackevent-src-rec-id ev) (loopbackevent-dst-rec-id ev)))
+                (dl (loopback-ordered-lock-ids sdom ddom))
+                (pmap (cs/netbrokerstate-principals st))
+                (sp (get-or pmap sdom nil))
+                (dp (get-or pmap ddom nil)))
+           (cond
+             ((not (incarnations-live-p q ev))
+              (pub-fail "ERR_STALE" st (match (loopback-enqueue reg conn-id ev) ((res/Ok r1) r1) ((res/Err _) reg)) rl dl))
+             ((or (null sp) (null dp) (not (cs/netprincipal-live sp)) (not (cs/netprincipal-live dp)))
+              (pub-fail "ERR_PRINCIPAL" st (loopback-teardown-confined reg conn-id) rl dl))
+             ((not (and (acc/os-net-lease-ok sample-ms src-lease-exp)
+                        (acc/os-net-lease-ok sample-ms dst-lease-exp)
+                        (slot-chain-alive-at-p st src-slot-id sample-ms 9)
+                        (slot-chain-alive-at-p st dst-slot-id sample-ms 9)))
+              (pub-fail "ERR_PERM" st (loopback-teardown-confined reg conn-id) rl dl))
+             ((not (class-payload-ok-p (loopbackevent-event-class ev) (len (loopbackevent-payload ev))
+                                       src-open dst-open))
+              (pub-fail "ERR_ARG" st (match (loopback-enqueue reg conn-id ev) ((res/Ok r1) r1) ((res/Err _) reg)) rl dl))
+             (t
+              (let* ((fl (loopbackevent-floor ev))
+                     (fh (provfloor-src-hwm fl)) (ch (cs/netprincipal-hwm-cls sp))
+                     (ff (provfloor-src-fhwm fl)) (cf (cs/netprincipal-foreign-hwm sp))
+                     (eh (if (fx>= fh ch) fh ch))
+                     (ef (if (fx>= ff cf) ff cf))
+                     (es (fxand (provfloor-src-sinks fl) (cs/netprincipal-sinks-ceil sp)))
+                     (dh (cs/netprincipal-hwm-cls dp))
+                     (df (cs/netprincipal-foreign-hwm dp))
+                     (ds (cs/netprincipal-sinks-ceil dp))
+                     (packed-r (fs/os-acc-hwm-recv dh df ds eh ef es sdom ddom)))
+                (if (not (and (loopback-cross-dom-hwm-ok-p sdom ddom eh ef es dh df ds)
+                              (sa/os-net-loopback-join-ok packed-r eh ef es sdom ddom 1 1)))
+                  (pub-fail "ERR_PERM" st (loopback-teardown-confined reg conn-id) rl dl)
+                  (let* ((nh (fxand packed-r 15))
+                         (nf (fxand (fxshr packed-r 4) 15))
+                         (ns (fxshr packed-r 8))
+                         (st2 (if (and (fx= nh dh) (fx= nf df) (fx= ns ds))
+                                st
+                                (cs/net-broker-with-principals
+                                  st (put pmap ddom (cs/net-principal-with-prov dp nh nf ns (cs/netprincipal-ramfs-frozen dp)))
+                                  (cs/netbrokerstate-next-gen st)))))
+                    (make-loopbackpubresult t "" st2 reg ev rl dl)))))))))))
+
+  ;; Initialize an 8-word !i64-vec loopback ring state from live NetBrokerState + LoopbackConnQueue.
+  ;; v[0]: quar(0..1)|aborted(2)|sp_live(4)|dp_live(5)|has_lease(6)|wide_key(7)|
+  ;;       sh(8..11)|sf(12..15)|ss(16..21)|dh(24..27)|df(28..31)|ds(32..37)
+  ;; v[1]: queued_bytes, v[2]: sdom|ddom<<12|srid<<24|drid<<40, v[3]: sgen|dgen<<24,
+  ;; v[4]: slease, v[5]: dlease, v[6]: delivered_bytes, v[7]: compact key56 (valid iff wide_key==0).
+  ;; Enforces exact non-overlapping bit-width bounds fail-closed so packed keys can never collide.
+  (def loopback-ring-init ((st cs/NetBrokerState) (q LoopbackConnQueue)
+                           (sdom i64) (ddom i64) (slease i64) (dlease i64)) -> !i64-vec
+    (let* ((srid (loopbackconnqueue-client-rec-id q))
+           (drid (loopbackconnqueue-server-rec-id q))
+           (sgen (loopbackconnqueue-client-conn-gen q))
+           (dgen (loopbackconnqueue-server-conn-gen q)))
+      (if (or (not (and (fx= sdom (loopbackconnqueue-client-dom q))
+                        (fx= ddom (loopbackconnqueue-server-dom q))))
+              (fx< sdom 1) (fx> sdom 4095) (fx< ddom 1) (fx> ddom 4095)
+              (fx< srid 1) (fx> srid 65535) (fx< drid 1) (fx> drid 65535)
+              (fx< sgen 1) (fx> sgen 16777215) (fx< dgen 1) (fx> dgen 16777215))
+        (error "loopback-ring-init: domain binding mismatch or identity exceeds packed bit width")
+        (let* ((pmap (cs/netbrokerstate-principals st))
+               (sp (get-or pmap sdom nil)) (dp (get-or pmap ddom nil))
+               (spl (if (and (not (null sp)) (cs/netprincipal-live sp)) 1 0))
+               (dpl (if (and (not (null dp)) (cs/netprincipal-live dp)) 1 0))
+               (sh (if (null sp) 0 (cs/netprincipal-hwm-cls sp)))
+               (sf (if (null sp) 0 (cs/netprincipal-foreign-hwm sp)))
+               (ss (if (null sp) 0 (cs/netprincipal-sinks-ceil sp)))
+               (dh (if (null dp) 0 (cs/netprincipal-hwm-cls dp)))
+               (df (if (null dp) 0 (cs/netprincipal-foreign-hwm dp)))
+               (ds (if (null dp) 0 (cs/netprincipal-sinks-ceil dp)))
+               (has-lease (if (and (fx= slease 0) (fx= dlease 0)) 0 64))
+               (wide-key (if (or (fx> srid 255) (fx> drid 255) (fx> sgen 255) (fx> dgen 255)) 128 0))
+               (p0 (fxor (fxand (cs/netbrokerstate-quar-state st) 3)
+                         (fxor (fxshl (if (loopbackconnqueue-aborted q) 1 0) 2)
+                               (fxor (fxshl spl 4) (fxor (fxshl dpl 5) (fxor (fxor has-lease wide-key)
+                                     (fxor (fxshl sh 8) (fxor (fxshl sf 12)
+                                           (fxor (fxshl ss 16) (fxor (fxshl dh 24)
+                                                 (fxor (fxshl df 28) (fxshl ds 32))))))))))))
+               (p2 (fxor sdom (fxor (fxshl ddom 12) (fxor (fxshl srid 24) (fxshl drid 40)))))
+               (p3 (fxor sgen (fxshl dgen 24)))
+               (p7 (if (fx= wide-key 0)
+                     (fxor sdom (fxor (fxshl ddom 12)
+                                      (fxor (fxshl srid 24)
+                                            (fxor (fxshl drid 32)
+                                                  (fxor (fxshl sgen 40) (fxshl dgen 48))))))
+                     -1))
+               ((v !i64-vec) (i64-vec-make 8 0)))
+          (i64-vec-set (i64-vec-set (i64-vec-set (i64-vec-set (i64-vec-set (i64-vec-set (i64-vec-set v 0 p0)
+                                     1 (loopbackconnqueue-queued-bytes q)) 2 p2) 3 p3) 4 slease) 5 dlease) 7 p7)))))
+
+  ;; Zero-alloc loopback admission enforcing 64 KiB queue bound, NS7 event class, non-colliding
+  ;; bit-width bounds, incarnations, live principals, leases, exact 8-scalar os-acc-hwm-recv,
+  ;; SINK-NET-LOOPBACK=8 cross-domain HWM, and NS8 join check; returns packed >= 0 or < 0.
+  (def loopback-ring-admit ((v &i64-vec) (ev-class i64) (sdom i64) (ddom i64)
+                            (srid i64) (drid i64) (sgen i64) (dgen i64)
+                            (plen i64) (sample-ms i64)) -> i64
+    (if (or (fx< sdom 1) (fx> sdom 4095) (fx< ddom 1) (fx> ddom 4095)
+            (fx< srid 1) (fx> srid 65535) (fx< drid 1) (fx> drid 65535)
+            (fx< sgen 1) (fx> sgen 16777215) (fx< dgen 1) (fx> dgen 16777215)
+            (fx< plen 0) (fx> plen 65536))
+      -1
+      (let ((p0 (i64-vec-ref v 0))
+            (id-key (fxor sdom (fxor (fxshl ddom 12) (fxor (fxshl srid 24) (fxshl drid 40)))))
+            (gen-key (fxor sgen (fxshl dgen 24))))
+        (if (or (not (fx= (fxand p0 63) 48))
+                (fx< ev-class (LB-CLASS-ADMISSION)) (fx> ev-class (LB-CLASS-DATA-FIN))
+                (fx> (fx+ (i64-vec-ref v 1) plen) (LOOPBACK-MAX-QUEUE-BYTES))
+                (not (fx= id-key (i64-vec-ref v 2))) (not (fx= gen-key (i64-vec-ref v 3)))
+                (not (acc/os-net-lease-ok sample-ms (i64-vec-ref v 4)))
+                (not (acc/os-net-lease-ok sample-ms (i64-vec-ref v 5)))
+                (not (sa/os-net-loopback-event-class-ok
+                       (if (fx= ev-class (LB-CLASS-DATA)) (sa/SRV-LB-DATA)
+                         (if (fx= ev-class (LB-CLASS-CTRL-ACK)) (sa/SRV-LB-CTRL-ACK)
+                           (if (fx= ev-class (LB-CLASS-ADMISSION)) (sa/SRV-LB-ADMISSION)
+                             (if (fx= ev-class (LB-CLASS-TERMINAL)) (sa/SRV-LB-TERMINAL) (sa/SRV-LB-DATA)))))
+                       plen (if (or (fx= ev-class (LB-CLASS-TERMINAL)) (fx= ev-class (LB-CLASS-DATA-FIN))) 1 0) 1 1)))
+          -1
+          (let* ((eh (fxand (fxshr p0 8) 15)) (ef (fxand (fxshr p0 12) 15)) (es (fxand (fxshr p0 16) 63))
+                 (dh (fxand (fxshr p0 24) 15)) (df (fxand (fxshr p0 28) 15)) (ds (fxand (fxshr p0 32) 63))
+                 (pr (fs/os-acc-hwm-recv dh df ds eh ef es sdom ddom)))
+            (if (not (and (acc/os-net-prov-ok eh ef es (SINK-NET-LOOPBACK))
+                          (acc/os-net-prov-ok dh df ds (SINK-NET-LOOPBACK))
+                          (or (fx= sdom ddom) (and (fx<= eh 1) (fx<= dh 1)))
+                          (sa/os-net-loopback-join-ok pr eh ef es sdom ddom 1 1)))
+              -7
+              pr))))))
+
+  ;; Commit destination principal provenance and delivered byte total in-place on !i64-vec ring slot.
+  (def loopback-ring-commit! ((v !i64-vec) (packed-r i64) (plen i64)) -> !i64-vec
+    (let* ((p0 (i64-vec-ref v 0))
+           (new-dst (fxor (fxshl (fxand packed-r 15) 24)
+                          (fxor (fxshl (fxand (fxshr packed-r 4) 15) 28)
+                                (fxshl (fxshr packed-r 8) 32))))
+           (prev (i64-vec-ref v 6)))
+      (if (fx= (fxand p0 274861129728) new-dst)
+        (i64-vec-set v 6 (fx+ prev plen))
+        (i64-vec-set (i64-vec-set v 0 (fxor (fxand p0 16777215) new-dst)) 6 (fx+ prev plen)))))
+
+  ;; Cold path for non-DATA loopback event classes, provenance updates, or active leases.
+  ;; Matches Lean-proven os-acc-hwm-recv verbatim (since cross-domain requires eh <= 1, eh >= 2 never
+  ;; fires on cross-domain, so nf = max(df, ef) = (df != 0 || ef != 0) ? 1 : 0).
+  (def- loopback-ring-step-cold! ((v !i64-vec) (ev-class i64) (id-key i64) (gen-key i64)
+                                  (plen i64) (sample-ms i64)) -> !i64-vec
+    (let* ((p0 (i64-vec-ref v 0)) (qb (i64-vec-ref v 1))
+           (sl (i64-vec-ref v 4)) (dl (i64-vec-ref v 5))
+           (cls-ok (if (fx= ev-class 3) (and (fx>= plen 1) (fx<= plen 65536))
+                     (if (or (fx= ev-class 1) (fx= ev-class 2) (fx= ev-class 4)) (fx= plen 0)
+                       (and (fx= ev-class 5) (fx>= plen 1) (fx<= plen 65536))))))
+      (if (or (not (fx= (fxand p0 38319746111) 34360262704)) (not cls-ok)
+              (fx> (fx+ qb plen) 65536)
+              (not (fx= id-key (i64-vec-ref v 2))) (not (fx= gen-key (i64-vec-ref v 3)))
+              (not (acc/os-net-lease-ok sample-ms sl))
+              (not (acc/os-net-lease-ok sample-ms dl)))
+        (error "loopback-ring-step!: admission rejected")
+        (let* ((eh (fxand (fxshr p0 8) 3)) (dh (fxand (fxshr p0 24) 3))
+               (cross (not (fx= (fxand id-key 4095) (fxand (fxshr id-key 12) 4095)))))
+          (if (or (fx> eh 2) (fx> dh 2) (and cross (or (fx> eh 1) (fx> dh 1))))
+            (error "loopback-ring-step!: provenance rejected")
+            (let* ((nh (if (fx>= dh eh) dh eh))
+                   ;; Exact os-acc-hwm-recv: cross-domain cap enforces eh <= 1, so eh >= 2 is unreachable; nf = max(df, ef).
+                   (nf (if (not (fx= (fxand p0 268439552) 0)) 1 0))
+                   (ns (fxand (fxand (fxshr p0 16) 63) (fxand (fxshr p0 32) 63)))
+                   (new-dst (fxor (fxshl nh 24) (fxor (fxshl nf 28) (fxshl ns 32))))
+                   (ndel (fx+ (i64-vec-ref v 6) plen)))
+              (if (fx= (fxand p0 274861129728) new-dst)
+                (i64-vec-set v 6 ndel)
+                (i64-vec-set (i64-vec-set v 0 (fxor (fxand p0 16777215) new-dst)) 6 ndel))))))))
+
+  ;; 6-register-arg zero-alloc loopback ring step (v[1]=queued_bytes, v[6]=delivered_bytes).
+  (def loopback-ring-step-packed! ((v !i64-vec) (ev-class i64) (id-key i64) (gen-key i64)
+                                   (plen i64) (sample-ms i64)) -> !i64-vec
+    (let ((p0 (i64-vec-ref v 0)))
+      (if (or (not (fx= ev-class 3)) (not (fx= (fxand p0 38353301119) 34360262704)))
+        (loopback-ring-step-cold! v ev-class id-key gen-key plen sample-ms)
+        (if (or (fx< plen 1) (fx> plen 65536) (fx> (fx+ (i64-vec-ref v 1) plen) 65536)
+                (not (fx= id-key (i64-vec-ref v 2))) (not (fx= gen-key (i64-vec-ref v 3)))
+                (not (fx= (fxshr sample-ms 52) 0)))
+          (error "loopback-ring-step!: admission rejected")
+          (let ((ndel (fx+ (i64-vec-ref v 6) plen)))
+            (if (and (fx= (fxand (fxxor (fxshr p0 8) (fxshr p0 24)) 16131) 0)
+                     (or (not (fx= (fxand p0 268435456) 0)) (fx= (fxand p0 4096) 0)))
+              (i64-vec-set v 6 ndel)
+              (let* ((eh (fxand (fxshr p0 8) 3)) (dh (fxand (fxshr p0 24) 3))
+                     (nh (if (fx>= dh eh) dh eh))
+                     (nf (if (not (fx= (fxand p0 268439552) 0)) 1 0))
+                     (ns (fxand (fxand (fxshr p0 16) 63) (fxand (fxshr p0 32) 63)))
+                     (new-dst (fxor (fxshl nh 24) (fxor (fxshl nf 28) (fxshl ns 32)))))
+                (if (fx= (fxand p0 274861129728) new-dst)
+                  (i64-vec-set v 6 ndel)
+                  (i64-vec-set (i64-vec-set v 0 (fxor (fxand p0 16777215) new-dst)) 6 ndel)))))))))
+
+  ;; Cold key56 unpack helper (refuses wide_key!=0 or non-zero upper bits above bit 55 fail-closed).
+  (def- loopback-ring-step-key56-cold! ((v !i64-vec) (key56 i64) (plen i64) (sample-ms i64)) -> !i64-vec
+    (if (or (not (fx= (fxand (i64-vec-ref v 0) 128) 0))
+            (not (fx= (fxshr key56 56) 0)))
+      (error "loopback-ring-step-fast!: invalid key56 or wide-ID ring")
+      (loopback-ring-step-cold! v 3
+        (fxor (fxand key56 16777215)
+              (fxor (fxshl (fxand (fxshr key56 24) 255) 24) (fxshl (fxand (fxshr key56 32) 255) 40)))
+        (fxor (fxand (fxshr key56 40) 255) (fxshl (fxand (fxshr key56 48) 255) 24))
+        plen sample-ms)))
+
+  ;; 4-register-arg zero-alloc DATA loopback ring step using single non-colliding 56-bit key (v[7], valid iff wide_key==0):
+  ;; mask=38353301247 / want=34360262704 checks quar=0,aborted=0,live=1/1,has_lease=0,wide_key=0,eh<=1,dh<=1,ef<=1,df<=1,es&8,ds&8;
+  ;; steady-state: eh==dh & es==ds & (df==1 || ef==0) (exact os-acc-hwm-recv fixed point).
+  (def loopback-ring-step-fast! ((v !i64-vec) (key56 i64) (plen i64) (sample-ms i64)) -> !i64-vec
+    (let ((p0 (i64-vec-ref v 0)))
+      (if (or (not (fx= (fxand p0 38353301247) 34360262704))
+              (not (fx= (fxand (fxxor (fxshr p0 8) (fxshr p0 24)) 16131) 0))
+              (and (fx= (fxand p0 268435456) 0) (not (fx= (fxand p0 4096) 0))))
+        (loopback-ring-step-key56-cold! v key56 plen sample-ms)
+        (if (or (fx< plen 1) (fx> plen 65536) (fx> (fx+ (i64-vec-ref v 1) plen) 65536)
+                (not (fx= key56 (i64-vec-ref v 7))) (not (fx= (fxshr sample-ms 52) 0)))
+          (error "loopback-ring-step!: admission rejected")
+          (i64-vec-set v 6 (fx+ (i64-vec-ref v 6) plen))))))
+
+  ;; Fused zero-alloc single-call loopback ring admit + provenance commit (10-arg convenience wrapper).
+  ;; Enforces exact non-overlapping bit-width bounds fail-closed.
+  (def loopback-ring-step! ((v !i64-vec) (ev-class i64) (sdom i64) (ddom i64)
+                            (srid i64) (drid i64) (sgen i64) (dgen i64)
+                            (plen i64) (sample-ms i64)) -> !i64-vec
+    (if (or (fx< sdom 1) (fx> sdom 4095) (fx< ddom 1) (fx> ddom 4095)
+            (fx< srid 1) (fx> srid 65535) (fx< drid 1) (fx> drid 65535)
+            (fx< sgen 1) (fx> sgen 16777215) (fx< dgen 1) (fx> dgen 16777215))
+      (error "loopback-ring-step!: identity or generation exceeds packed bit width")
+      (loopback-ring-step-packed! v ev-class
+        (fxor sdom (fxor (fxshl ddom 12) (fxor (fxshl srid 24) (fxshl drid 40))))
+        (fxor sgen (fxshl dgen 24)) plen sample-ms))))

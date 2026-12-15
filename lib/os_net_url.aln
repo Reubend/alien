@@ -514,19 +514,29 @@
            (not (all-digits-p s start end))
            (not (and (fx>= slen 2) (fx= (byte s start) 48) (fx= (byte s (fx+ start 1)) 120))))))
 
-  ;; Scan all dot-separated labels of a canonical DNS name (no trailing dot).
-  (def- dns-labels-loop ((s str) (start i64) (n i64)) -> bool
-    (let ((dot (find-byte s start n 46)))
-      (if (fx< dot 0)
-        (valid-final-label-p s start n)
-        (and (valid-ldh-label-p s start dot)
-             (dns-labels-loop s (fx+ dot 1) n)))))
+  ;; Single-pass canonical DNS name scanner (1..253 B, valid LDH labels, final label not all-digits / "0x*").
+  (def- scan-canon-dns ((s str) (i i64) (n i64) (lstart i64) (all-dig bool)) -> bool
+    (if (fx>= i n)
+      (let ((llen (fx- n lstart)))
+        (and (fx>= llen 1) (fx<= llen 63) (not all-dig)
+             (not (fx= (byte s (fx- n 1)) 45))
+             (not (and (fx>= llen 2) (fx= (byte s lstart) 48) (fx= (byte s (fx+ lstart 1)) 120)))))
+      (let ((c (byte s i)))
+        (cond
+          ((and (fx>= c 97) (fx<= c 122)) (scan-canon-dns s (fx+ i 1) n lstart nil))
+          ((fx= c 46)
+           (let ((llen (fx- i lstart)))
+             (and (fx>= llen 1) (fx<= llen 63) (not (fx= (byte s (fx- i 1)) 45))
+                  (scan-canon-dns s (fx+ i 1) n (fx+ i 1) t))))
+          ((and (fx>= c 48) (fx<= c 57)) (scan-canon-dns s (fx+ i 1) n lstart all-dig))
+          ((fx= c 45) (and (fx> i lstart) (scan-canon-dns s (fx+ i 1) n lstart nil)))
+          (t nil)))))
 
   ;; True iff s is a canonical lowercase DNS name (1..253 B, no trailing dot, valid LDH labels,
   ;; final label neither all-digits nor starting with "0x").
   (def os-net-canonical-dns-name-p ((s str)) -> bool
     (let ((n (len s)))
-      (and (fx>= n 1) (fx<= n 253) (dns-labels-loop s 0 n))))
+      (and (fx>= n 1) (fx<= n 253) (scan-canon-dns s 0 n 0 t))))
 
   ;; True iff canonical DNS name equals suffix or ends with "." + suffix (zero allocations).
   (def- under-suffix-p ((name str) (n i64) (suffix str) (ns i64)) -> bool
@@ -568,14 +578,12 @@
   ;; ---------------------------------------------------------------------------
 
   ;; True iff byte c is an RFC 3986 unreserved, sub-delims, ':' or '@' byte (pchar minus pct-encoded).
+  ;; Exact 2-word unboxed bitmask over ASCII 33..79 and 80..126 (zero memory loads).
   (def- pchar-byte-p ((c i64)) -> bool
-    (or (and (fx>= c 97) (fx<= c 122))
-        (and (fx>= c 48) (fx<= c 57))
-        (and (fx>= c 65) (fx<= c 90))
-        (fx= c 45) (fx= c 46) (fx= c 95) (fx= c 126)
-        (fx= c 33) (fx= c 36) (fx= c 38) (fx= c 39) (fx= c 40) (fx= c 41)
-        (fx= c 42) (fx= c 43) (fx= c 44) (fx= c 59) (fx= c 61)
-        (fx= c 58) (fx= c 64)))
+    (cond
+      ((fx>= c 80) (and (fx<= c 126) (not (fx= (fxand (fxshr 79164837103615 (fx- c 80)) 1) 0))))
+      ((fx>= c 33) (not (fx= (fxand (fxshr 140735743508457 (fx- c 33)) 1) 0)))
+      (t nil)))
 
   ;; True iff byte c is an RFC 3986 HEXDIG (either case).
   (def- hexdig-p ((c i64)) -> bool
@@ -688,6 +696,7 @@
                     4
                     0)))
                (t 0)))
+            ((and (fx>= c0 97) (fx<= c0 122) (fx= (fast-scan-dns-host pat 0 n 0 0 nil t) n)) 1)
             ((and (ascii-digit-p c0) (ipv4-range-valid-p pat 0 n)) 2)
             ((and (fx>= (find-byte pat 0 n 58) 0) (res/ok-p (os-net-parse-ipv6-canonical pat))) 3)
             ((and (os-net-canonical-dns-name-p pat) (not (os-net-special-use-name-p pat))) 1)
@@ -710,20 +719,22 @@
   ;; True iff canonical exact host matches Section 5.2 host pattern pat.
   ;; Single-label wildcard matches exactly one leftmost DNS label and never IP literals.
   (def os-net-host-match-p ((pat str) (host str)) -> bool
-    (let ((pk (os-net-host-pattern-kind pat))
-          (hk (os-net-host-pattern-kind host)))
-      (cond
-        ((or (fx= pk 0) (fx< hk 1) (fx> hk 3)) nil)
-        ((fx= pk 5) t)
-        ((fx<= pk 3) (equal pat host))
-        ((fx= pk 4)
-         (if (not (fx= hk 1))
-           nil
-           (let* ((dot (find-byte host 0 (len host) 46))
-                  (suf (sub pat 2 (len pat))))
-             (and (fx> dot 0)
-                  (equal (sub host (fx+ dot 1) (len host)) suf)))))
-        (t nil))))
+    (if (and (fx= (len pat) 1) (fx= (byte pat 0) 42))
+      (let ((hk (os-net-host-pattern-kind host))) (and (fx>= hk 1) (fx<= hk 3)))
+      (let ((pk (os-net-host-pattern-kind pat))
+            (hk (os-net-host-pattern-kind host)))
+        (cond
+          ((or (fx= pk 0) (fx< hk 1) (fx> hk 3)) nil)
+          ((fx= pk 5) t)
+          ((fx<= pk 3) (equal pat host))
+          ((fx= pk 4)
+           (if (not (fx= hk 1))
+             nil
+             (let* ((dot (find-byte host 0 (len host) 46))
+                    (suf (sub pat 2 (len pat))))
+               (and (fx> dot 0)
+                    (equal (sub host (fx+ dot 1) (len host)) suf)))))
+          (t nil)))))
 
   ;; True iff child pattern is an allowed Section 5.2 narrowing of parent pattern:
   ;; either equal to parent, or an exact pattern matched by parent.

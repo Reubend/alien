@@ -18,22 +18,98 @@
       "metrics": {
         "seg1220": {
           "iters": 2000,
-          "mib_per_sec": 2782.067,
+          "mib_per_sec": 4647.842,
           "ok_iters": 2000,
-          "ops_per_sec": 2391154.641,
-          "p50_us": 0.351,
-          "p95_us": 0.371,
-          "p99_us": 0.41
+          "ops_per_sec": 3994766.855,
+          "p50_us": 0.2,
+          "p95_us": 0.24,
+          "p99_us": 0.251
         },
         "seg64": {
           "iters": 2000,
-          "mib_per_sec": 144.183,
+          "mib_per_sec": 240.417,
           "ok_iters": 2000,
-          "ops_per_sec": 2362301.449,
-          "p50_us": 0.351,
-          "p95_us": 0.381,
-          "p99_us": 0.46
+          "ops_per_sec": 3938985.12,
+          "p50_us": 0.18,
+          "p95_us": 0.22,
+          "p99_us": 0.231
         }
+      },
+      "role": "ranked-userspace",
+      "status": "ok"
+    },
+    {
+      "exercised_features": [
+        "ipv4_ipv6",
+        "tcp_in_process_netif",
+        "lwip_2_2_0_no_sys",
+        "gcc_O3_march_native"
+      ],
+      "id": "c_lwip_ring",
+      "included_artifacts": [
+        "bench/os_net/baselines/c_lwip_ring_bench.c",
+        "lwIP"
+      ],
+      "io_boundary": "userspace-ring",
+      "metrics": {
+        "seg1220": {
+          "iters": 2000,
+          "mib_per_sec": 3253.005,
+          "ok_iters": 2000,
+          "ops_per_sec": 2795920.193,
+          "p50_us": 0.321,
+          "p95_us": 0.361,
+          "p99_us": 0.451
+        },
+        "seg64": {
+          "iters": 2000,
+          "mib_per_sec": 186.828,
+          "ok_iters": 2000,
+          "ops_per_sec": 3060982.422,
+          "p50_us": 0.271,
+          "p95_us": 0.321,
+          "p99_us": 0.361
+        },
+        "stripped_bytes": 137984,
+        "tx_pkts": 5301
+      },
+      "role": "ranked-userspace",
+      "status": "ok"
+    },
+    {
+      "exercised_features": [
+        "ipv4_ipv6",
+        "tcp_loopback_device",
+        "smoltcp_0_12_0",
+        "rustc_O3_target_cpu_native"
+      ],
+      "id": "rust_smoltcp_ring",
+      "included_artifacts": [
+        "bench/os_net/baselines/rust_smoltcp_ring.rs",
+        "smoltcp"
+      ],
+      "io_boundary": "userspace-ring",
+      "metrics": {
+        "seg1220": {
+          "iters": 2000,
+          "mib_per_sec": 2695.83,
+          "ok_iters": 2000,
+          "ops_per_sec": 2317035.307,
+          "p50_us": 0.371,
+          "p95_us": 0.41,
+          "p99_us": 0.441
+        },
+        "seg64": {
+          "iters": 2000,
+          "mib_per_sec": 153.168,
+          "ok_iters": 2000,
+          "ops_per_sec": 2509501.6,
+          "p50_us": 0.321,
+          "p95_us": 0.45,
+          "p99_us": 0.511
+        },
+        "stripped_bytes": 424320,
+        "tx_pkts": 5301
       },
       "role": "ranked-userspace",
       "status": "ok"
@@ -53,24 +129,96 @@
       "metrics": {
         "seg1220": {
           "iters": 2000,
-          "mib_per_sec": 2827.016,
+          "mib_per_sec": 9282.687,
           "ok_iters": 2000,
-          "ops_per_sec": 2429788.232,
-          "p50_us": 0.341,
-          "p95_us": 0.381,
-          "p99_us": 0.601
+          "ops_per_sec": 7978362.68,
+          "p50_us": 0.08,
+          "p95_us": 0.09,
+          "p99_us": 0.11
         },
         "seg64": {
           "iters": 2000,
-          "mib_per_sec": 145.481,
+          "mib_per_sec": 488.993,
           "ok_iters": 2000,
-          "ops_per_sec": 2383562.95,
-          "p50_us": 0.341,
-          "p95_us": 0.521,
-          "p99_us": 0.621
+          "ops_per_sec": 8011664.984,
+          "p50_us": 0.07,
+          "p95_us": 0.081,
+          "p99_us": 0.09
         }
       },
-      "role": "standalone-loopback",
+      "role": "ranked-loopback",
+      "status": "ok"
+    },
+    {
+      "exercised_features": [
+        "sink_net_loopback_8",
+        "8_scalar_os_acc_hwm_recv",
+        "ns7_ns8_cut",
+        "gcc_O3_march_native"
+      ],
+      "id": "c_loopback_ring",
+      "included_artifacts": [
+        "bench/os_net/baselines/c_loopback_ring.c"
+      ],
+      "io_boundary": "in-broker-loopback",
+      "metrics": {
+        "seg1220": {
+          "iters": 2000,
+          "mib_per_sec": 12775.416,
+          "ok_iters": 2000,
+          "ops_per_sec": 10980323.261,
+          "p50_us": 0.05,
+          "p95_us": 0.051,
+          "p99_us": 0.051
+        },
+        "seg64": {
+          "iters": 2000,
+          "mib_per_sec": 722.677,
+          "ok_iters": 2000,
+          "ops_per_sec": 11840344.791,
+          "p50_us": 0.04,
+          "p95_us": 0.05,
+          "p99_us": 0.051
+        },
+        "stripped_bytes": 15032
+      },
+      "role": "ranked-loopback",
+      "status": "ok"
+    },
+    {
+      "exercised_features": [
+        "sink_net_loopback_8",
+        "8_scalar_os_acc_hwm_recv",
+        "ns7_ns8_cut",
+        "rustc_O3_target_cpu_native"
+      ],
+      "id": "rust_loopback_ring",
+      "included_artifacts": [
+        "bench/os_net/baselines/rust_loopback_ring.rs"
+      ],
+      "io_boundary": "in-broker-loopback",
+      "metrics": {
+        "seg1220": {
+          "iters": 2000,
+          "mib_per_sec": 8619.444,
+          "ok_iters": 2000,
+          "ops_per_sec": 7408312.868,
+          "p50_us": 0.07,
+          "p95_us": 0.081,
+          "p99_us": 0.11
+        },
+        "seg64": {
+          "iters": 2000,
+          "mib_per_sec": 611.786,
+          "ok_iters": 2000,
+          "ops_per_sec": 10023505.12,
+          "p50_us": 0.05,
+          "p95_us": 0.06,
+          "p99_us": 0.061
+        },
+        "stripped_bytes": 375848
+      },
+      "role": "ranked-loopback",
       "status": "ok"
     },
     {
@@ -85,67 +233,23 @@
       "io_boundary": "os-kernel-socket",
       "metrics": {
         "seg1220": {
-          "mib_per_sec": 240.701,
-          "ops_per_sec": 103439.7,
-          "p50_us": 8.583,
-          "p95_us": 12.209,
-          "p99_us": 19.909
+          "mib_per_sec": 213.863,
+          "ops_per_sec": 91906.3,
+          "p50_us": 10.065,
+          "p95_us": 14.031,
+          "p99_us": 27.942
         },
         "seg64": {
-          "mib_per_sec": 14.124,
-          "ops_per_sec": 115705.8,
-          "p50_us": 7.732,
-          "p95_us": 12.358,
-          "p99_us": 18.619
+          "mib_per_sec": 11.762,
+          "ops_per_sec": 96353.1,
+          "p50_us": 9.505,
+          "p95_us": 14.122,
+          "p99_us": 27.942
         },
         "stripped_bytes": 15272
       },
       "role": "standalone-process-only",
       "status": "ok"
-    },
-    {
-      "exercised_features": [
-        "ipv4_ipv6",
-        "tcp_in_process_netif"
-      ],
-      "id": "c_lwip_ring",
-      "included_artifacts": [
-        "lwIP"
-      ],
-      "io_boundary": "userspace-ring",
-      "metrics": {
-        "probed_paths": [
-          "$HOME/.local/opt/lwip",
-          "$HOME/.local/opt/os_net/lwip",
-          "third_party/lwip",
-          "bench/os_net/vendor/lwip"
-        ],
-        "reason": "lwIP not found (see tools/scripts/setup-deps.sh)"
-      },
-      "role": "ranked-userspace",
-      "status": "unavailable"
-    },
-    {
-      "exercised_features": [
-        "ipv4_ipv6",
-        "tcp_loopback_device"
-      ],
-      "id": "rust_smoltcp_ring",
-      "included_artifacts": [
-        "smoltcp"
-      ],
-      "io_boundary": "userspace-ring",
-      "metrics": {
-        "probed_paths": [
-          "$HOME/.local/opt/smoltcp",
-          "$HOME/.local/opt/os_net/smoltcp",
-          "third_party/smoltcp",
-          "bench/os_net/vendor/smoltcp"
-        ],
-        "reason": "smoltcp not found (see tools/scripts/setup-deps.sh)"
-      },
-      "role": "ranked-userspace",
-      "status": "unavailable"
     }
   ],
   "suite2_http_codecs": [
@@ -163,10 +267,10 @@
       "metrics": {
         "iters": 2000,
         "ok_iters": 2000,
-        "ops_per_sec": 602402.925,
-        "p50_us": 1.493,
-        "p95_us": 2.333,
-        "p99_us": 3.075
+        "ops_per_sec": 161730.517,
+        "p50_us": 5.758,
+        "p95_us": 7.211,
+        "p99_us": 21.071
       },
       "role": "ranked-codec",
       "status": "ok"
@@ -183,10 +287,10 @@
       ],
       "io_boundary": "in-memory-codec",
       "metrics": {
-        "ops_per_sec": 77047.8,
-        "p50_us": 9.584,
-        "p95_us": 20.271,
-        "p99_us": 34.653,
+        "ops_per_sec": 55169.1,
+        "p50_us": 14.642,
+        "p95_us": 30.897,
+        "p99_us": 63.236,
         "stripped_bytes": 4002055
       },
       "role": "ranked-codec",
@@ -206,10 +310,10 @@
       "metrics": {
         "iters": 2000,
         "ok_iters": 2000,
-        "ops_per_sec": 2197106.85,
-        "p50_us": 0.41,
-        "p95_us": 0.42,
-        "p99_us": 0.421
+        "ops_per_sec": 1564595.091,
+        "p50_us": 0.571,
+        "p95_us": 0.621,
+        "p99_us": 0.651
       },
       "role": "ranked-codec",
       "status": "ok"
@@ -229,10 +333,10 @@
       "metrics": {
         "iters": 2000,
         "ok_iters": 2000,
-        "ops_per_sec": 1336822.44,
-        "p50_us": 0.681,
-        "p95_us": 0.711,
-        "p99_us": 0.802,
+        "ops_per_sec": 1942800.08,
+        "p50_us": 0.421,
+        "p95_us": 0.771,
+        "p99_us": 0.812,
         "stripped_bytes": 68296
       },
       "role": "ranked-codec",
@@ -252,12 +356,12 @@
       "io_boundary": "in-memory-codec",
       "metrics": {
         "iters": 2000,
-        "mib_per_sec": 3901.15,
+        "mib_per_sec": 2469.359,
         "ok_iters": 2000,
-        "ops_per_sec": 249673.614,
-        "p50_us": 3.886,
-        "p95_us": 3.966,
-        "p99_us": 5.999
+        "ops_per_sec": 158038.989,
+        "p50_us": 5.959,
+        "p95_us": 6.52,
+        "p99_us": 20.851
       },
       "role": "ranked-codec",
       "status": "ok"
@@ -277,12 +381,12 @@
       "io_boundary": "in-memory-codec",
       "metrics": {
         "iters": 2000,
-        "mib_per_sec": 3188.327,
+        "mib_per_sec": 2288.037,
         "ok_iters": 2000,
-        "ops_per_sec": 204052.919,
-        "p50_us": 4.757,
-        "p95_us": 5.808,
-        "p99_us": 11.747,
+        "ops_per_sec": 146434.346,
+        "p50_us": 6.48,
+        "p95_us": 7.391,
+        "p99_us": 22.113,
         "stripped_bytes": 77272
       },
       "role": "ranked-codec",
@@ -301,12 +405,12 @@
       "io_boundary": "in-memory-codec",
       "metrics": {
         "iters": 2000,
-        "mib_per_sec": 5015.389,
+        "mib_per_sec": 3074.54,
         "ok_iters": 2000,
-        "ops_per_sec": 320984.884,
-        "p50_us": 2.794,
-        "p95_us": 4.547,
-        "p99_us": 11.246
+        "ops_per_sec": 196770.582,
+        "p50_us": 4.997,
+        "p95_us": 6.47,
+        "p99_us": 17.666
       },
       "role": "standalone-codec",
       "status": "ok"
@@ -325,12 +429,12 @@
       "io_boundary": "in-memory-codec",
       "metrics": {
         "iters": 2000,
-        "mib_per_sec": 4785.843,
+        "mib_per_sec": 2160.321,
         "ok_iters": 2000,
-        "ops_per_sec": 306293.958,
-        "p50_us": 3.085,
-        "p95_us": 3.976,
-        "p99_us": 4.807,
+        "ops_per_sec": 138260.524,
+        "p50_us": 6.911,
+        "p95_us": 7.3,
+        "p99_us": 22.664,
         "stripped_bytes": 875280
       },
       "role": "standalone-codec",
@@ -442,13 +546,13 @@
         "iters": 1000,
         "kex": "X25519MLKEM768",
         "ok_iters": 1000,
-        "ops_per_sec": 3134.424,
-        "p50_ms": 0.305,
-        "p50_us": 304.972,
-        "p95_ms": 0.4134,
-        "p95_us": 413.416,
-        "p99_ms": 0.4525,
-        "p99_us": 452.456,
+        "ops_per_sec": 1074.217,
+        "p50_ms": 0.9241,
+        "p50_us": 924.123,
+        "p95_ms": 1.0798,
+        "p95_us": 1079.838,
+        "p99_ms": 1.1694,
+        "p99_us": 1169.373,
         "qualification_gate": "tls-sans-io-port-v2-live-p",
         "scope": "client_only_pin_verified"
       },
@@ -476,13 +580,13 @@
         "iters": 200,
         "kex": "X25519MLKEM768",
         "ok_iters": 200,
-        "ops_per_sec": 1831.4,
-        "p50_ms": 0.5258,
-        "p50_us": 525.786,
-        "p95_ms": 0.6698,
-        "p95_us": 669.774,
-        "p99_ms": 0.728,
-        "p99_us": 727.952,
+        "ops_per_sec": 801.577,
+        "p50_ms": 1.2091,
+        "p50_us": 1209.142,
+        "p95_ms": 1.6863,
+        "p95_us": 1686.303,
+        "p99_ms": 1.8664,
+        "p99_us": 1866.364,
         "qualification_gate": "tls-sans-io-port-v2-live-p",
         "scope": "client_full_plus_server_flight_build_pin"
       },
@@ -504,20 +608,20 @@
       "io_boundary": "in-memory-bio",
       "metrics": {
         "iters": 2000,
-        "mib_per_sec": 7155.796,
+        "mib_per_sec": 4903.234,
         "ok_iters": 2000,
-        "ops_per_sec": 457970.973,
-        "p50_us": 2.043,
-        "p95_us": 2.504,
-        "p99_us": 2.904,
+        "ops_per_sec": 313806.957,
+        "p50_us": 2.904,
+        "p95_us": 3.836,
+        "p99_us": 5.058,
         "wrapper_only_noop_aead": {
           "iters": 2000,
-          "mib_per_sec": 279077.659,
+          "mib_per_sec": 168646.35,
           "ok_iters": 2000,
-          "ops_per_sec": 17860970.208,
-          "p50_us": 0.06,
-          "p95_us": 0.061,
-          "p99_us": 0.061
+          "ops_per_sec": 10793366.397,
+          "p50_us": 0.08,
+          "p95_us": 0.13,
+          "p99_us": 0.17
         }
       },
       "role": "ranked-tls-record-seal",
@@ -538,12 +642,12 @@
       "io_boundary": "in-memory-bio",
       "metrics": {
         "iters": 2000,
-        "mib_per_sec": 3093.517,
+        "mib_per_sec": 2184.744,
         "ok_iters": 2000,
-        "ops_per_sec": 197985.086,
-        "p50_us": 4.678,
-        "p95_us": 6.019,
-        "p99_us": 15.944
+        "ops_per_sec": 139823.6,
+        "p50_us": 6.54,
+        "p95_us": 8.324,
+        "p99_us": 24.718
       },
       "role": "ranked-tls-record-rw",
       "status": "ok"
@@ -566,14 +670,48 @@
       "io_boundary": "in-memory-bio",
       "metrics": {
         "iters": 2000,
-        "mib_per_sec": 1509.733,
+        "mib_per_sec": 845.822,
         "ok_iters": 2000,
-        "ops_per_sec": 1319224.665,
-        "p50_us": 0.701,
-        "p95_us": 0.972,
-        "p99_us": 1.182
+        "ops_per_sec": 739090.379,
+        "p50_us": 1.282,
+        "p95_us": 1.983,
+        "p99_us": 2.313,
+        "verify_pkt_sha256": "181222408e9e15679334a858d9abad121a32e1ac01bc554e103f7cec39ed41bd",
+        "verify_tag": "3b0d9d9a19d0f8be21ed45712b4b491c",
+        "verify_wire_hdr": "4353525633534349440cea148c"
       },
-      "role": "standalone-quic-1rtt",
+      "role": "ranked-quic-1rtt",
+      "status": "ok"
+    },
+    {
+      "exercised_features": [
+        "quic_v1_rfc9001",
+        "aes128_gcm_1rtt_aead_plus_aes128_ecb_hp_apply_remove",
+        "advancing_pn_header_encoded",
+        "1200b_payload_client_seal_server_open",
+        "byte_exact_parity_verified",
+        "openssl3_evp_hoisted_ctx",
+        "gcc_O3_march_native"
+      ],
+      "id": "c_openssl3_quic_1rtt",
+      "included_artifacts": [
+        "bench/os_net/baselines/c_openssl_quic_1rtt.c"
+      ],
+      "io_boundary": "in-memory-bio",
+      "metrics": {
+        "byte_exact_parity_verified": true,
+        "checksum_u64": "4101508507405510595",
+        "iters": 2000,
+        "mib_per_sec": 997.337,
+        "ok_iters": 2000,
+        "openssl_version": "3.5.9",
+        "ops_per_sec": 871486.656,
+        "p50_us": 1.082,
+        "p95_us": 1.242,
+        "p99_us": 1.342,
+        "stripped_bytes": 19296
+      },
+      "role": "ranked-quic-1rtt",
       "status": "ok"
     },
     {
@@ -592,24 +730,24 @@
       "metrics": {
         "handshake_x25519": {
           "iters": 1000,
-          "ops_per_sec": 1513.3,
-          "p50_ms": 0.6354,
-          "p50_us": 635.441,
-          "p95_ms": 0.8374,
-          "p95_us": 837.408,
-          "p99_ms": 0.9196,
-          "p99_us": 919.592,
+          "ops_per_sec": 1245.7,
+          "p50_ms": 0.6902,
+          "p50_us": 690.18,
+          "p95_ms": 1.0764,
+          "p95_us": 1076.363,
+          "p99_ms": 1.1033,
+          "p99_us": 1103.343,
           "warmup": 200
         },
         "handshake_x25519mlkem768": {
           "iters": 1000,
-          "ops_per_sec": 1140.8,
-          "p50_ms": 0.8666,
-          "p50_us": 866.622,
-          "p95_ms": 0.9806,
-          "p95_us": 980.614,
-          "p99_ms": 1.0258,
-          "p99_us": 1025.793,
+          "ops_per_sec": 875.5,
+          "p50_ms": 1.0269,
+          "p50_us": 1026.868,
+          "p95_ms": 1.6652,
+          "p95_us": 1665.189,
+          "p99_ms": 1.8652,
+          "p99_us": 1865.212,
           "supported": true,
           "warmup": 200
         },
@@ -633,11 +771,11 @@
       "io_boundary": "in-memory-bio",
       "metrics": {
         "iters": 2000,
-        "mib_per_sec": 5313.86,
-        "ops_per_sec": 340087.4,
-        "p50_us": 2.834,
-        "p95_us": 3.535,
-        "p99_us": 3.966,
+        "mib_per_sec": 4479.2,
+        "ops_per_sec": 286668.8,
+        "p50_us": 3.154,
+        "p95_us": 3.886,
+        "p99_us": 4.437,
         "warmup": 200
       },
       "role": "ranked-tls-record-seal",
@@ -657,11 +795,11 @@
       "io_boundary": "in-memory-bio",
       "metrics": {
         "iters": 2000,
-        "mib_per_sec": 2716.36,
-        "ops_per_sec": 173846.8,
-        "p50_us": 5.599,
-        "p95_us": 6.039,
-        "p99_us": 11.689,
+        "mib_per_sec": 2224.81,
+        "ops_per_sec": 142387.9,
+        "p50_us": 7.301,
+        "p95_us": 7.782,
+        "p99_us": 18.407,
         "warmup": 200
       },
       "role": "ranked-tls-record-rw",
@@ -727,15 +865,15 @@
       "io_boundary": "userspace-ring",
       "metrics": {
         "exit_code": 0,
-        "gc_anon_rw_kb": 1260,
-        "pss_kb": 9304,
+        "gc_anon_rw_kb": 1264,
+        "pss_kb": 9696,
         "qualification_note": "Qualified via tls-sans-io-port-v2-live-p (acr_tls_sansio passing tls-sans-io-port-self-test-p; distinct from legacy v1 tls-sans-io-port-live-p)",
-        "rss_kb": 9304,
+        "rss_kb": 9696,
         "smaps_probe_status": "ok",
         "status": "ok",
         "strip_noop": true,
-        "stripped_bytes": 10292000,
-        "unstripped_bytes": 10292000
+        "stripped_bytes": 10727632,
+        "unstripped_bytes": 10727632
       },
       "role": "ranked-userspace-pin-tls",
       "status": "ok"
@@ -753,14 +891,14 @@
       "io_boundary": "userspace-ring",
       "metrics": {
         "exit_code": 0,
-        "gc_anon_rw_kb": 268,
-        "pss_kb": 4976,
-        "rss_kb": 4976,
+        "gc_anon_rw_kb": 264,
+        "pss_kb": 5104,
+        "rss_kb": 5104,
         "smaps_probe_status": "ok",
         "status": "ok",
         "strip_noop": true,
-        "stripped_bytes": 7426896,
-        "unstripped_bytes": 7426896
+        "stripped_bytes": 7781728,
+        "unstripped_bytes": 7781728
       },
       "role": "stub_overhead_only",
       "status": "ok"
@@ -780,13 +918,13 @@
       "metrics": {
         "exit_code": 0,
         "gc_anon_rw_kb": 1220,
-        "pss_kb": 9648,
-        "rss_kb": 9648,
+        "pss_kb": 9784,
+        "rss_kb": 9784,
         "smaps_probe_status": "ok",
         "status": "ok",
         "strip_noop": true,
-        "stripped_bytes": 10624288,
-        "unstripped_bytes": 10624288
+        "stripped_bytes": 11160496,
+        "unstripped_bytes": 11160496
       },
       "role": "standalone-userspace-ca-interval",
       "status": "ok"
@@ -806,13 +944,13 @@
       "metrics": {
         "exit_code": 0,
         "gc_anon_rw_kb": 192,
-        "pss_kb": 5224,
-        "rss_kb": 5228,
+        "pss_kb": 5412,
+        "rss_kb": 5416,
         "smaps_probe_status": "ok",
         "status": "ok",
         "strip_noop": true,
-        "stripped_bytes": 6709424,
-        "unstripped_bytes": 6709424
+        "stripped_bytes": 6985680,
+        "unstripped_bytes": 6985680
       },
       "role": "ranked-userspace-plain",
       "status": "ok"
@@ -831,14 +969,14 @@
       "io_boundary": "userspace-ring",
       "metrics": {
         "exit_code": 0,
-        "gc_anon_rw_kb": 1128,
-        "pss_kb": 8588,
-        "rss_kb": 8588,
+        "gc_anon_rw_kb": 1124,
+        "pss_kb": 8720,
+        "rss_kb": 8720,
         "smaps_probe_status": "ok",
         "status": "ok",
         "strip_noop": true,
-        "stripped_bytes": 8350128,
-        "unstripped_bytes": 8350128
+        "stripped_bytes": 8727200,
+        "unstripped_bytes": 8727200
       },
       "role": "ranked-userspace-tls-http",
       "status": "ok"
@@ -859,13 +997,13 @@
       "metrics": {
         "exit_code": 0,
         "gc_anon_rw_kb": 724,
-        "pss_kb": 10428,
-        "rss_kb": 10428,
+        "pss_kb": 10628,
+        "rss_kb": 10628,
         "smaps_probe_status": "ok",
         "status": "ok",
         "strip_noop": true,
-        "stripped_bytes": 12229984,
-        "unstripped_bytes": 12229984
+        "stripped_bytes": 12860176,
+        "unstripped_bytes": 12860176
       },
       "role": "standalone-userspace-full",
       "status": "ok"
@@ -884,14 +1022,14 @@
       "io_boundary": "userspace-ring",
       "metrics": {
         "exit_code": 0,
-        "gc_anon_rw_kb": 780,
-        "pss_kb": 12396,
-        "rss_kb": 12400,
+        "gc_anon_rw_kb": 776,
+        "pss_kb": 12148,
+        "rss_kb": 12152,
         "smaps_probe_status": "ok",
         "status": "ok",
         "strip_noop": true,
-        "stripped_bytes": 13177632,
-        "unstripped_bytes": 13177632
+        "stripped_bytes": 13727536,
+        "unstripped_bytes": 13727536
       },
       "role": "standalone-userspace-quic-h3",
       "status": "ok"
@@ -910,13 +1048,13 @@
       "metrics": {
         "exit_code": 0,
         "gc_anon_rw_kb": 260,
-        "pss_kb": 9132,
-        "rss_kb": 9132,
+        "pss_kb": 9000,
+        "rss_kb": 9000,
         "smaps_probe_status": "ok",
         "status": "ok",
         "strip_noop": true,
-        "stripped_bytes": 13046400,
-        "unstripped_bytes": 13046400,
+        "stripped_bytes": 13613120,
+        "unstripped_bytes": 13613120,
         "workload_state": "boot_selftest_exit"
       },
       "role": "standalone-process-only",
@@ -934,8 +1072,8 @@
       "io_boundary": "os-kernel-socket",
       "metrics": {
         "anon_rw_kb": 176,
-        "pss_kb": 9981,
-        "rss_kb": 11588,
+        "pss_kb": 9742,
+        "rss_kb": 11344,
         "smaps_probe_status": "ok",
         "stripped_bytes": 4002055,
         "workload_state": "post_benchmark_exit"
@@ -954,8 +1092,8 @@
       "io_boundary": "os-kernel-socket",
       "metrics": {
         "anon_rw_kb": 56,
-        "pss_kb": 4860,
-        "rss_kb": 8640,
+        "pss_kb": 4413,
+        "rss_kb": 8656,
         "smaps_probe_status": "ok",
         "stripped_bytes": 23600,
         "workload_state": "post_benchmark_exit"
@@ -974,7 +1112,7 @@
       "io_boundary": "os-kernel-socket",
       "metrics": {
         "anon_rw_kb": 52,
-        "pss_kb": 188,
+        "pss_kb": 196,
         "rss_kb": 1944,
         "smaps_probe_status": "ok",
         "stripped_bytes": 15272,
@@ -997,10 +1135,10 @@
       "metrics": {
         "bridge_gzip_bytes": 9348,
         "bridge_raw_bytes": 38563,
-        "bundle_total_gzip_bytes": 157619,
-        "bundle_total_raw_bytes": 439363,
-        "wasm_gzip_bytes": 148271,
-        "wasm_raw_bytes": 400800
+        "bundle_total_gzip_bytes": 158596,
+        "bundle_total_raw_bytes": 435141,
+        "wasm_gzip_bytes": 149248,
+        "wasm_raw_bytes": 396578
       },
       "role": "standalone-wasm-bundle",
       "status": "ok"
@@ -1020,10 +1158,10 @@
       "metrics": {
         "bridge_gzip_bytes": 9348,
         "bridge_raw_bytes": 38563,
-        "bundle_total_gzip_bytes": 151129,
-        "bundle_total_raw_bytes": 428155,
-        "wasm_gzip_bytes": 141781,
-        "wasm_raw_bytes": 389592
+        "bundle_total_gzip_bytes": 151670,
+        "bundle_total_raw_bytes": 422944,
+        "wasm_gzip_bytes": 142322,
+        "wasm_raw_bytes": 384381
       },
       "role": "standalone-wasm-bundle",
       "status": "ok"
@@ -1046,7 +1184,7 @@
           "third_party/lwip",
           "bench/os_net/vendor/lwip"
         ],
-        "reason": "lwIP+mbedTLS not found (see tools/scripts/setup-deps.sh)"
+        "reason": "lwIP+mbedTLS source present locally but harness adapter not built (see tools/scripts/setup-deps.sh)"
       },
       "role": "ranked-userspace",
       "status": "unavailable"
@@ -1069,7 +1207,7 @@
           "third_party/smoltcp",
           "bench/os_net/vendor/smoltcp"
         ],
-        "reason": "smoltcp+rustls not found (see tools/scripts/setup-deps.sh)"
+        "reason": "smoltcp+rustls source present locally but harness adapter not built (see tools/scripts/setup-deps.sh)"
       },
       "role": "ranked-userspace",
       "status": "unavailable"

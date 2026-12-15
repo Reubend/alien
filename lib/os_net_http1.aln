@@ -280,20 +280,40 @@
                      (make-http1redirectdecision t step "" (url/parsedurl-canonical next-pu)
                                                  next-pu next-m next-b same-orig)))))))))))
 
-  ;; Create a fresh incremental HTTP/1.1 client response parser (delegates to os_net_http1_codec).
+  ;; Create a fresh incremental HTTP/1.1 client response parser directly (zero intermediate struct copy).
+  ;; HTTP1-OPTS-MAX-EXT-BYTES = 139264 (matching os-net-http1-codec-resp-new).
   (def os-net-http1-resp-new ((is-head-req bool) (is-flow bool) (is-tls bool)
                               (max-resp-bytes i64) (rctx Http1RedirectCtx)) -> Http1RespParser
-    (from-codec-parser (h1c/os-net-http1-codec-resp-new is-head-req is-flow is-tls max-resp-bytes) rctx))
+    (make-http1respparser is-head-req is-flow is-tls max-resp-bytes rctx 0
+                          0 0 "" nil nil 0 0 nil nil "" 0 0 0 139264 0 0 0))
 
   ;; Feed incoming wire bytes into the incremental parser via os_net_http1_codec.
+  ;; Uses the single-pass SWAR/bitset fast path only on clean initial PHASE-HEAD chunks
+  ;; (rx-framing == 0, empty head-buf & body-parts) so prior 1xx framing accounting is never bypassed.
   (def os-net-http1-resp-feed ((p Http1RespParser) (chunk str)) -> Http1RespStep
-    (let ((rctx (http1respparser-rctx p)))
-      (lift-codec-step
-        (h1c/os-net-http1-codec-resp-feed-with
-          (to-codec-parser p) chunk
-          (lambda ((hd abi/NetResponseHead)) -> bool
-            (http1redirectdecision-is-candidate (os-net-http1-classify-redirect-head hd rctx))))
-        rctx)))
+    (let* ((rctx (http1respparser-rctx p))
+           (rctx-off (or (not (http1redirectctx-enabled rctx))
+                         (fx<= (http1redirectctx-redirect-limit rctx) 0)))
+           (fast (if (and (fx= (http1respparser-phase p) 0)
+                          (fx= (http1respparser-rx-framing p) 0)
+                          (null (http1respparser-body-parts p))
+                          (fx= (len (http1respparser-head-buf p)) 0))
+                   (h1c/os-net-http1-codec-try-fast-feed
+                     (http1respparser-is-head-req p) (http1respparser-is-flow p)
+                     (http1respparser-max-resp-bytes p) chunk rctx-off)
+                   nil)))
+      (if (not (null fast))
+        (if rctx-off
+          (match fast
+            ((h1c/CodecComplete hd body rxf _cand dr tr) (Http1Complete hd body rxf nil dr tr))
+            (_ (lift-codec-step fast rctx)))
+          (lift-codec-step fast rctx))
+        (lift-codec-step
+          (h1c/os-net-http1-codec-resp-feed-with
+            (to-codec-parser p) chunk
+            (lambda ((hd abi/NetResponseHead)) -> bool
+              (http1redirectdecision-is-candidate (os-net-http1-classify-redirect-head hd rctx))))
+          rctx))))
 
   ;; Signal transport EOF to the incremental parser via os_net_http1_codec.
   (def os-net-http1-resp-eof ((p Http1RespParser) (close-notify bool)) -> Http1RespStep

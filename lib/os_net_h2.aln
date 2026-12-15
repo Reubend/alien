@@ -35,6 +35,7 @@
     h2frame-ftype h2frame-flags h2frame-stream-id h2frame-payload
     H2FrameDecStep H2FrameNeedMore H2FrameOk H2FrameErr
     os-net-h2-encode-frame os-net-h2-decode-frame
+    os-net-h2-encode-frame-into! os-net-h2-frame-check-len os-net-h2-decode-frame-into!
     os-net-h2-encode-settings os-net-h2-encode-settings-ack os-net-h2-encode-ping
     os-net-h2-encode-window-update os-net-h2-encode-rst-stream os-net-h2-encode-goaway
     os-net-h2-encode-data os-net-h2-encode-headers
@@ -665,28 +666,21 @@
     (let ((max-p (fx- (fxshl 1 n) 1)))
       (if (fx< val max-p)
         (strbuf-push-byte! sb (fxor prefix-bits val))
-        (let (((s1 !strbuf) (strbuf-push-byte! sb (fxor prefix-bits max-p))))
-          (hpack-enc-int-cont (fx- val max-p) s1)))))
-
+        (hpack-enc-int-cont (fx- val max-p) (strbuf-push-byte! sb (fxor prefix-bits max-p))))))
   ;; Append an HPACK string literal given precomputed Huffman bit length hbits, using Huffman when hlen < len(s).
   (def- push-hpack-str-bits! ((sb !strbuf) (s str) (hbits i64)) -> !strbuf
-    (let ((n (len s))
-          (hlen (fxshr (fx+ hbits 7) 3)))
+    (let ((n (len s)) (hlen (fxshr (fx+ hbits 7) 3)))
       (if (fx< hlen n)
-        (let (((s1 !strbuf) (if (fx< hlen 127) (strbuf-push-byte! sb (fxor 128 hlen)) (push-hpack-int! sb hlen 128 7))))
-          (huff/push-huff-loop! s 0 0 0 s1))
-        (let (((s1 !strbuf) (if (fx< n 127) (strbuf-push-byte! sb n) (push-hpack-int! sb n 0 7))))
-          (strbuf-push-str! s1 s)))))
-
+        (huff/push-huff-loop! s 0 0 0
+          (if (fx< hlen 127) (strbuf-push-byte! sb (fxor 128 hlen)) (push-hpack-int! sb hlen 128 7)))
+        (strbuf-push-str!
+          (if (fx< n 127) (strbuf-push-byte! sb n) (push-hpack-int! sb n 0 7)) s))))
   ;; Append an HPACK string literal using RFC 7541 Huffman coding when hlen < len(s), else raw literal.
   (def- push-hpack-str! ((sb !strbuf) (s str)) -> !strbuf
     (push-hpack-str-bits! sb s (huff/huff-bits s)))
-
   ;; Append an unindexed literal header with literal name and value (0x00) directly into sb.
   (def- push-hpack-lit0! ((sb !strbuf) (name str) (nbits i64) (val str) (vbits i64)) -> !strbuf
-    (let* (((s1 !strbuf) (strbuf-push-byte! sb 0))
-           ((s2 !strbuf) (push-hpack-str-bits! s1 name nbits)))
-      (push-hpack-str-bits! s2 val vbits)))
+    (push-hpack-str-bits! (push-hpack-str-bits! (strbuf-push-byte! sb 0) name nbits) val vbits))
 
   ;; Return packed 2-byte HPACK literal-without-indexing static-name prefix (u16 LE) for common lowercase RFC 7541 names, else 0.
   (def- hpack-static-prefix-u16 ((name str)) -> i64
@@ -838,6 +832,18 @@
            ((sb !strbuf) (strbuf-push-u32! sb (bswap32 (fxand stream-id 2147483647))))
            ((sb !strbuf) (strbuf-push-str! sb pstr)))
       (strbuf-to-str sb)))
+
+  ;; Zero-alloc RFC 9113 9-byte frame encoder writing header + payload into caller-owned !u8-vec.
+  (def os-net-h2-encode-frame-into! ((dst !u8-vec) (ftype i64) (flags i64) (stream-id i64) (payload &u8-vec) (plen i64)) -> !u8-vec
+    (if (or (fx< plen 0) (fx> plen 16777215) (fx< (len dst) (fx+ 9 plen)) (fx< (len payload) plen))
+      (error "os-net-h2-encode-frame-into!: invalid frame length or buffer size")
+      (u8-vec-copy (u8-vec-set-u32 (u8-vec-set (u8-vec-set-u32 dst 0 (bswap32 (fxor (fxshl plen 8) (fxand ftype 255)))) 4 (fxand flags 255)) 5 (bswap32 (fxand stream-id 2147483647))) 9 payload 0 plen)))
+  ;; Validate RFC 9113 9-byte frame header in &u8-vec at off, returning payload len (>= 0) or -1.
+  (def os-net-h2-frame-check-len ((src &u8-vec) (off i64) (slen i64) (max-frame-size i64)) -> i64
+    (if (or (fx< off 0) (fx< slen 0) (fx> slen (len src)) (fx< (fx- slen off) 9)) -1
+      (let ((plen (fxshr (bswap32 (u8-vec-u32-at src off)) 8))) (if (or (fx> plen max-frame-size) (fx< (fx- slen off) (fx+ 9 plen))) -1 plen))))
+  ;; Zero-alloc RFC 9113 frame payload copy into caller-owned !u8-vec (call after os-net-h2-frame-check-len).
+  (def os-net-h2-decode-frame-into! ((src &u8-vec) (off i64) (plen i64) (out !u8-vec)) -> !u8-vec (u8-vec-copy out 0 src (fx+ off 9) plen))
 
   ;; Decode one RFC 9113 9-byte frame from buf starting at off, enforcing max-frame-size.
   (def os-net-h2-decode-frame ((buf str) (off i64) (max-frame-size i64)) -> H2FrameDecStep

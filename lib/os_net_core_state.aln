@@ -136,7 +136,7 @@
     NetDomCounters make-netdomcounters netdomcounters-p netdomcounters-occupied-slots
     netdomcounters-live-ops netdomcounters-live-handles netdomcounters-live-resolves
     netdomcounters-staging-bytes netdomcounters-head-credit-bytes netdomcounters-buf-credit-bytes
-    NetBrokerState make-netbrokerstate make-netbrokerstate-v2 netbrokerstate-p
+    NetBrokerState make-netbrokerstate make-netbrokerstate-v2 make-netbrokerstaterec netbrokerstaterec-v3-ext netbrokerstate-p
     netbrokerstate-boot-id netbrokerstate-net-epoch netbrokerstate-now-ms netbrokerstate-policy
     netbrokerstate-quar-state netbrokerstate-quar-reason netbrokerstate-fs-quar-latched
     netbrokerstate-next-slot-id netbrokerstate-next-rec-id netbrokerstate-next-handle-id
@@ -783,14 +783,18 @@
   (def net-call-res-slot ((st NetBrokerState) (out abi/NetOutcome) (cid i64)) -> NetCallResult
     (make-netcallresult st out nil "" cid))
   ;; Build generation-scoped counter key "<dom-id>:<domain-gen>" (Section 4.6).
+  ;; Stable map key for per-(dom_id, domain_gen) resource counters (zero-alloc static fast path for boot gen 1).
   (def net-dom-gen-key ((dom-id i64) (domain-gen i64)) -> str
-    (cat (str dom-id) ":" (str domain-gen)))
+    (if (and (fx= domain-gen 1) (fx>= dom-id 1) (fx<= dom-id 13))
+      (case dom-id (1 "1:1") (2 "2:1") (3 "3:1") (4 "4:1") (5 "5:1") (6 "6:1") (7 "7:1")
+                   (8 "8:1") (9 "9:1") (10 "10:1") (11 "11:1") (12 "12:1") (t "13:1"))
+      (cat (str dom-id) ":" (str domain-gen))))
   ;; Zero-initialized per-domain-generation resource counters.
-  (def net-dom-counters-zero () -> NetDomCounters
-    (make-netdomcounters 0 0 0 0 0 0 0))
-  ;; Fetch per-domain-generation resource counters (or zero if absent).
+  (def net-dom-counters-zero () -> NetDomCounters (make-netdomcounters 0 0 0 0 0 0 0))
+  ;; Fetch per-domain-generation resource counters (or zero if absent, avoiding eager struct alloc on hit).
   (def net-get-dom-counters ((st NetBrokerState) (dom-id i64) (domain-gen i64)) -> NetDomCounters
-    (get-or (netbrokerstate-dom-counters st) (net-dom-gen-key dom-id domain-gen) (net-dom-counters-zero)))
+    (let ((v (get-or (netbrokerstate-dom-counters st) (net-dom-gen-key dom-id domain-gen) nil)))
+      (if (null v) (net-dom-counters-zero) v)))
   ;; Return broker state with updated dom-counters map.
   (def- broker-with-dom-counters ((st NetBrokerState) (dm (map str NetDomCounters))) -> NetBrokerState
     (make-netbrokerstaterec
@@ -1667,13 +1671,11 @@
 
   ;; Format canonical RFC 9110 Host authority (bracketing IPv6 literals, appending :port if non-default).
   (def- format-host-authority ((pu url/ParsedUrl)) -> str
-    (let* ((h (url/parsedurl-host pu))
-           (h-fmt (if (and (url/parsedurl-host-ip pu) (str-has-byte-loop h 0 (len h) 58))
-                    (cat "[" h "]")
-                    h)))
-      (if (fx= (url/parsedurl-port pu) (url/os-net-scheme-default-port (url/parsedurl-scheme pu)))
-        h-fmt
-        (cat h-fmt ":" (str (url/parsedurl-port pu))))))
+    (let* ((h (url/parsedurl-host pu)) (sbit (url/parsedurl-scheme-bit pu)) (port (url/parsedurl-port pu))
+           (h-fmt (if (and (url/parsedurl-host-ip pu) (str-has-byte-loop h 0 (len h) 58)) (cat "[" h "]") h))
+           (dp (cond ((fx= sbit 1) 443) ((fx= sbit 8) 80) ((fx= sbit 2) 443)
+                     (t (url/os-net-scheme-default-port (url/parsedurl-scheme pu))))))
+      (if (fx= port dp) h-fmt (cat h-fmt ":" (str port)))))
 
   ;; Count decimal digits of a non-negative integer without allocating a string.
   (def- dec-digits-loop ((v i64) (acc i64)) -> i64
@@ -1717,18 +1719,21 @@
               (hlen (fx+ base (fx+ cl-len (sum-caller-hdr-len hs 0)))))
          (res/Ok hlen)))))
 
-  ;; Build canonical serialized request head with mandatory broker-owned framing headers (Section 6.4).
+  ;; Build canonical serialized request head with mandatory broker-owned framing headers in one strbuf (Section 6.4).
   (def net-build-staged-head ((method str) (pu url/ParsedUrl) (hs (list (pair str str)))
                               (blen i64)) -> str
-    (let* ((host-hdr (format-host-authority pu))
-           (needs-cl (or (fx> blen 0) (equal method "POST") (equal method "PUT") (equal method "PATCH")))
-           (cl-hdr (if needs-cl (cat "Content-Length: " (str blen) "\r\n") ""))
-           (hdr-bytes (serialize-headers-loop hs (strbuf-new 128))))
-      (cat method " " (url/parsedurl-target pu) " HTTP/1.1\r\n"
-           "Host: " host-hdr "\r\n"
-           "Connection: close\r\n"
-           "Accept-Encoding: identity\r\n"
-           cl-hdr hdr-bytes "\r\n")))
+    (let* ((tgt (url/parsedurl-target pu)) (host-hdr (format-host-authority pu))
+           (needs-cl (if (and (fx= blen 0) (equal method "GET")) nil
+                       (or (fx> blen 0) (equal method "POST") (equal method "PUT") (equal method "PATCH"))))
+           ((sb !strbuf) (strbuf-new (fx+ 96 (fx+ (len tgt) (len host-hdr)))))
+           ((sb !strbuf) (strbuf-push-str! (strbuf-push-byte! (strbuf-push-str! sb method) 32) tgt))
+           ((sb !strbuf) (strbuf-push-str! (strbuf-push-str! sb " HTTP/1.1\r\nHost: ") host-hdr)))
+      (if (and (not needs-cl) (null hs))
+        (strbuf-to-str (strbuf-push-str! sb "\r\nConnection: close\r\nAccept-Encoding: identity\r\n\r\n"))
+        (let* (((sb !strbuf) (strbuf-push-str! sb "\r\nConnection: close\r\nAccept-Encoding: identity\r\n"))
+               ((sb !strbuf) (if needs-cl (strbuf-push-str! (strbuf-push-str! (strbuf-push-str! sb "Content-Length: ") (str blen)) "\r\n") sb))
+               ((sb !strbuf) (if (null hs) sb (strbuf-push-str! sb (serialize-headers-loop hs (strbuf-new 128))))))
+          (strbuf-to-str (strbuf-push-str! sb "\r\n"))))))
 
   ;; Accumulate packed NetResponseHead size (4 B offset + name + value per field) and field count.
   (def- resp-head-budget-loop ((hs (list (pair str str))) (cnt i64) (packed i64)) -> bool

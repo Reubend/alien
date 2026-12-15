@@ -235,7 +235,7 @@ AlienNet v3 completes the general-purpose, non-wireless AlienOS networking stack
     - Every wire image MUST satisfy `header.ver == ver(decoded_policy)` (`encode(decode(w)) == w`); any non-canonical version, reserved non-zero bit, or trailing byte is rejected fail-closed as `ERR_CORRUPT`.
     - `version = 3` and `version = 4` golden digests and `AlienOsNetCert.lean` proofs stay bit-for-bit identical.
     - When `version = 6` AND `(global_flags & 128) == 128` (`allow_wireless = 1`), the `interfaces` table uses the exact `NetInterfaceSpec_v5` variable-length wire grammar from `docs/ALIEN-OS-WIRELESS-DESIGN.md` without renumbering any v5 field. Wave `anet-v3-0` lands a coordinated 1-line amendment to `docs/ALIEN-OS-WIRELESS-DESIGN.md` updating "`allow_wireless` admitted ONLY in `version = 5`" to "`version in {5, 6}` per `ver(policy)`".
-    - Old v3/v4 readers ([`os-net-policy-decode`](../lib/os_net_profiles.aln#L974)) and v5-only readers reject `version = 6` fail-closed (`ERR_CORRUPT: V1 bad AOSN1 version`) with zero reinterpretation or automatic downgrade.
+    - Old v3/v4 readers ([`os-net-policy-decode`](../lib/os_net_profiles.aln#L976)) and v5-only readers reject `version = 6` fail-closed (`ERR_CORRUPT: V1 bad AOSN1 version`) with zero reinterpretation or automatic downgrade.
 
 ### 0.17 Shared Core Invariants, Crypto Audit Gates & Global Lock Rank Table
 

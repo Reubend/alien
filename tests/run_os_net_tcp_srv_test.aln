@@ -954,8 +954,139 @@
                (fx= (srv/tcplistener-cur-cookie-epoch lsn-back) 3)
                (fx= (srv/tcplistener-prev-cookie-epoch lsn-back) 0))))))
 
-;; CLI entrypoint: run all 9 TCP server sections and exit 0 iff every check passes.
-(def xa-cli-main () -> i64 !io
+;; ---------------------------------------------------------------------------
+;; 10. Section 10: Wire-ring (IPv4/IPv6 lossless match, FIN FSM, ACK emit) & Loopback ring regressions
+;; ---------------------------------------------------------------------------
+(def- mk-v4-pkt-test ((src0 i64) (src3 i64) (dst0 i64) (dst3 i64) (frag-hi i64) (fl i64) (seq i64) (plen i64)) -> !u8-vec
+  (let* ((tot (fx+ 40 plen))
+         ((p !u8-vec) (u8-vec-make tot 0))
+         ((p !u8-vec) (u8-vec-set (u8-vec-set (u8-vec-set p 0 69) 6 frag-hi) 9 6))
+         ((p !u8-vec) (u8-vec-set (u8-vec-set p 2 (fxshr tot 8)) 3 (fxand tot 255)))
+         ((p !u8-vec) (u8-vec-set (u8-vec-set p 12 src0) 15 src3))
+         ((p !u8-vec) (u8-vec-set (u8-vec-set p 16 dst0) 19 dst3))
+         ((p !u8-vec) (u8-vec-set (u8-vec-set p 20 (fxshr 40001 8)) 21 (fxand 40001 255)))
+         ((p !u8-vec) (u8-vec-set (u8-vec-set p 22 (fxshr 8080 8)) 23 (fxand 8080 255)))
+         ((p !u8-vec) (u8-vec-set (u8-vec-set (u8-vec-set (u8-vec-set p 24 (fxand (fxshr seq 24) 255))
+                                                          25 (fxand (fxshr seq 16) 255))
+                                              26 (fxand (fxshr seq 8) 255))
+                                  27 (fxand seq 255)))
+         ((p !u8-vec) (u8-vec-set (u8-vec-set p 28 0) 31 1))
+         ((p !u8-vec) (u8-vec-set (u8-vec-set p 32 80) 33 fl)))
+    (u8-vec-set (u8-vec-set p 34 255) 35 255)))
+
+(def- mk-v6-pkt-test ((src-b15 i64) (dst-b15 i64) (seq i64) (plen i64)) -> !u8-vec
+  (let* ((tlen (fx+ 20 plen))
+         ((p !u8-vec) (u8-vec-make (fx+ 40 tlen) 0))
+         ((p !u8-vec) (u8-vec-set (u8-vec-set (u8-vec-set p 0 96) 6 6) 7 64))
+         ((p !u8-vec) (u8-vec-set (u8-vec-set p 4 (fxshr tlen 8)) 5 (fxand tlen 255)))
+         ((p !u8-vec) (u8-vec-set (u8-vec-set p 8 32) 23 src-b15))
+         ((p !u8-vec) (u8-vec-set (u8-vec-set p 24 32) 39 dst-b15))
+         ((p !u8-vec) (u8-vec-set (u8-vec-set p 40 (fxshr 40001 8)) 41 (fxand 40001 255)))
+         ((p !u8-vec) (u8-vec-set (u8-vec-set p 42 (fxshr 8080 8)) 43 (fxand 8080 255)))
+         ((p !u8-vec) (u8-vec-set (u8-vec-set (u8-vec-set (u8-vec-set p 44 (fxand (fxshr seq 24) 255))
+                                                          45 (fxand (fxshr seq 16) 255))
+                                              46 (fxand (fxshr seq 8) 255))
+                                  47 (fxand seq 255)))
+         ((p !u8-vec) (u8-vec-set p 51 1))
+         ((p !u8-vec) (u8-vec-set (u8-vec-set p 52 80) 53 16)))
+    (u8-vec-set (u8-vec-set p 54 255) 55 255)))
+
+(def- test-s10-wire-ring-and-loopback-ring-regressions () -> (list (pair str bool)) (!io !try)
+  (let* ((live-ok (srv/make-srvliveauth 1 1 1 1 0))
+         (live-rev (srv/make-srvliveauth 0 1 1 1 0))
+         (c-v4 (tcp/make-tcpconn 1 1 nil (ta/TCP-ESTABLISHED) 1 1 1 1 0 0 1 1 1 4
+                 "10.0.0.2" 8080 (prof/os-net-ipv4-bytes 10 0 0 9) 40001 1500 1460
+                 1 1 65535 1000 1 65535 1000 66535 65535 0 65535 65535 0 0 "" nil "" nil
+                 0 0 1000 0 0 1460 65535 0 1000 0 0 nil 0 (l2/l2l3-rate-window-new 1000 10)
+                 nil t nil nil nil nil nil nil 0 t))
+         ((st4 !i64-vec) (srv/os-net-tcp-srv-wire-ring-init c-v4 live-ok))
+         (p-ok (mk-v4-pkt-test 10 9 10 2 0 16 1000 16))
+         (p-spoof (mk-v4-pkt-test 10 8 10 2 0 16 1000 16))
+         (p-frag (mk-v4-pkt-test 10 9 10 2 32 16 1000 16))
+         (p-rst (mk-v4-pkt-test 10 9 10 2 0 20 1000 0))
+         (p-fin (mk-v4-pkt-test 10 9 10 2 0 17 1000 0))
+         (v-ok (srv/os-net-tcp-srv-wire-ring-validate st4 p-ok 56))
+         (v-spoof (srv/os-net-tcp-srv-wire-ring-validate st4 p-spoof 56))
+         (v-frag (srv/os-net-tcp-srv-wire-ring-validate st4 p-frag 56))
+         (v-rst (srv/os-net-tcp-srv-wire-ring-validate st4 p-rst 40))
+         (v-fin (srv/os-net-tcp-srv-wire-ring-validate st4 p-fin 40))
+         ((tx4 !u8-vec) (srv/os-net-tcp-srv-wire-ring-emit-ack! (u8-vec-make 64 0) 20 st4))
+         ;; IPv4 ACK must write actual local=10.0.0.2 (src) and peer=10.0.0.9 (dst), NOT hardcoded 127.0.0.1!
+         (ack4-ok (and (fx= (u8-vec-ref tx4 12) 10) (fx= (u8-vec-ref tx4 15) 2)
+                       (fx= (u8-vec-ref tx4 16) 10) (fx= (u8-vec-ref tx4 19) 9)))
+         ;; FIN in ESTABLISHED -> CLOSE-WAIT + emit-ack! MUST succeed; non-ESTABLISHED (FW1/FW2) rejected by wire-ring-validate!
+         ((st-cw !i64-vec) (srv/os-net-tcp-srv-wire-ring-commit! (srv/os-net-tcp-srv-wire-ring-init c-v4 live-ok) 0 1))
+         ((tx-fin !u8-vec) (srv/os-net-tcp-srv-wire-ring-emit-ack! (u8-vec-make 64 0) 20 st-cw))
+         (v-fw1 (srv/os-net-tcp-srv-wire-ring-validate (srv/os-net-tcp-srv-wire-ring-init (conn-with-state c-v4 (ta/TCP-FIN-WAIT-1)) live-ok) p-fin 40))
+         (v-fw2 (srv/os-net-tcp-srv-wire-ring-validate (srv/os-net-tcp-srv-wire-ring-init (conn-with-state c-v4 (ta/TCP-FIN-WAIT-2)) live-ok) p-fin 40))
+         ;; Refreshing authority to revoked blocks subsequent validation!
+         ((st-rev !i64-vec) (srv/os-net-tcp-srv-wire-ring-refresh-auth! (srv/os-net-tcp-srv-wire-ring-init c-v4 live-ok) live-rev))
+         (v-rev (srv/os-net-tcp-srv-wire-ring-validate st-rev p-ok 56))
+         ;; IPv6 lossless 128-bit matching: byte 15 = 0x01 vs 0xe1 (top 3 bits differ!) MUST NOT alias!
+         (z14 (cat (bytes-byte 0) (bytes-byte 0) (bytes-byte 0) (bytes-byte 0) (bytes-byte 0)
+                   (bytes-byte 0) (bytes-byte 0) (bytes-byte 0) (bytes-byte 0) (bytes-byte 0)
+                   (bytes-byte 0) (bytes-byte 0) (bytes-byte 0) (bytes-byte 0)))
+         (ip6-loc (cat (bytes-byte 32) z14 (bytes-byte 2)))
+         (ip6-peer (cat (bytes-byte 32) z14 (bytes-byte 1)))
+         (c-v6 (tcp/make-tcpconn 2 1 nil (ta/TCP-ESTABLISHED) 2 1 1 1 0 0 1 1 1 6
+                 ip6-loc 8080 ip6-peer 40001 1500 1220
+                 1 1 65535 1000 1 65535 1000 66535 65535 0 65535 65535 0 0 "" nil "" nil
+                 0 0 1000 0 0 1220 65535 0 1000 0 0 nil 0 (l2/l2l3-rate-window-new 1000 10)
+                 nil t nil nil nil nil nil nil 0 t))
+         ((st6 !i64-vec) (srv/os-net-tcp-srv-wire-ring-init c-v6 live-ok))
+         (v6-ok (srv/os-net-tcp-srv-wire-ring-validate st6 (mk-v6-pkt-test 1 2 1000 16) 76))
+         (v6-alias (srv/os-net-tcp-srv-wire-ring-validate st6 (mk-v6-pkt-test 225 2 1000 16) 76))
+         ((tx6 !u8-vec) (srv/os-net-tcp-srv-wire-ring-emit-ack! (u8-vec-make 64 0) 40 st6))
+         (ack6-ok (and (fx= (u8-vec-ref tx6 0) 96) (fx= (u8-vec-ref tx6 6) 6)
+                       (fx= (u8-vec-ref tx6 8) 32) (fx= (u8-vec-ref tx6 23) 2)
+                       (fx= (u8-vec-ref tx6 24) 32) (fx= (u8-vec-ref tx6 39) 1)))
+         ;; Loopback ring: hot path, cold path (CTRL-ACK with es=63,ds=63), ef=2 reject, key56 fast path,
+         ;; commit!, and bit-width collision reject WITH valid SINK=63!
+         (p0-eh1 (fxor 48 (fxor (fxshl 1 8) (fxor (fxshl 63 16) (fxor (fxshl 1 24) (fxshl 63 32))))))
+         (p0-ef2 (fxor 48 (fxor (fxshl 2 12) (fxor (fxshl 8 16) (fxshl 8 32)))))
+         (idk (fxor 10 (fxor (fxshl 9 12) (fxor (fxshl 10 24) (fxshl 11 40)))))
+         (genk (fxor 1 (fxshl 1 24)))
+         (k56 (fxor 10 (fxor (fxshl 9 12) (fxor (fxshl 10 24) (fxor (fxshl 11 32) (fxor (fxshl 1 40) (fxshl 1 48)))))))
+         ((lbr !i64-vec) (put (put (put (put (i64-vec-make 8 0) 0 p0-eh1) 2 idk) 3 genk) 7 k56))
+         ((lbr1 !i64-vec) (lb/loopback-ring-step! lbr 3 10 9 10 11 1 1 64 10000))
+         ;; Cold path: ev-class=2 (CTRL-ACK, plen=0) with es=63, ds=63 MUST succeed!
+         ((lbr-cold !i64-vec) (lb/loopback-ring-step! lbr1 2 10 9 10 11 1 1 0 10000))
+         ;; Fast key56 path + commit!
+         ((lbr-fast !i64-vec) (lb/loopback-ring-step-fast! lbr-cold k56 64 10000))
+         (pr-adm (lb/loopback-ring-admit lbr-fast 3 10 9 10 11 1 1 64 10000))
+         ((lbr-com !i64-vec) (lb/loopback-ring-commit! lbr-fast pr-adm 64))
+         (lb-nf-ok (and (fx= (fxand (fxshr (at lbr-com 0) 28) 15) 0)
+                        (fx= (at lbr-com 6) 192)))
+         ;; Cold path security: ef=2 MUST be rejected by BOTH admit and step! (caught by try)
+         (ef2-adm-rej (fx< (lb/loopback-ring-admit (put (put (put (i64-vec-make 8 0) 0 p0-ef2) 2 idk) 3 genk)
+                                                   3 10 9 10 11 1 1 64 10000) 0))
+         (ef2-step-rej (not (eq (at (xa-try (lambda () -> i64
+                                              (let (((v !i64-vec) (lb/loopback-ring-step!
+                                                                    (put (put (put (i64-vec-make 8 0) 0 p0-ef2) 2 idk) 3 genk)
+                                                                    3 10 9 10 11 1 1 64 10000)))
+                                                (at v 6)))) 0) 'ok)))
+         ;; Isolated sdom bit-width collision test: valid SINK=63 and valid ddom=1, srid=16, drid=1, sgen=1, dgen=1;
+         ;; first verify passing control (sdom=1, ddom=1, srid=16, drid=1) >= 0 on the exact same slot,
+         ;; then verify sdom=4097 (which bit-OR-collides to the exact same id-key 1|(1<<12)|(16<<24)|(1<<40)) fails!
+         (p0-s63 (fxor 48 (fxor (fxshl 63 16) (fxshl 63 32))))
+         (col-key (fxor 1 (fxor (fxshl 1 12) (fxor (fxshl 16 24) (fxshl 1 40)))))
+         (lb-col-slot (put (put (put (i64-vec-make 8 0) 0 p0-s63) 2 col-key) 3 genk))
+         (lb-col-ctrl (fx>= (lb/loopback-ring-admit lb-col-slot 3 1 1 16 1 1 1 64 10000) 0))
+         (lb-col-rej (and lb-col-ctrl (fx< (lb/loopback-ring-admit lb-col-slot 3 4097 1 16 1 1 1 64 10000) 0))))
+    (list
+      (ck "S10: wire-ring IPv4 rejects spoofed IP, IPv4 fragment, RST & revoked auth; emits real-IP 40 B ACK"
+          (and (fx>= v-ok 0) (fx< v-spoof 0) (fx< v-frag 0) (fx< v-rst 0) (fx< v-rev 0) ack4-ok))
+      (ck "S10: wire-ring FIN in EST->CW advances rcv_nxt & emits ACK; non-EST (FW1/FW2) rejected to full FSM"
+          (and (fx>= v-fin 0) (fx= (fxand (fxshr v-fin 19) 1) 1)
+               (fx= (at st-cw 3) 1001) (fx= (at st-cw 0) (sa/SRV-CLOSE-WAIT))
+               (fx= (u8-vec-ref tx-fin 33) 16) (fx< v-fw1 0) (fx< v-fw2 0)))
+      (ck "S10: wire-ring IPv6 lossless 128-bit match rejects ::e1 top-3-bit alias & emits full 60 B IPv6+TCP ACK"
+          (and (fx>= v6-ok 0) (fx< v6-alias 0) ack6-ok))
+      (ck "S10: loopback-ring cold CTRL-ACK (es=63), step-fast!, commit!, ef=2 fail-closed & sdom=4097 collision reject"
+          (and lb-nf-ok ef2-adm-rej ef2-step-rej lb-col-rej)))))
+
+;; CLI entrypoint: run all 10 TCP server sections and exit 0 iff every check passes.
+(def xa-cli-main () -> i64 (!io !try)
   (let* ((rs (list (section "S1: live net-mint-listen-cap -> net-listen -> net-accept" (test-s1-live-listen-accept))
                    (section "S2: 0..9 FSM, caps & separate 64/s buckets" (test-s2-fsm-caps-and-buckets))
                    (section "S3: stateless SYN-cookie, one-use ledger & fence rotation" (test-s3-syn-cookie-ledger-and-fence))
@@ -964,7 +1095,8 @@
                    (section "S6: live dualstack projection, expired-head sweep & NS7 loopback" (test-s6-live-ds-and-loopback-confinement))
                    (section "S7: > 64 KiB stream + rx-consume window-update ACK (N1)" (test-s7-rx-consume-over-64k))
                    (section "S8: R314 adversarial TCP server security regressions" (test-s8-adversarial-regressions))
-                   (section "S9: cookie-secret saturation & rejected-SYN rotation regressions" (test-s9-cookie-rotation-regressions))))
+                   (section "S9: cookie-secret saturation & rejected-SYN rotation regressions" (test-s9-cookie-rotation-regressions))
+                   (section "S10: Wire-ring IPv4/IPv6 & loopback ring regressions" (test-s10-wire-ring-and-loopback-ring-regressions))))
          (tot (sum-at rs 0 0))
          (fails (sum-at rs 1 0)))
     (print (cat "=== os_net_tcp_srv test: " (str tot) " checks, " (str fails) " failed ==="))

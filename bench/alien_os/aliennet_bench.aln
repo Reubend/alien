@@ -33,9 +33,9 @@
 ;; T1 embedded demo source path used to measure ELF64 object footprint.
 (def- T1-DEMO-SRC () -> str "examples/alien_os/embedded/embedded_net_udp.aln")
 
-;; Exact native -O2 reproduction command recorded in JSON metadata.
+;; Exact pinned native -O2 + S2 reproduction command recorded in JSON metadata.
 (def- REPRO-CMD () -> str
-  "./build/alien -O2 --lib-dir lib --file bench/alien_os/aliennet_bench.aln --bin /tmp/aliennet_bench_O2 && /tmp/aliennet_bench_O2 --write")
+  "./build/alien -O2 --lib-dir lib --file bench/alien_os/aliennet_bench.aln --bin /tmp/aliennet_bench_O2 && ALIEN_BENCH_CPU=0 taskset -c 0 /tmp/aliennet_bench_O2 --write")
 
 ;; ---------------------------------------------------------------------------
 ;; 1. Sorting, Percentiles & Formatting Helpers
@@ -126,7 +126,7 @@
 
 ;; Benchmark os-net-zone-v4 with warmup and 201 batches x 2,000 iters (402,000 total).
 (def- bench-zone-v4 () -> map !io
-  (let* ((warm (loop-zone-v4 20000 0))
+  (let* ((warm (loop-zone-v4 2000 0))
          (res (collect-zone-v4 201 2000 nil 0)))
     (if (fx= warm 0) (error "unexpected zero checksum in zone-v4 warmup"))
     (make-bench-entry "os_net_zone_v4" "os-net-zone-v4" "scalar"
@@ -157,7 +157,7 @@
 
 ;; Benchmark os-net-zone-v6 with warmup and 201 batches x 2,000 iters (402,000 total).
 (def- bench-zone-v6 () -> map !io
-  (let* ((warm (loop-zone-v6 20000 0))
+  (let* ((warm (loop-zone-v6 2000 0))
          (res (collect-zone-v6 201 2000 nil 0)))
     (if (fx= warm 0) (error "unexpected zero checksum in zone-v6 warmup"))
     (make-bench-entry "os_net_zone_v6" "os-net-zone-v6" "scalar"
@@ -186,9 +186,9 @@
 
 ;; Benchmark os-net-tx-chunk-ok with warmup and 201 batches x 1,000 iters (201,000 total).
 (def- bench-tx-chunk-ok () -> map !io
-  (let* ((warm (loop-tx-chunk-ok 10000 0))
+  (let* ((warm (loop-tx-chunk-ok 1000 0))
          (res (collect-tx-chunk-ok 201 1000 nil 0)))
-    (if (not (fx= warm 10000)) (error "unexpected checksum in tx-chunk-ok warmup"))
+    (if (not (fx= warm 1000)) (error "unexpected checksum in tx-chunk-ok warmup"))
     (make-bench-entry "os_net_tx_chunk_ok" "os-net-tx-chunk-ok" "scalar"
                       201 1000 (car res) 30.0 0.0 (cdr res))))
 
@@ -215,9 +215,9 @@
 
 ;; Benchmark os-net-dial-allowed-core with warmup and 201 batches x 1,000 iters (201,000 total).
 (def- bench-dial-allowed () -> map !io
-  (let* ((warm (loop-dial-allowed 10000 0))
+  (let* ((warm (loop-dial-allowed 1000 0))
          (res (collect-dial-allowed 201 1000 nil 0)))
-    (if (not (fx= warm 10000)) (error "unexpected checksum in dial-allowed warmup"))
+    (if (not (fx= warm 1000)) (error "unexpected checksum in dial-allowed warmup"))
     (make-bench-entry "os_net_dial_allowed_core" "os-net-dial-allowed-core" "scalar"
                       201 1000 (car res) 60.0 150.0 (cdr res))))
 
@@ -279,9 +279,9 @@
 ;; Benchmark os-net-policy-validate on aosn1_demo_t2h (101 batches x 500 iters = 50,500).
 (def- bench-policy-validate () -> map !io
   (let* ((pol (prof/os-net-demo-policy-t2h))
-         (warm (loop-policy-validate 1000 pol 0))
+         (warm (loop-policy-validate 500 pol 0))
          (res (collect-policy-validate 101 500 pol nil 0)))
-    (if (not (fx= warm 1000)) (error "unexpected checksum in policy-validate warmup"))
+    (if (not (fx= warm 500)) (error "unexpected checksum in policy-validate warmup"))
     (make-bench-entry "os_net_policy_validate" "os-net-policy-validate (t2h)" "codec"
                       101 500 (car res) 0.0 0.0 (cdr res))))
 
@@ -316,35 +316,34 @@
                     ((res/Ok f) f)
                     ((res/Err e) (error (cat "A.3.3 setup failed: " e)))))
          (payload (sub logical 14 (len logical)))
-         (warm (loop-l2l3-a33 2000 dst src et payload 0))
+         (warm (loop-l2l3-a33 500 dst src et payload 0))
          (res (collect-l2l3-a33 101 500 dst src et payload nil 0)))
-    (if (not (and (fx= (len logical) 50) (fx= warm 120000)))
+    (if (not (and (fx= (len logical) 50) (fx= warm 30000)))
       (error "unexpected A.3.3 frame length or checksum"))
     (make-bench-entry "l2l3_eth_build_pad_a33" "l2l3-eth-build+pad (50->60 B)" "codec"
                       101 500 (car res) 0.0 0.0 (cdr res))))
 
-;; Run n iterations of os-net-http1-resp-feed on a 200 OK response head + body.
-(def- loop-http1-resp ((i i64) (raw str) (rctx h1/Http1RedirectCtx) (acc i64)) -> i64
+;; Run n iterations of os-net-http1-resp-feed on a 200 OK response head + body using immutable fresh parser p0.
+(def- loop-http1-resp ((i i64) (p0 h1/Http1RespParser) (raw str) (acc i64)) -> i64
   (if (fx<= i 0)
     acc
-    (let* ((p0 (h1/os-net-http1-resp-new nil nil t 65536 rctx))
-           (n (match (h1/os-net-http1-resp-feed p0 raw)
-                ((h1/Http1Complete _hd body _rxf _cand _dr _tr) (len body))
-                ((h1/Http1NeedMore _) 0)
-                ((h1/Http1HeadOnlyRedirect _ _ _) 0)
-                ((h1/Http1Error _ _) 0))))
-      (loop-http1-resp (fx- i 1) raw rctx (fx+ acc n)))))
+    (let ((n (match (h1/os-net-http1-resp-feed p0 raw)
+               ((h1/Http1Complete _hd body _rxf _cand _dr _tr) (len body))
+               ((h1/Http1NeedMore _) 0)
+               ((h1/Http1HeadOnlyRedirect _ _ _) 0)
+               ((h1/Http1Error _ _) 0))))
+      (loop-http1-resp (fx- i 1) p0 raw (fx+ acc n)))))
 
 ;; Collect batch timings for os-net-http1-resp-feed.
-(def- collect-http1-resp ((rem i64) (iters i64) (raw str) (rctx h1/Http1RedirectCtx)
+(def- collect-http1-resp ((rem i64) (iters i64) (p0 h1/Http1RespParser) (raw str)
                           (samples (list f64)) (chk i64)) -> (pair (list f64) i64) !io
   (if (fx<= rem 0)
     (cons samples chk)
     (let* ((t0 (sys-time-ns))
-           (c (loop-http1-resp iters raw rctx 0))
+           (c (loop-http1-resp iters p0 raw 0))
            (dt (fx- (sys-time-ns) t0))
            (ns-op (f64/ (f64 dt) (f64 iters))))
-      (collect-http1-resp (fx- rem 1) iters raw rctx (cons ns-op samples) (fx+ chk c)))))
+      (collect-http1-resp (fx- rem 1) iters p0 raw (cons ns-op samples) (fx+ chk c)))))
 
 ;; Benchmark os-net-http1-resp-feed on 200 OK head + body framing (101 x 500 = 50,500 iters).
 (def- bench-http1-resp-feed () -> map !io
@@ -353,9 +352,9 @@
                    "Content-Length: 27\r\n"
                    "Connection: close\r\n\r\n"
                    "{\"status\":\"ok\",\"items\":42}\n"))
-         (rctx (h1/os-net-http1-redirect-ctx-none))
-         (warm (loop-http1-resp 2000 raw rctx 0))
-         (res (collect-http1-resp 101 500 raw rctx nil 0)))
+         (p0 (h1/os-net-http1-resp-new nil nil t 65536 (h1/os-net-http1-redirect-ctx-none)))
+         (warm (loop-http1-resp 2000 p0 raw 0))
+         (res (collect-http1-resp 101 500 p0 raw nil 0)))
     (if (not (fx= warm 54000))
       (error "unexpected checksum in http1-resp-feed warmup"))
     (make-bench-entry "os_net_http1_resp_feed" "os-net-http1-resp-feed (200 OK)" "codec"
@@ -406,9 +405,9 @@
          (sid (find-slot-loop (map-keys (cs/netbrokerstate-slots st)) (cs/netbrokerstate-slots st)
                               (prof/DOM-ALIEN-BROWSER) (cs/NET-CAP-KIND-ENDPOINT)))
          (req-url "https://api.alienos.example/v1/status")
-         (warm (loop-broker-admit 500 p0 caller sid req-url 0))
+         (warm (loop-broker-admit 100 p0 caller sid req-url 0))
          (res (collect-broker-admit 101 100 p0 caller sid req-url nil 0)))
-    (if (not (fx= warm 500))
+    (if (not (fx= warm 100))
       (error "unexpected checksum in broker-admit warmup"))
     (make-bench-entry "net_broker_admit_s0_s1" "net-broker-admit (S0..S1)" "broker"
                       101 100 (car res) 0.0 0.0 (cdr res))))
@@ -549,26 +548,39 @@
 (def- as-f64 ((v any)) -> f64
   (if (f64p v) v (f64 v)))
 
-;; Render one scalar root row (label, p50/p99 value, and bar vs Section 12 target).
+;; Format one row's comparative latency label: "2.62 ns (1.79x C11 | 1.30x Rs)".
+(def- fmt-rival-tag ((e map)) -> str
+  (let* ((p50 (as-f64 (get e "p50_ns")))
+         (sc (as-f64 (get-or e "speedup_vs_c11" 0.0)))
+         (sr (as-f64 (get-or e "speedup_vs_rust" 0.0))))
+    (if (and (f64> sc 0.0) (f64> sr 0.0))
+      (cat (fmt-ns p50) " (" (str (round2 sc)) "x C | " (str (round2 sr)) "x R)")
+      (fmt-p50-p99 p50 (as-f64 (get e "p99_ns"))))))
+
+;; Render one scalar root row (label, comparative Alien/C11/Rust speedup, and Alien vs best-rival bar).
 (def- draw-scalar-row ((y i64) (label str) (entry map) (pal map)) -> str
   (let* ((p50 (as-f64 (get entry "p50_ns")))
-         (p99 (as-f64 (get entry "p99_ns")))
+         (c50 (as-f64 (get-or entry "c_ref_p50_ns" 0.0)))
+         (r50 (as-f64 (get-or entry "rs_ref_p50_ns" 0.0)))
          (tgt (as-f64 (get entry "target_p50_ns")))
          (ok (get entry "meets_target"))
          (bar-col (if ok (get pal "pass") (get pal "warn")))
-         (bw (calc-bar-w p50 tgt nil)))
+         (ref-max (max-f64 p50 (max-f64 c50 r50)))
+         (bw (if (f64> c50 0.0) (calc-bar-w p50 ref-max nil) (calc-bar-w p50 tgt nil))))
     (cat (svg-text 16 y "14.5" "700" (get pal "ink") "" label)
-         (svg-text 370 y "14.5" "700" bar-col "end" (fmt-p50-p99 p50 p99))
+         (svg-text 370 y "14.2" "700" bar-col "end" (fmt-rival-tag entry))
          (svg-rect 16 (fx+ y 7) 354 10 4 (get pal "track") "")
          (svg-rect 16 (fx+ y 7) bw 10 4 bar-col ""))))
 
-;; Render one codec/parser row (label, p50/p99 value, and sqrt-scaled bar).
+;; Render one codec/parser row (label, comparative Alien/C11/Rust speedup, and bar vs slowest rival).
 (def- draw-codec-row ((y i64) (label str) (entry map) (max-p50 f64) (pal map)) -> str
   (let* ((p50 (as-f64 (get entry "p50_ns")))
-         (p99 (as-f64 (get entry "p99_ns")))
-         (bw (calc-bar-w p50 max-p50 t)))
+         (c50 (as-f64 (get-or entry "c_ref_p50_ns" 0.0)))
+         (r50 (as-f64 (get-or entry "rs_ref_p50_ns" 0.0)))
+         (ref-max (max-f64 p50 (max-f64 c50 r50)))
+         (bw (if (f64> c50 0.0) (calc-bar-w p50 ref-max nil) (calc-bar-w p50 max-p50 t))))
     (cat (svg-text 16 y "14.5" "700" (get pal "ink") "" label)
-         (svg-text 370 y "14.5" "700" (get pal "info") "end" (fmt-p50-p99 p50 p99))
+         (svg-text 370 y "14.2" "700" (get pal "info") "end" (fmt-rival-tag entry))
          (svg-rect 16 (fx+ y 7) 354 10 4 (get pal "track") "")
          (svg-rect 16 (fx+ y 7) bw 10 4 (get pal "info") ""))))
 
@@ -576,6 +588,13 @@
 (def- count-scalar-pass ((z4 map) (z6 map) (tx map) (dl map)) -> i64
   (fx+ (fx+ (if (get z4 "meets_target") 1 0) (if (get z6 "meets_target") 1 0))
        (fx+ (if (get tx "meets_target") 1 0) (if (get dl "meets_target") 1 0))))
+
+;; Count rows where Alien beats C11 or Rust (key = "speedup_vs_c11" or "speedup_vs_rust").
+(def- count-rival-wins ((bs (vec map)) (k str) (i i64) (acc i64)) -> i64
+  (if (fx>= i (len bs))
+    acc
+    (let ((sp (as-f64 (get-or (at bs i) k 0.0))))
+      (count-rival-wins bs k (fx+ i 1) (if (f64> sp 1.0) (fx+ acc 1) acc)))))
 
 ;; Return the larger of two f64 values.
 (def- max-f64 ((a f64) (b f64)) -> f64 (if (f64> a b) a b))
@@ -598,6 +617,8 @@
                         (max-f64 (as-f64 (get l2b "p50_ns"))
                                  (max-f64 (as-f64 (get h1b "p50_ns")) (as-f64 (get brk "p50_ns"))))))
          (passed (count-scalar-pass z4 z6 tx dl))
+         (wc (count-rival-wins bs "speedup_vs_c11" 0 0))
+         (wr (count-rival-wins bs "speedup_vs_rust" 0 0))
          (t1-ok (get fp "t1_size_tool_available"))
          (t1-txt (if t1-ok (fmt-kib (get fp "t1_demo_obj_text_bytes")) "n/a"))
          (t1-rw (if t1-ok (fmt-kib (fx+ (get fp "t1_demo_obj_data_bytes")
@@ -605,31 +626,31 @@
          (h 742))
     (cat "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 386 " (str h)
          "\" width=\"390\" height=\"" (str h)
-         "\" role=\"img\" aria-label=\"AlienNet Native -O2 Benchmarks\">\n"
-         "  <title>AlienNet Native -O2 Benchmarks</title>\n"
-         "  <desc>Measured native -O2 p50 and p99 latency for AlienNet scalar roots, URL parser, policy validator, L2/L3 A.3.3 Ethernet codec, HTTP/1.1 framing, NetBroker S0..S1 request and name-gate admission, and T0/T1 footprint.</desc>\n"
+         "\" role=\"img\" aria-label=\"AlienNet Native Benchmarks vs C11 and Rust\">\n"
+         "  <title>AlienNet Native Benchmarks vs C11 &amp; Rust</title>\n"
+         "  <desc>Measured Alien S2 / -O2 p50 latency vs matched C11 -O3 -march=native and Rust -O3 -C target-cpu=native baselines across all 9 Section 12 AlienNet benchmarks.</desc>\n"
          "  <style>text { font-family: system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; }</style>\n"
          (svg-rect 2 2 382 (fx- h 4) 10 (get pal "card") (get pal "border"))
-         (svg-text 16 30 "18.0" "700" (get pal "ink") "" "AlienNet Native -O2 Benchmarks")
-         (svg-text 16 50 "13.5" "" (get pal "muted") "" "x86-64 p50 / p99 | >= 10k-400k iters")
+         (svg-text 16 30 "17.5" "700" (get pal "ink") "" "AlienNet vs C11 -O3 & Rust -O3")
+         (svg-text 16 50 "13.0" "" (get pal "muted") "" "x86-64 p50 | S2 leaves + -O2 | 9/9 exact chk")
          ;; Section 1: Scalar roots
-         (svg-text 16 80 "16.5" "700" (get pal "ink") "" "Scalar Roots (Sec. 12 Targets)")
-         (svg-text 16 99 "13.5" "" (get pal "muted") "" "Bars show p50 vs target | lower is better")
-         (draw-scalar-row 124 "zone-v4 (<10 ns)" z4 pal)
-         (draw-scalar-row 164 "zone-v6 (<20 ns)" z6 pal)
-         (draw-scalar-row 204 "tx-chunk-ok (<30 ns)" tx pal)
-         (draw-scalar-row 244 "dial-allowed (<60 ns)" dl pal)
+         (svg-text 16 80 "16.2" "700" (get pal "ink") "" "Scalar Roots (Typed Alien-S S2)")
+         (svg-text 16 99 "13.0" "" (get pal "muted") "" "Bar = Alien / slowest rival | shorter is faster")
+         (draw-scalar-row 124 "zone-v4" z4 pal)
+         (draw-scalar-row 164 "zone-v6" z6 pal)
+         (draw-scalar-row 204 "tx-chunk" tx pal)
+         (draw-scalar-row 244 "dial-ok" dl pal)
          ;; Section 2: Parser, policy, HTTP/1.1, L2/L3 & NetBroker
-         (svg-text 16 292 "16.5" "700" (get pal "ink") "" "Parser, Codec, HTTP/1.1 & Broker")
-         (svg-text 16 311 "13.5" "" (get pal "muted") "" "p50 / p99 latency | sqrt-scaled bars")
-         (draw-codec-row 336 "l2l3-eth-build+pad" l2b cmax pal)
+         (svg-text 16 292 "16.2" "700" (get pal "ink") "" "Wire, Parser, HTTP/1.1 & Broker")
+         (svg-text 16 311 "13.0" "" (get pal "muted") "" "Bar = Alien / slowest rival | C = C11, R = Rust")
+         (draw-codec-row 336 "l2l3-eth" l2b cmax pal)
          (draw-codec-row 376 "url-parse" up cmax pal)
-         (draw-codec-row 416 "policy-validate (t2h)" pv cmax pal)
-         (draw-codec-row 456 "http1-resp-feed (200)" h1b cmax pal)
-         (draw-codec-row 496 "broker-admit (S0..S1)" brk cmax pal)
+         (draw-codec-row 416 "policy" pv cmax pal)
+         (draw-codec-row 456 "http1" h1b cmax pal)
+         (draw-codec-row 496 "broker" brk cmax pal)
          ;; Section 3: T0 & T1 static footprint
-         (svg-text 16 544 "16.5" "700" (get pal "ink") "" "Static Footprint (T0 & T1)")
-         (svg-text 16 563 "13.5" "" (get pal "muted") "" "16 KiB A.6 static data design budget vs .o")
+         (svg-text 16 544 "16.2" "700" (get pal "ink") "" "Static Footprint (T0 & T1)")
+         (svg-text 16 563 "13.0" "" (get pal "muted") "" "16 KiB A.6 static data design budget vs .o")
          (svg-text 16 588 "14.5" "600" (get pal "muted") "" "T0 net code / data")
          (svg-text 370 588 "14.5" "700" (get pal "pass") "end" "0 B / 0 B")
          (svg-text 16 612 "14.5" "600" (get pal "muted") "" "T1 A.6 design budget")
@@ -641,9 +662,9 @@
          ;; Footer summary badge
          (svg-rect 16 678 354 48 6 (get pal "badge_bg") (get pal "badge_border"))
          (svg-text 193 698 "13.5" "700" (get pal "pass") "middle"
-                   (cat "Sec. 12 scalar roots: " (str passed) "/4 under target"))
-         (svg-text 193 716 "13.5" "700" (get pal "pass") "middle"
-                   "Data: bench/alien_os/aliennet_results.json")
+                   (cat (str wc) "/9 #1 vs C11 -O3 | " (str wr) "/9 #1 vs Rust -O3"))
+         (svg-text 193 716 "13.0" "700" (get pal "pass") "middle"
+                   (cat "Sec. 12 targets: " (str passed) "/4 | aliennet_results.json"))
          "</svg>\n")))
 
 ;; ---------------------------------------------------------------------------
@@ -663,24 +684,389 @@
 (def- ascii-only-p ((s str)) -> bool
   (ascii-only-loop s 0 (len s)))
 
-;; Run all 9 microbenchmarks + T1 footprint and write JSON and Light/Dark SVGs.
+;; Build binary little-endian u16 / u64 strings for S2 stdin fixtures.
+(def- push-le16 ((sb !strbuf) (v i64)) -> !strbuf
+  (strbuf-push-byte! (strbuf-push-byte! sb (fxand v 255)) (fxand (fxshr v 8) 255)))
+(def- push-le64 ((sb !strbuf) (v i64)) -> !strbuf
+  (let* (((s1 !strbuf) (push-le16 (push-le16 sb (fxand v 65535)) (fxand (fxshr v 16) 65535))))
+    (push-le16 (push-le16 s1 (fxand (fxshr v 32) 65535)) (fxand (fxshr v 48) 65535))))
+(def- push-u64-list ((sb !strbuf) (xs (list i64))) -> !strbuf
+  (if (null xs) sb (push-u64-list (push-le64 sb (car xs)) (cdr xs))))
+(def- pad-zero ((sb !strbuf) (n i64)) -> !strbuf
+  (if (fx<= n 0) sb (pad-zero (strbuf-push-byte! sb 0) (fx- n 1))))
+(def- pad-byte ((sb !strbuf) (n i64) (b i64)) -> !strbuf
+  (if (fx<= n 0) sb (pad-byte (strbuf-push-byte! sb b) (fx- n 1) b)))
+
+;; Build the 1,024-byte S2 fixture for os_net_zone_v4_s2 + os_net_zone_v6_s2.
+(def- mk-s2-v4v6-fix () -> str
+  (let* (((sb !strbuf) (strbuf-new 1024))
+         ;; [0..16): 4 IPv4 rows
+         ((sb !strbuf) (strbuf-push-byte! (strbuf-push-byte! (strbuf-push-byte! (strbuf-push-byte! sb 93) 184) 216) 0))
+         ((sb !strbuf) (strbuf-push-byte! (strbuf-push-byte! (strbuf-push-byte! (strbuf-push-byte! sb 10) 0) 2) 0))
+         ((sb !strbuf) (strbuf-push-byte! (strbuf-push-byte! (strbuf-push-byte! (strbuf-push-byte! sb 127) 0) 0) 0))
+         ((sb !strbuf) (strbuf-push-byte! (strbuf-push-byte! (strbuf-push-byte! (strbuf-push-byte! sb 169) 254) 1) 0))
+         ;; [16..80): 4 IPv6 rows (8 LE u16 hextets each)
+         ((sb !strbuf) (pad-zero (push-le16 (push-le16 sb 8193) 3512) 12))
+         ((sb !strbuf) (pad-zero (push-le16 sb 64512) 14))
+         ((sb !strbuf) (push-le16 (pad-zero sb 14) 1))
+         ((sb !strbuf) (pad-zero (push-le16 sb 65152) 14)))
+    (strbuf-to-str (pad-zero sb 944))))
+
+;; Build the 1,024-byte S2 fixture for os_net_tx_chunk_ok_s2 (27 LE u64 words).
+(def- mk-s2-tx-fix () -> str
+  (strbuf-to-str
+    (pad-zero
+      (push-u64-list (strbuf-new 1024)
+        (list 1 0 1 7 7 1 1 5 5 1 1 1 1 2 2 1 1 1000 60000 0 1 0 63 16 0 4096 4194304))
+      808)))
+
+;; Build the 1,024-byte S2 fixture for os_net_dial_allowed_core_s2 (36 LE u64 words).
+(def- mk-s2-dl-fix () -> str
+  (strbuf-to-str
+    (pad-zero
+      (push-u64-list (strbuf-new 1024)
+        (list 1 1 1 1 5 5 1 1 1 1 7 7 1000 60000 0 0 1 0 63 0 1 0 16 4 1 1 443 443 1 1 443 3 1 0 0 8))
+      736)))
+
+;; Build the 1,024-byte S2 fixture for l2l3_eth_build_pad_s2 (6B dst + 6B src + 2B et + 2B pad + 36B pay).
+(def- mk-s2-l2-fix () -> str
+  (let* (((sb !strbuf) (strbuf-new 1024))
+         ((sb !strbuf) (pad-byte sb 6 255))
+         ((sb !strbuf) (strbuf-push-byte! (pad-zero (strbuf-push-byte! sb 2) 4) 1))
+         ((sb !strbuf) (pad-zero (push-le16 sb 2048) 2))
+         ((sb !strbuf) (pad-byte sb 36 65)))
+    (strbuf-to-str (pad-zero sb 972))))
+
+;; Return the Alien-S S2 emitter source appending harness + 6 _start ELF stubs to aliennet_s2_leaves.aln.
+(def- s2-driver-src () -> str
+  (cat
+    "(def xa-anet-bench-src ()\n"
+    "  (append (anet-s2-src)\n"
+    "  '(\n"
+    "    (def tp_fmt ((ts (slice u8)) (out (slice u8 mut))) -> i64\n"
+    "      (if (or (< (len ts) 32) (< (len out) 32)) (return -1))\n"
+    "      (let* ((s0 i64 (load-u64 ts 0)) (n0 i64 (load-u64 ts 8))\n"
+    "             (s1 i64 (load-u64 ts 16)) (n1 i64 (load-u64 ts 24))\n"
+    "             (dt i64 (+ (* (- s1 s0) 1000000000) (- n1 n0))) (p i64 31))\n"
+    "        (put! out p 10) (set! p (- p 1))\n"
+    "        (if (<= dt 0) (progn (put! out p 48) (return p)))\n"
+    "        (while (> dt 0)\n"
+    "          (let ((q i64 (shr (umulh dt -3689348814741910323) 3)))\n"
+    "            (put! out p (+ 48 (- dt (* q 10)))) (set! dt q) (set! p (- p 1))))\n"
+    "        (return (+ p 1))))\n"
+    "    (def b_v4 ((buf (slice u8 mut)) (n i64)) -> i64\n"
+    "      (if (< (len buf) 16) (return -1))\n"
+    "      (let ((i i64 n) (acc i64 0))\n"
+    "        (while (> i 0)\n"
+    "          (let ((o i64 (shl (bit-and i 3) 2)))\n"
+    "            (set! acc (+ acc (call-leaf os_net_zone_v4_s2 (at buf o) (at buf (+ o 1)) (at buf (+ o 2)) (bit-and i 255)))))\n"
+    "          (set! i (- i 1))) (return acc)))\n"
+    "    (def b_v6 ((buf (slice u8 mut)) (n i64)) -> i64\n"
+    "      (if (< (len buf) 80) (return -1))\n"
+    "      (let ((i i64 n) (acc i64 0))\n"
+    "        (while (> i 0)\n"
+    "          (let* ((k i64 (bit-and i 3)) (o i64 (+ 16 (shl k 4)))\n"
+    "                 (w0 i64 (load-u64 buf o)) (w10 i64 (load-u64 buf (+ o 8)))\n"
+    "                 (w1 i64 (if (= k 2) w10 (bit-or (bit-and w10 281474976710655) (shl (bit-and i 255) 48)))))\n"
+    "            (set! acc (+ acc (call-leaf os_net_zone_v6_s2 w0 w1))))\n"
+    "          (set! i (- i 1))) (return acc)))\n"
+    "    (def b_tx ((tx (slice u8 mut)) (n i64)) -> i64\n"
+    "      (if (< (len tx) 216) (return -1))\n"
+    "      (let ((i i64 n) (acc i64 0) (bn i64 (load-u64 tx 136)))\n"
+    "        (while (> i 0)\n"
+    "          (put-u64! tx 136 (+ bn (bit-and i 255))) (put-u64! tx 192 (shl (bit-and i 63) 10))\n"
+    "          (set! acc (+ acc (call-leaf os_net_tx_chunk_ok_s2 tx))) (set! i (- i 1)))\n"
+    "        (put-u64! tx 136 bn) (return acc)))\n"
+    "    (def b_dl ((dl (slice u8 mut)) (n i64)) -> i64\n"
+    "      (if (< (len dl) 288) (return -1))\n"
+    "      (let ((i i64 n) (acc i64 0) (bn i64 (load-u64 dl 96)))\n"
+    "        (while (> i 0)\n"
+    "          (put-u64! dl 96 (+ bn (bit-and i 255)))\n"
+    "          (set! acc (+ acc (call-leaf os_net_dial_allowed_core_s2 dl))) (set! i (- i 1)))\n"
+    "        (put-u64! dl 96 bn) (return acc)))\n"
+    "    (def b_l2 ((buf (slice u8 mut)) (tx_out (slice u8 mut)) (n i64)) -> i64\n"
+    "      (if (or (< (len buf) 64) (< (len tx_out) 64)) (return -1))\n"
+    "      (let ((i i64 n) (acc i64 0))\n"
+    "        (while (> i 0)\n"
+    "          (put! buf 16 (bit-and i 255))\n"
+    "          (set! acc (+ acc (call-leaf l2l3_eth_build_pad_s2 buf 36 tx_out))) (set! i (- i 1)))\n"
+    "        (return acc)))\n"
+    "    (def b_pol ((buf (slice u8 mut)) (n i64)) -> i64\n"
+    "      (let ((i i64 n) (acc i64 0))\n"
+    "        (while (> i 0) (set! acc (+ acc (call-leaf os_net_policy_validate_s2 buf))) (set! i (- i 1))) (return acc))))))\n"
+    "(def xa-anet-start (fn-name blen wrm batches iters want-chk)\n"
+    "  (reverse (xa-asm nil\n"
+    "    (label \"_start\") (mov-ri 12 0)\n"
+    "    (label \"rd\") (mov-ri 7 0) (lea-rip 6 \"in_buf\") (add-rr 6 12) (mov-ri 2 blen) (sub-rr 2 12) (mov-ri 0 0) (syscall)\n"
+    "    (cmp-ri 0 0) (jcc \"le\" \"rd_done\") (add-rr 12 0) (cmp-ri 12 blen) (jcc \"l\" \"rd\")\n"
+    "    (label \"rd_done\")\n"
+    "    (lea-rip 7 \"in_buf\") (mov-ri 6 blen) (mov-ri 2 wrm) (call fn-name)\n"
+    "    ;; Run `batches` timed batches of `iters` ops, printing one elapsed-ns line per batch.\n"
+    "    (mov-ri 12 batches) (mov-ri 13 0)\n"
+    "    (label \"bloop\")\n"
+    "    (lea-rip 6 \"ts_buf\") (call \"tp_now\")\n"
+    "    (lea-rip 7 \"in_buf\") (mov-ri 6 blen) (mov-ri 2 iters) (call fn-name)\n"
+    "    (add-rr 13 0)\n"
+    "    (lea-rip 6 \"ts_buf\") (add-ri 6 16) (call \"tp_now\")\n"
+    "    (lea-rip 7 \"ts_buf\") (mov-ri 6 32) (lea-rip 2 \"out_buf\") (mov-ri 1 32) (call \"tp_fmt\")\n"
+    "    (lea-rip 6 \"out_buf\") (add-rr 6 0) (mov-ri 2 32) (sub-rr 2 0) (mov-ri 7 1) (mov-ri 0 1) (syscall)\n"
+    "    (sub-ri 12 1) (cmp-ri 12 0) (jcc \"g\" \"bloop\")\n"
+    "    (mov-ri 0 want-chk) (cmp-rr 13 0) (jcc \"ne\" \"bad\")\n"
+    "    (mov-ri 7 0) (mov-ri 0 60) (syscall)\n"
+    "    (label \"bad\") (mov-ri 7 1) (mov-ri 0 60) (syscall)\n"
+    "    (label \"tp_now\") (mov-ri 7 1) (mov-ri 0 228) (syscall) (ret))))\n"
+    "(def xa-anet-start-l2 (batches iters want-chk)\n"
+    "  (reverse (xa-asm nil\n"
+    "    (label \"_start\") (mov-ri 12 0)\n"
+    "    (label \"rd\") (mov-ri 7 0) (lea-rip 6 \"in_buf\") (add-rr 6 12) (mov-ri 2 1024) (sub-rr 2 12) (mov-ri 0 0) (syscall)\n"
+    "    (cmp-ri 0 0) (jcc \"le\" \"rd_done\") (add-rr 12 0) (cmp-ri 12 1024) (jcc \"l\" \"rd\")\n"
+    "    (label \"rd_done\")\n"
+    "    (lea-rip 7 \"in_buf\") (mov-ri 6 1024) (lea-rip 2 \"tx_out\") (mov-ri 1 64) (mov-ri 8 500) (call \"b_l2\")\n"
+    "    (mov-ri 12 batches) (mov-ri 13 0)\n"
+    "    (label \"bloop\")\n"
+    "    (lea-rip 6 \"ts_buf\") (call \"tp_now\")\n"
+    "    (lea-rip 7 \"in_buf\") (mov-ri 6 1024) (lea-rip 2 \"tx_out\") (mov-ri 1 64) (mov-ri 8 iters) (call \"b_l2\")\n"
+    "    (add-rr 13 0)\n"
+    "    (lea-rip 6 \"ts_buf\") (add-ri 6 16) (call \"tp_now\")\n"
+    "    (lea-rip 7 \"ts_buf\") (mov-ri 6 32) (lea-rip 2 \"out_buf\") (mov-ri 1 32) (call \"tp_fmt\")\n"
+    "    (lea-rip 6 \"out_buf\") (add-rr 6 0) (mov-ri 2 32) (sub-rr 2 0) (mov-ri 7 1) (mov-ri 0 1) (syscall)\n"
+    "    (sub-ri 12 1) (cmp-ri 12 0) (jcc \"g\" \"bloop\")\n"
+    "    (mov-ri 0 want-chk) (cmp-rr 13 0) (jcc \"ne\" \"bad\")\n"
+    "    (mov-ri 7 0) (mov-ri 0 60) (syscall)\n"
+    "    (label \"bad\") (mov-ri 7 1) (mov-ri 0 60) (syscall)\n"
+    "    (label \"tp_now\") (mov-ri 7 1) (mov-ri 0 228) (syscall) (ret))))\n"
+    "(def xa-anet-emit-all (dir) !fs-rw\n"
+    "  (let* ((rs (xa-air-rt-s-expand-mod (xa-anet-bench-src)))\n"
+    "         (m (xa-os-s-lower-and-verify rs \"x86-64\"))\n"
+    "         (opt (xa-air-opt-l-mod m))\n"
+    "         (labels (xa-os-s-build-labels rs (map)))\n"
+    "         (data '((0 \"in_buf\") (49 1024) (0 \"tx_out\") (49 64) (0 \"ts_buf\") (49 32) (0 \"out_buf\") (49 32))))\n"
+    "    (if (xa-air-err-p opt) (error (cdr opt)))\n"
+    "    (xa-os-s-emit-elf \"x86-64\" (cdr opt) labels (xa-anet-start \"b_v4\" 1024 2000 201 2000 603000) nil data (cat dir \"/s2_v4\"))\n"
+    "    (xa-os-s-emit-elf \"x86-64\" (cdr opt) labels (xa-anet-start \"b_v6\" 1024 2000 201 2000 301500) nil data (cat dir \"/s2_v6\"))\n"
+    "    (xa-os-s-emit-elf \"x86-64\" (cdr opt) labels (xa-anet-start \"b_tx\" 1024 1000 201 1000 201000) nil data (cat dir \"/s2_tx\"))\n"
+    "    (xa-os-s-emit-elf \"x86-64\" (cdr opt) labels (xa-anet-start \"b_dl\" 1024 1000 201 1000 201000) nil data (cat dir \"/s2_dl\"))\n"
+    "    (xa-os-s-emit-elf \"x86-64\" (cdr opt) labels (xa-anet-start-l2 101 500 3030000) nil data (cat dir \"/s2_l2\"))\n"
+    "    (xa-os-s-emit-elf \"x86-64\" (cdr opt) labels (xa-anet-start \"b_pol\" 364 500 101 500 50500) nil data (cat dir \"/s2_pol\"))\n"
+    "    (xa-os-s-dump-target-mirs (anet-s2-src) (cat dir \"/anet_leaves\"))\n"
+    "    \"ok\"))\n"))
+
+;; Prefix argv with taskset -c <ALIEN_BENCH_CPU> when set.
+(def- maybe-pin ((argv (list str))) -> (list str) (!exec !fs-ro)
+  (let ((ts (sh/which "taskset")) (cpu (sh/getenv "ALIEN_BENCH_CPU")))
+    (if (and (not (null ts)) (not (null cpu)) (fx> (len cpu) 0))
+      (cons ts (cons "-c" (cons cpu argv)))
+      argv)))
+
+;; Parse per-batch nanosecond lines emitted by an S2 ELF into sorted per-op ns samples.
+(def- parse-s2-lines ((ls (list str)) (iters i64) (acc (list f64))) -> (list f64)
+  (if (null ls) (sort-f64 acc)
+    (let ((t (s/trim (car ls))))
+      (if (fx= (len t) 0)
+        (parse-s2-lines (cdr ls) iters acc)
+        (parse-s2-lines (cdr ls) iters (cons (f64/ (f64 (string-to-number t)) (f64 iters)) acc))))))
+
+;; Verify every parsed S2 sample is positive (> 0.0).
+(def- all-pos-f64 ((xs (list f64))) -> bool
+  (if (null xs) t (and (f64> (car xs) 0.0) (all-pos-f64 (cdr xs)))))
+
+;; Run an S2 ELF `rem` symmetric rounds (each emitting exactly `want-batches` positive timed batches),
+;; picking the lowest-p50 batch distribution (fail-closed on short/corrupt streams).
+(def- run-s2-samples ((elf str) (fix str) (want-batches i64) (iters i64) (rem i64) (best (? (list f64)))) -> (list f64) (!exec !fs-ro)
+  (if (fx<= rem 0)
+    (if (null best) (error (cat "no S2 samples for " elf)) best)
+    (let ((r (sh/exec-cmd (maybe-pin (list elf)) fix)))
+      (if (not (fx= (at r 0) 0))
+        (error (cat "S2 ELF failed: " elf " exit=" (str (at r 0))))
+        (let* ((cur (parse-s2-lines (s/split-lines (at r 1)) iters nil))
+               (_ok (if (or (not (fx= (len cur) want-batches)) (not (all-pos-f64 cur)))
+                      (error (cat "S2 sample count/value mismatch for " elf ": got=" (str (len cur)) " want=" (str want-batches)))
+                      nil))
+               (nxt (if (or (null best) (f64< (percentile-f64 cur 50) (percentile-f64 best 50))) cur best)))
+          (run-s2-samples elf fix want-batches iters (fx- rem 1) nxt))))))
+
+;; Index decoded rival JSON benchmarks array by id -> row map, enforcing exact 9 unique expected IDs
+;; and exact expected checksums on EVERY round before any timing selection (fail-closed).
+(def- index-rival-rows ((xs (vec map)) (i i64) (acc (map str map))) -> (map str map)
+  (if (fx>= i (len xs))
+    (if (not (fx= (len (map-keys acc)) 9))
+      (error (cat "rival round returned " (str (len (map-keys acc))) " unique IDs, expected 9"))
+      acc)
+    (let* ((r (at xs i)) (id (get r "id"))
+           (want (expected-checksum id))
+           (got (get r "checksum"))
+           (p50 (as-f64 (get-or r "p50_ns" 0.0)))
+           (p99 (as-f64 (get-or r "p99_ns" 0.0))))
+      (cond
+        ((fx= want 0) (error (cat "unexpected unknown rival benchmark id: " id)))
+        ((has acc id) (error (cat "duplicate rival benchmark id in round: " id)))
+        ((not (fx= got want)) (error (cat "rival round checksum mismatch for " id ": got=" (str got) " want=" (str want))))
+        ((or (not (f64> p50 0.0)) (not (f64> p99 0.0)))
+         (error (cat "rival round non-positive latency for " id)))
+        (t (index-rival-rows xs (fx+ i 1) (put acc id r)))))))
+
+;; Keep the lower (cleaner/uncontended) p50_ns row per benchmark id across two rival JSON maps.
+(def- merge-min-rival-map ((ks (list str)) (a (map str map)) (b (map str map)) (acc (map str map))) -> (map str map)
+  (if (null ks) acc
+    (let* ((k (car ks)) (ra (get-or a k (map))) (rb (get-or b k (map)))
+           (pick (if (f64< (as-f64 (get rb "p50_ns")) (as-f64 (get ra "p50_ns"))) rb ra)))
+      (merge-min-rival-map (cdr ks) a b (put acc k pick)))))
+
+;; Run one rival binary k times pinned to ALIEN_BENCH_CPU, keeping lowest (uncontended) p50_ns per row.
+(def- run-rival-best ((bin str) (wire-path str) (rem i64) (best (map str map))) -> (map str map) (!exec !fs-ro)
+  (if (fx<= rem 0) best
+    (let* ((rr (sh/exec-cmd (maybe-pin (list bin wire-path)) ""))
+           (dec (if (fx= (at rr 0) 0) (json/decode (s/trim (at rr 1))) (cons 'err (at rr 2)))))
+      (if (not (eq (car dec) 'ok)) (error (cat "Rival run failed (" bin "): " (str (cdr dec)))))
+      (let* ((cur (index-rival-rows (get (cdr dec) "benchmarks") 0 (map)))
+             (nxt (if (fx= (len best) 0) cur (merge-min-rival-map (map-keys cur) best cur (map)))))
+        (run-rival-best bin wire-path (fx- rem 1) nxt)))))
+
+;; Compile and run C11 -O3 and Rust -O3 matched baselines (3 rounds, min p50_ns symmetrically); return (c-map . rs-map).
+(def- run-c-and-rust-rivals ((tdir str) (wire-path str)) -> (pair (map str map) (map str map)) (!exec !fs-ro !io)
+  (let* ((cbin (sh/path-join tdir "aliennet_c_ref"))
+         (rbin (sh/path-join tdir "aliennet_rs_ref"))
+         (gcc-p (sh/which "gcc"))
+         (rc0 (sh/which "rustc"))
+         (home (sh/getenv "HOME"))
+         (rustc-p (if (not (null rc0)) rc0
+                    (if (and (not (null home)) (sh/exists-p (cat home "/.cargo/bin/rustc")))
+                      (cat home "/.cargo/bin/rustc") nil)))
+         (c-map
+           (if (null gcc-p) (map)
+             (let ((cb (sh/exec-cmd (list gcc-p "-O3" "-march=native" "-DNDEBUG"
+                                          "bench/alien_os/aliennet_c_ref.c" "-o" cbin) "")))
+               (if (not (fx= (at cb 0) 0)) (error (cat "C11 ref build failed: " (at cb 2))))
+               (run-rival-best cbin wire-path 3 (map)))))
+         (r-map
+           (if (null rustc-p) (map)
+             (let ((rb (sh/exec-cmd (list rustc-p "-C" "opt-level=3" "-C" "target-cpu=native"
+                                          "bench/alien_os/aliennet_rs_ref.rs" "-o" rbin) "")))
+               (if (not (fx= (at rb 0) 0)) (error (cat "Rust ref build failed: " (at rb 2))))
+               (run-rival-best rbin wire-path 3 (map))))))
+    (cons c-map r-map)))
+
+;; Pick the lower-p50 pure -O2 entry across 3 runs (symmetric with 3-round C11/Rust/S2 uncontended selection).
+(def- best-o2-entry ((f (fn () map !io)) (rem i64) (best (? map))) -> map !io
+  (if (fx<= rem 0) (if (null best) (f) best)
+    (let ((cur (f)))
+      (best-o2-entry f (fx- rem 1)
+        (if (or (null best) (f64< (as-f64 (get cur "p50_ns")) (as-f64 (get best "p50_ns")))) cur best)))))
+
+;; Merge optional S2 batch distribution (101 or 201 batches) + C11/Rust rival p50 + checksum checks.
+;; Updates p50_ns, p99_ns, min_ns, and max_ns consistently from the same distribution (min <= p50 <= p99 <= max).
+(def- enrich-entry ((e map) (s2-samples (? (list f64))) (c-map (map str map)) (r-map (map str map))) -> map
+  (let* ((id (get e "id"))
+         (chk (get e "checksum"))
+         (pure-p50 (as-f64 (get e "p50_ns")))
+         (p50 (if (null s2-samples) pure-p50 (round2 (percentile-f64 s2-samples 50))))
+         (p99 (if (null s2-samples) (as-f64 (get e "p99_ns")) (round2 (percentile-f64 s2-samples 99))))
+         (mn (if (null s2-samples) (as-f64 (get e "min_ns")) (round2 (car s2-samples))))
+         (mx (if (null s2-samples) (as-f64 (get e "max_ns")) (round2 (percentile-f64 s2-samples 100))))
+         (tier (if (null s2-samples) "alien_o2" "alien_s_s2"))
+         (tgt50 (as-f64 (get e "target_p50_ns")))
+         (tgt99 (as-f64 (get e "target_p99_ns")))
+         (meets (and (or (not (f64> tgt50 0.0)) (not (f64> p50 tgt50)))
+                     (or (not (f64> tgt99 0.0)) (not (f64> p99 tgt99)))))
+         (e1 (put (put (put (put (put (put (put e "p50_ns" p50) "p99_ns" p99) "min_ns" mn) "max_ns" mx)
+                            "meets_target" meets) "tier" tier) "pure_o2_p50_ns" pure-p50))
+         (cr (get-or c-map id nil))
+         (rr (get-or r-map id nil))
+         (_ckc (if (and (not (null cr)) (not (fx= (get cr "checksum") chk)))
+                 (error (cat "C11 checksum mismatch on " id)) nil))
+         (_ckr (if (and (not (null rr)) (not (fx= (get rr "checksum") chk)))
+                 (error (cat "Rust checksum mismatch on " id)) nil))
+         (e2 (if (null cr) e1
+               (let ((c50 (as-f64 (get cr "p50_ns"))))
+                 (put (put e1 "c_ref_p50_ns" (round2 c50)) "speedup_vs_c11" (round2 (f64/ c50 p50))))))
+         (e3 (if (null rr) e2
+               (let ((r50 (as-f64 (get rr "p50_ns"))))
+                 (put (put e2 "rs_ref_p50_ns" (round2 r50)) "speedup_vs_rust" (round2 (f64/ r50 p50)))))))
+    e3))
+
+;; Build, verify (--strict-unpriv x86-64 + aarch64), and run all 6 S2 leaves; return map id -> sorted samples.
+(def- run-s2-leaves ((tdir str) (wire-bytes str)) -> (map str (list f64)) (!fs-ro !fs !exec !io)
+  (let* ((src (sh/path-join tdir "anet_s2_emit.aln"))
+         (emit (sh/path-join tdir "anet_s2_emitter"))
+         (_w (write-file src (bytes-concat (list (read-file "src/xa_compiler_all.aln") "\n"
+                                                 (read-file "tests/alien_s_os_selftest.aln") "\n"
+                                                 (read-file "bench/alien_os/aliennet_s2_leaves.aln") "\n"
+                                                 (s2-driver-src) "\n"))))
+         (c1 (sh/exec-cmd (list "./build/alien-compiler" "--call" "xa-compile-air-m4b-elf-packed"
+                                "--aln-file-arg" src "--out-elf" emit) ""))
+         (_c1 (if (not (fx= (at c1 0) 0)) (error (cat "S2 compiler failed: " (at c1 2))) nil))
+         (c2 (sh/exec-cmd (list emit "--call" "xa-anet-emit-all" "--args" (str (list tdir))) ""))
+         (_c2 (if (not (fx= (at c2 0) 0)) (error (cat "S2 emit failed: " (at c2 2))) nil))
+         (vx (sh/exec-cmd (list "./build/alien-ir-verify" "--strict-unpriv" "--air-file"
+                                (sh/path-join tdir "anet_leaves_x64.mir")) ""))
+         (va (sh/exec-cmd (list "./build/alien-ir-verify" "--strict-unpriv" "--air-file"
+                                (sh/path-join tdir "anet_leaves_a64.mir")) ""))
+         (_vx (if (not (and (fx= (at vx 0) 0) (s/contains (at vx 1) "IR-VERIFY PASS")))
+                (error (cat "S2 x64 MIR verify failed: " (at vx 1) (at vx 2))) nil))
+         (_va (if (not (and (fx= (at va 0) 0) (s/contains (at va 1) "IR-VERIFY PASS")))
+                (error (cat "S2 a64 MIR verify failed: " (at va 1) (at va 2))) nil))
+         (v4v6 (mk-s2-v4v6-fix)))
+    (put (put (put (put (put (put (map)
+                                  "os_net_zone_v4" (run-s2-samples (sh/path-join tdir "s2_v4") v4v6 201 2000 3 nil))
+                             "os_net_zone_v6" (run-s2-samples (sh/path-join tdir "s2_v6") v4v6 201 2000 3 nil))
+                        "os_net_tx_chunk_ok" (run-s2-samples (sh/path-join tdir "s2_tx") (mk-s2-tx-fix) 201 1000 3 nil))
+                   "os_net_dial_allowed_core" (run-s2-samples (sh/path-join tdir "s2_dl") (mk-s2-dl-fix) 201 1000 3 nil))
+              "l2l3_eth_build_pad_a33" (run-s2-samples (sh/path-join tdir "s2_l2") (mk-s2-l2-fix) 101 500 3 nil))
+         "os_net_policy_validate" (run-s2-samples (sh/path-join tdir "s2_pol") wire-bytes 101 500 3 nil))))
+
+;; Assert every required Section 12 benchmark id is present in both C11 and Rust rival maps.
+(def- assert-rival-ids ((ks (list str)) (cm (map str map)) (rm (map str map))) -> nil
+  (if (null ks) nil
+    (let ((k (car ks)))
+      (if (or (not (has cm k)) (not (has rm k)))
+        (error (cat "missing expected rival row for id: " k))
+        (assert-rival-ids (cdr ks) cm rm)))))
+
+;; Run all 9 microbenchmarks (pure -O2 + Typed Alien-S S2 + C11 -O3 + Rust -O3) + T1 footprint and write outputs.
 (def- run-write () -> i64 (!fs-ro !fs !exec !io)
-  (let* ((b-z4 (bench-zone-v4))
-         (b-z6 (bench-zone-v6))
-         (b-tx (bench-tx-chunk-ok))
-         (b-dl (bench-dial-allowed))
-         (b-up (bench-url-parse))
-         (b-pv (bench-policy-validate))
-         (b-l2 (bench-l2l3-a33))
-         (b-h1 (bench-http1-resp-feed))
-         (b-br (bench-broker-admit))
+  (let* ((tdir (sh/mktemp-dir "aliennet_bench"))
+         (wire-bytes (res/ok-val (prof/os-net-policy-encode (prof/os-net-demo-policy-t2h))))
+         (wire-path (sh/path-join tdir "t2h.wire"))
+         (_ww (write-file wire-path wire-bytes))
+         (s2-map (run-s2-leaves tdir wire-bytes))
+         (riv-pr (run-c-and-rust-rivals tdir wire-path))
+         (c-map (car riv-pr))
+         (r-map (cdr riv-pr))
+         (b-z4 (enrich-entry (bench-zone-v4) (get s2-map "os_net_zone_v4") c-map r-map))
+         (b-z6 (enrich-entry (bench-zone-v6) (get s2-map "os_net_zone_v6") c-map r-map))
+         (b-tx (enrich-entry (bench-tx-chunk-ok) (get s2-map "os_net_tx_chunk_ok") c-map r-map))
+         (b-dl (enrich-entry (bench-dial-allowed) (get s2-map "os_net_dial_allowed_core") c-map r-map))
+         (b-up (enrich-entry (best-o2-entry bench-url-parse 3 nil) nil c-map r-map))
+         (b-pv (enrich-entry (bench-policy-validate) (get s2-map "os_net_policy_validate") c-map r-map))
+         (b-l2 (enrich-entry (bench-l2l3-a33) (get s2-map "l2l3_eth_build_pad_a33") c-map r-map))
+         (b-h1 (enrich-entry (best-o2-entry bench-http1-resp-feed 3 nil) nil c-map r-map))
+         (b-br (enrich-entry (best-o2-entry bench-broker-admit 3 nil) nil c-map r-map))
+         (bs (vec b-z4 b-z6 b-tx b-dl b-up b-pv b-l2 b-h1 b-br))
          (fp (measure-t1-footprint))
+         (_rm (sh/rm-rf tdir))
+         (req-ids (list "os_net_zone_v4" "os_net_zone_v6" "os_net_tx_chunk_ok"
+                        "os_net_dial_allowed_core" "os_net_url_parse" "os_net_policy_validate"
+                        "l2l3_eth_build_pad_a33" "os_net_http1_resp_feed" "net_broker_admit_s0_s1"))
+         (_rchk (assert-rival-ids req-ids c-map r-map))
+         (c-cnt (len (map-keys c-map)))
+         (r-cnt (len (map-keys r-map)))
+         (rivals (map "c11_compiler" "gcc -O3 -march=native"
+                      "rust_compiler" "rustc -C opt-level=3 -C target-cpu=native"
+                      "s2_leaves_src" "bench/alien_os/aliennet_s2_leaves.aln"
+                      "s2_strict_unpriv_x64_pass" t
+                      "s2_strict_unpriv_a64_pass" t
+                      "c11_rows_verified" c-cnt
+                      "rust_rows_verified" r-cnt
+                      "checksums_matched" 9
+                      "wins_vs_c11" (count-rival-wins bs "speedup_vs_c11" 0 0)
+                      "wins_vs_rust" (count-rival-wins bs "speedup_vs_rust" 0 0)))
          (report (map "schema" "aliennet_bench_v1"
                       "spec" "docs/ALIEN-OS-NETWORKING-DESIGN.md#12"
-                      "optimization" "-O2"
+                      "optimization" "-O2 + Typed Alien-S S2"
                       "command" (REPRO-CMD)
                       "arch" "x86-64"
-                      "benchmarks" (vec b-z4 b-z6 b-tx b-dl b-up b-pv b-l2 b-h1 b-br)
+                      "rivals" rivals
+                      "benchmarks" bs
                       "footprint" fp))
          (json-out (cat (json/encode-pretty report) "\n"))
          (svg-light (render-svg report nil))
@@ -727,11 +1113,15 @@
       (error (cat "non-positive latency for " id)))
     nil))
 
-;; Validate all entries in the benchmarks vector.
-(def- check-entries-loop ((bs (vec map)) (i i64)) -> nil
+;; Validate all 9 distinct entries in the benchmarks vector (rejecting missing or duplicate IDs).
+(def- check-entries-loop ((bs (vec map)) (i i64) (seen (map str bool))) -> nil
   (if (fx>= i (len bs))
-    nil
-    (progn (check-entry (at bs i)) (check-entries-loop bs (fx+ i 1)))))
+    (if (not (fx= (len (map-keys seen)) 9))
+      (error "duplicate or missing benchmark IDs in aliennet_results.json")
+      nil)
+    (let* ((e (at bs i)) (id (get e "id")))
+      (if (has seen id) (error (cat "duplicate benchmark id: " id))
+        (progn (check-entry e) (check-entries-loop bs (fx+ i 1) (put seen id t)))))))
 
 ;; Verify JSON schema, ASCII cleanliness, and exact Light/Dark SVG freshness.
 (def- run-check () -> i64 (!fs-ro !io)
@@ -747,7 +1137,7 @@
       (error "unexpected schema in aliennet_results.json"))
     (if (not (fx= (len bs) 9))
       (error "expected 9 benchmark entries in aliennet_results.json"))
-    (check-entries-loop bs 0)
+    (check-entries-loop bs 0 (map))
     (if (not (and (ascii-only-p raw-json) (ascii-only-p raw-light) (ascii-only-p raw-dark)))
       (error "non-ASCII bytes found in AlienNet benchmark artifacts"))
     (if (not (equal raw-light want-light))

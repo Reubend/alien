@@ -2080,24 +2080,24 @@ All numbers are design targets until `bench/alien_os/aliennet_results.json` reco
 `mock` timings are reported separately and never presented as browser or NIC performance.
 
 
-### 12.1 Measured Native `-O2` Results (`anet-5`)
+### 12.1 Measured Native `-O2` + Typed Alien-S S2 Results (`anet-5`)
 
-Measured on x86-64 Linux with `build/alien -O2` via [`bench/alien_os/aliennet_bench.aln`](../bench/alien_os/aliennet_bench.aln) (`10,100` to `402,000` iterations per root; full data in [`bench/alien_os/aliennet_results.json`](../bench/alien_os/aliennet_results.json); reproduce with `./build/alien -O2 --lib-dir lib --file bench/alien_os/aliennet_bench.aln --bin /tmp/aliennet_bench_O2 && /tmp/aliennet_bench_O2 --write`):
+Measured on x86-64 Linux with `build/alien -O2` + Typed Alien-S S2 leaves via [`bench/alien_os/aliennet_bench.aln`](../bench/alien_os/aliennet_bench.aln) vs matched `gcc -O3 -march=native` and `rustc -C opt-level=3 -C target-cpu=native` (`10,100` to `402,000` iterations per root, 9/9 exact checksum parity; full data in [`bench/alien_os/aliennet_results.json`](../bench/alien_os/aliennet_results.json); reproduce with `./build/alien -O2 --lib-dir lib --file bench/alien_os/aliennet_bench.aln --bin /tmp/aliennet_bench_O2 && ALIEN_BENCH_CPU=0 taskset -c 0 /tmp/aliennet_bench_O2 --write`):
 
 <p align="center">
-  <picture><source media="(prefers-color-scheme: dark)" srcset="assets/bench-aliennet-dark.svg"><source media="(prefers-color-scheme: light)" srcset="assets/bench-aliennet-light.svg"><img src="assets/bench-aliennet-light.svg" alt="AlienNet Native -O2 Benchmarks" width="390"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="assets/bench-aliennet-dark.svg"><source media="(prefers-color-scheme: light)" srcset="assets/bench-aliennet-light.svg"><img src="assets/bench-aliennet-light.svg" alt="AlienNet Native Benchmarks vs C11 and Rust" width="390"></picture>
 </p>
 
-- **`os-net-zone-v4`:** p50 **5.11 ns**, p99 **10.54 ns** (target `< 10 ns`, 402,000 iters)
-- **`os-net-zone-v6`:** p50 **7.19 ns**, p99 **12.19 ns** (target `< 20 ns`, 402,000 iters)
-- **`os-net-tx-chunk-ok`:** p50 **20.33 ns**, p99 **35.44 ns** (target `< 30 ns`, 201,000 iters)
-- **`os-net-dial-allowed-core`:** p50 **42.08 ns**, p99 **56.70 ns** (target `< 60 ns` / `< 150 ns`, 201,000 iters)
-- **`l2l3-eth-build-padded` (A.3.3 50 B -> 60 B):** p50 **24.24 ns**, p99 **36.15 ns** (50,500 iters)
-- **`os-net-url-parse`:** p50 **81.46 ns**, p99 **133.60 ns** (50,500 iters)
-- **`os-net-policy-validate` (`aosn1_demo_t2h`):** p50 **529.72 ns**, p99 **581.70 ns** (50,500 iters)
-- **`os-net-http1-resp-feed` (200 OK head + body):** p50 **893.27 ns**, p99 **950.36 ns** (50,500 iters)
-- **`net-broker-admit` (`S0..S1` request and name-gate admission):** p50 **1,660.71 ns** (`1.66 us`), p99 **1,884.44 ns** (`1.88 us`, 10,100 iters)
-- **Footprint (`T0` / `T1`):** `T0` has **0 B** network code/data; `T1` **16 KiB A.6 static data design budget** (`16,384 B`, **0 B** crypto); the full standalone `examples/alien_os/embedded/embedded_net_udp.aln` ELF64 `.o` (including Alien runtime, broker, FS store, and demo) measures `3,124,703 B` `.text`, `471,224 B` `.data`, and `68,640 B` `.bss` (`3,664,567 B` total) via `size`.
+- **`os-net-zone-v4` (S2 leaf):** p50 **2.96 ns**, p99 `4.81 ns` vs C11 `3.06 ns` (**1.03x**) and Rust `3.17 ns` (**1.07x**; target `< 10 ns`, 402,000 iters)
+- **`os-net-zone-v6` (S2 leaf):** p50 **2.88 ns**, p99 `7.07 ns` vs C11 `3.06 ns` (**1.06x**) and Rust `2.73 ns` (`0.95x`, WIP; target `< 20 ns`, 402,000 iters)
+- **`os-net-tx-chunk-ok` (S2 leaf):** p50 `6.61 ns`, p99 `10.98 ns` vs C11 `6.48 ns` (`0.98x`, WIP) and Rust `7.16 ns` (**1.08x**; target `< 30 ns`, 201,000 iters)
+- **`os-net-dial-allowed-core` (S2 leaf):** p50 `10.47 ns`, p99 `23.98 ns` vs C11 `10.45 ns` (`1.00x`, WIP) and Rust `13.36 ns` (**1.28x**; target `< 60 ns` / `< 150 ns`, 201,000 iters)
+- **`l2l3-eth-build-padded` (A.3.3 50 B -> 60 B, S2 leaf):** p50 `8.77 ns`, p99 `13.44 ns` vs C11 `8.21 ns` (`0.94x`, WIP) and Rust `10.78 ns` (**1.23x**; 50,500 iters)
+- **`os-net-url-parse` (`-O2`):** p50 **102.37 ns**, p99 **227.04 ns** vs C11 `279.74 ns` (**2.73x**) and Rust `276.60 ns` (**2.70x**; 50,500 iters)
+- **`os-net-policy-validate` (`aosn1_demo_t2h` 364 B wire, S2 leaf):** p50 `147.58 ns`, p99 `272.29 ns` vs C11 `133.66 ns` (`0.91x`, WIP) and Rust `181.59 ns` (**1.23x**; pure `-O2` struct validator recorded in `pure_o2_p50_ns`, 50,500 iters)
+- **`os-net-http1-resp-feed` (200 OK 3-header head + body, `-O2`):** p50 **126.53 ns**, p99 **184.38 ns** vs C11 `219.87 ns` (**1.74x**) and Rust `399.36 ns` (**3.16x**; 50,500 iters)
+- **`net-broker-admit` (`S0..S1` request and name-gate admission, `-O2`):** p50 **804.91 ns**, p99 **1,047.97 ns** vs C11 `849.59 ns` (**1.06x**) and Rust `1,045.67 ns` (**1.30x**; 10,100 iters)
+- **Footprint (`T0` / `T1`):** `T0` has **0 B** network code/data; `T1` **16 KiB A.6 static data design budget** (`16,384 B`, **0 B** crypto); the full standalone `examples/alien_os/embedded/embedded_net_udp.aln` ELF64 `.o` (including Alien runtime, broker, FS store, and demo) measures `4,208,222 B` (`4,109.6 KiB`) `.text`, `566,576 B` `.data`, and `68,256 B` `.bss` (`4,843,054 B` total) via `size`.
 
 `mock` timings are reported separately and never presented as browser or NIC performance.
 

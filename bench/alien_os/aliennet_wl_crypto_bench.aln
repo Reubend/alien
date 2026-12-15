@@ -12,6 +12,7 @@
 ;;;   8. sae_h2e_pt_g20        (IEEE 802.11 SAE-EXT-KEY Group 20 PT derivation)
 
 (import result :as res)
+(import crypto :as cr)
 (import crypto_wl :as cwl)
 (import crypto_wl_ecc :as cecc)
 
@@ -128,16 +129,25 @@
     (let ((pt (res/ok-val (cecc/sae-ext-derive-pt-p384 pw ssid ""))))
       (run-g20-pt (fx- i 1) pw ssid (fx+ acc (str-chk pt))))))
 
-;; Run n batches of batch-iters via thunk f, returning ns/op samples.
-(def- bench-batches ((rem i64) (batch-iters i64) (f (fn (i64) i64)) (acc (list i64))) -> (list i64) !io
+;; Run n batches of batch-iters via thunk f, verifying every batch accumulator == batch-iters * want-chk.
+(def- bench-batches ((rem i64) (batch-iters i64) (want-chk i64) (f (fn (i64) i64)) (acc (list i64))) -> (list i64) !io
   (if (fx<= rem 0)
     acc
     (let* ((t0 (sys-time-ns))
            (c (f batch-iters))
            (dt (fx- (sys-time-ns) t0))
            (ns-op (fx/ dt batch-iters)))
-      (if (fx< c 0) (error "negative checksum"))
-      (bench-batches (fx- rem 1) batch-iters f (cons ns-op acc)))))
+      (if (not (fx= c (fx* batch-iters want-chk))) (error "timed batch checksum drift"))
+      (bench-batches (fx- rem 1) batch-iters want-chk f (cons ns-op acc)))))
+
+;; Compute SHA-256 hex digest of raw byte string for byte-exact cross-verification vs OpenSSL 3.
+(def- hex-ch ((n i64)) -> i64 (if (fx< n 10) (fx+ 48 n) (fx+ 87 n)))
+(def- sha256-hex-loop ((d str) (i i64) (sb !strbuf)) -> str
+  (if (fx>= i 32) (strbuf-to-str sb)
+    (let ((b (byte d i)))
+      (sha256-hex-loop d (fx+ i 1) (strbuf-push-byte! (strbuf-push-byte! sb (hex-ch (fxshr b 4))) (hex-ch (fxand b 15)))))))
+(def- sha256-hex ((s str)) -> str
+  (sha256-hex-loop (cr/sha256 s) 0 (strbuf-new 64)))
 
 ;; Format integer nanoseconds as microseconds with 2 decimal places.
 (def- fmt-us2 ((ns i64)) -> str
@@ -160,50 +170,68 @@
          (p256-pk (unhex "04d12dfb5289c8d4f81208b70270398c342296970a0bccb74c736fc7554494bf6356fbf3ca366cc23e8157854c13c58d6aac23f046ada30f8353e74f33039872ab"))
          (p384-sk (unhex "099f3c7034d4a2c699884d73a375a67f7624ef7c6b3c0f160647b67414dce655e35b538041e649ee3faef896783ab194"))
          (p384-pk (unhex "04e558dbef53eecde3d3fccfc1aea08a89a987475d12fd950d83cfa41732bc509d0d1ac43a0336def96fda41d0774a3571dcfbec7aacf3196472169e838430367f66eebe3c6e70c416dd5f0c68759dd1fff83fa40142209dff5eaad96db9e6386c"))
-         ;; Single-call reference checksums for C11 OpenSSL 3 parity
-         (chk-cmac (run-cmac 1 k16 m64 0))
-         (chk-ccm (run-ccm 1 k16 nc13 aad16 pt128 0))
-         (chk-kw (run-kw 1 k32 pl32 0))
-         (chk-hmac (run-hmac384 1 k64 m64 0))
-         (chk-p256 (run-p256 1 p256-sk p256-pk 0))
-         (chk-p384 (run-p384 1 p384-sk p384-pk 0))
-         (chk-g19 (run-g19-pt 1 "thisisreallysecret" "byteme" 0))
-         (chk-g20 (run-g20-pt 1 "thisisreallysecret" "byteme" 0))
-         ;; Warmups
-         (_ (run-cmac 20 k16 m64 0))
-         (_ (run-ccm 10 k16 nc13 aad16 pt128 0))
-         (_ (run-kw 10 k32 pl32 0))
-         (_ (run-hmac384 50 k64 m64 0))
-         (_ (run-p256 3 p256-sk p256-pk 0))
-         (_ (run-p384 2 p384-sk p384-pk 0))
-         (_ (run-g19-pt 2 "thisisreallysecret" "byteme" 0))
-         (_ (run-g20-pt 1 "thisisreallysecret" "byteme" 0))
-         ;; Timed batches (median ns/op)
-         (ns-cmac (median-ns (bench-batches 11 50 (lambda ((n i64)) -> i64 (run-cmac n k16 m64 0)) nil)))
-         (ns-ccm (median-ns (bench-batches 11 20 (lambda ((n i64)) -> i64 (run-ccm n k16 nc13 aad16 pt128 0)) nil)))
-         (ns-kw (median-ns (bench-batches 11 10 (lambda ((n i64)) -> i64 (run-kw n k32 pl32 0)) nil)))
-         (ns-hmac (median-ns (bench-batches 11 200 (lambda ((n i64)) -> i64 (run-hmac384 n k64 m64 0)) nil)))
-         (ns-p256 (median-ns (bench-batches 7 2 (lambda ((n i64)) -> i64 (run-p256 n p256-sk p256-pk 0)) nil)))
-         (ns-p384 (median-ns (bench-batches 5 1 (lambda ((n i64)) -> i64 (run-p384 n p384-sk p384-pk 0)) nil)))
-         (ns-g19 (median-ns (bench-batches 5 1 (lambda ((n i64)) -> i64 (run-g19-pt n "thisisreallysecret" "byteme" 0)) nil)))
-         (ns-g20 (median-ns (bench-batches 3 1 (lambda ((n i64)) -> i64 (run-g20-pt n "thisisreallysecret" "byteme" 0)) nil))))
+         ;; Single-call reference checksums + cryptographic SHA-256 output digests for OpenSSL 3 parity
+         (out-cmac (res/ok-val (cwl/aes128-cmac k16 m64)))
+         (out-ccm-ct (res/ok-val (cwl/aes128-ccm-star-seal k16 nc13 aad16 pt128 8)))
+         (out-ccm-dec (res/ok-val (cwl/aes128-ccm-star-open k16 nc13 aad16 out-ccm-ct 8)))
+         (out-kw-w (res/ok-val (cwl/aes256-kw-wrap k32 pl32)))
+         (out-kw-u (res/ok-val (cwl/aes256-kw-unwrap k32 out-kw-w)))
+         (out-hmac (cwl/hmac-sha384 k64 m64))
+         (out-p256 (res/ok-val (cecc/p256-ecdh p256-sk p256-pk)))
+         (out-p384 (res/ok-val (cecc/p384-ecdh p384-sk p384-pk)))
+         (out-g19 (res/ok-val (cecc/sae-h2e-derive-pt-p256 "thisisreallysecret" "byteme" "")))
+         (out-g20 (res/ok-val (cecc/sae-ext-derive-pt-p384 "thisisreallysecret" "byteme" "")))
+         (chk-cmac (str-chk out-cmac))
+         (chk-ccm (fx+ (str-chk out-ccm-ct) (str-chk out-ccm-dec)))
+         (chk-kw (fx+ (str-chk out-kw-w) (str-chk out-kw-u)))
+         (chk-hmac (str-chk out-hmac))
+         (chk-p256 (str-chk out-p256))
+         (chk-p384 (str-chk out-p384))
+         (chk-g19 (str-chk out-g19))
+         (chk-g20 (str-chk out-g20))
+         (h-cmac (sha256-hex out-cmac))
+         (h-ccm (sha256-hex (cat out-ccm-ct out-ccm-dec)))
+         (h-kw (sha256-hex (cat out-kw-w out-kw-u)))
+         (h-hmac (sha256-hex out-hmac))
+         (h-p256 (sha256-hex out-p256))
+         (h-p384 (sha256-hex out-p384))
+         (h-g19 (sha256-hex out-g19))
+         (h-g20 (sha256-hex out-g20))
+         ;; Warmups (exact match with aliennet_wl_crypto_c_ref.c)
+         (_ (run-cmac 100 k16 m64 0))
+         (_ (run-ccm 50 k16 nc13 aad16 pt128 0))
+         (_ (run-kw 50 k32 pl32 0))
+         (_ (run-hmac384 100 k64 m64 0))
+         (_ (run-p256 10 p256-sk p256-pk 0))
+         (_ (run-p384 5 p384-sk p384-pk 0))
+         (_ (run-g19-pt 10 "thisisreallysecret" "byteme" 0))
+         (_ (run-g20-pt 5 "thisisreallysecret" "byteme" 0))
+         ;; Timed batches (median ns/op; exact match with aliennet_wl_crypto_c_ref.c, verifying every batch accumulator!)
+         (ns-cmac (median-ns (bench-batches 11 500 chk-cmac (lambda ((n i64)) -> i64 (run-cmac n k16 m64 0)) nil)))
+         (ns-ccm (median-ns (bench-batches 11 200 chk-ccm (lambda ((n i64)) -> i64 (run-ccm n k16 nc13 aad16 pt128 0)) nil)))
+         (ns-kw (median-ns (bench-batches 11 100 chk-kw (lambda ((n i64)) -> i64 (run-kw n k32 pl32 0)) nil)))
+         (ns-hmac (median-ns (bench-batches 11 500 chk-hmac (lambda ((n i64)) -> i64 (run-hmac384 n k64 m64 0)) nil)))
+         (ns-p256 (median-ns (bench-batches 11 20 chk-p256 (lambda ((n i64)) -> i64 (run-p256 n p256-sk p256-pk 0)) nil)))
+         (ns-p384 (median-ns (bench-batches 11 10 chk-p384 (lambda ((n i64)) -> i64 (run-p384 n p384-sk p384-pk 0)) nil)))
+         (ns-g19 (median-ns (bench-batches 11 20 chk-g19 (lambda ((n i64)) -> i64 (run-g19-pt n "thisisreallysecret" "byteme" 0)) nil)))
+         (ns-g20 (median-ns (bench-batches 11 10 chk-g20 (lambda ((n i64)) -> i64 (run-g20-pt n "thisisreallysecret" "byteme" 0)) nil))))
     (print
       (cat "{\"aes128_cmac_64b_us\":" (fmt-us2 ns-cmac)
-           ",\"aes128_cmac_chk\":" (str chk-cmac)
+           ",\"aes128_cmac_chk\":" (str chk-cmac) ",\"aes128_cmac_sha256\":\"" h-cmac "\""
            ",\"aes128_ccm_star_128b_us\":" (fmt-us2 ns-ccm)
-           ",\"aes128_ccm_star_chk\":" (str chk-ccm)
+           ",\"aes128_ccm_star_chk\":" (str chk-ccm) ",\"aes128_ccm_star_sha256\":\"" h-ccm "\""
            ",\"aes256_kw_32b_us\":" (fmt-us2 ns-kw)
-           ",\"aes256_kw_chk\":" (str chk-kw)
+           ",\"aes256_kw_chk\":" (str chk-kw) ",\"aes256_kw_sha256\":\"" h-kw "\""
            ",\"hmac_sha384_64b_us\":" (fmt-us2 ns-hmac)
-           ",\"hmac_sha384_chk\":" (str chk-hmac)
+           ",\"hmac_sha384_chk\":" (str chk-hmac) ",\"hmac_sha384_sha256\":\"" h-hmac "\""
            ",\"p256_ecdh_us\":" (fmt-us2 ns-p256)
-           ",\"p256_ecdh_chk\":" (str chk-p256)
+           ",\"p256_ecdh_chk\":" (str chk-p256) ",\"p256_ecdh_sha256\":\"" h-p256 "\""
            ",\"p384_ecdh_us\":" (fmt-us2 ns-p384)
-           ",\"p384_ecdh_chk\":" (str chk-p384)
+           ",\"p384_ecdh_chk\":" (str chk-p384) ",\"p384_ecdh_sha256\":\"" h-p384 "\""
            ",\"sae_h2e_pt_g19_us\":" (fmt-us2 ns-g19)
-           ",\"sae_h2e_pt_g19_chk\":" (str chk-g19)
+           ",\"sae_h2e_pt_g19_chk\":" (str chk-g19) ",\"sae_h2e_pt_g19_sha256\":\"" h-g19 "\""
            ",\"sae_h2e_pt_g20_us\":" (fmt-us2 ns-g20)
-           ",\"sae_h2e_pt_g20_chk\":" (str chk-g20) "}"))
+           ",\"sae_h2e_pt_g20_chk\":" (str chk-g20) ",\"sae_h2e_pt_g20_sha256\":\"" h-g20 "\"}"))
     0))
 
 (main)
