@@ -118,24 +118,106 @@
                        (t (positive id payload in)))))
       (if pass (sweep (fx+ j 1) next in) (error "no boundary verdict")))))
 
-;; Verifies dual-basis CrystCell cubic +0.0 off-diagonals and M1 forged-cell rejection under --strict-types.
+;; Verifies dual-basis CrystCell cubic +0.0 off-diagonals, recip-cold/min-image-cold parity, and forged-cell rejection.
 (def- dual-basis-and-forge-ok () -> bool
   (let* ((cub (ok (l/cryst-bravais 'cubic 4.0 4.0 4.0 1.5707963267948966 1.5707963267948966 1.5707963267948966)))
          (rb (ok (l/cryst-reciprocal cub)))
          (b1 (f64-vec-ref rb 1)) (b2 (f64-vec-ref rb 2)) (b5 (f64-vec-ref rb 5))
          (ok-pos0 (and (u64= (f64->bits b1) 0) (u64= (f64->bits b2) 0) (u64= (f64->bits b5) 0)))
+         (big (ok (l/cryst-bravais 'cubic 1e9 1e9 1e9 1.5707963267948966 1.5707963267948966 1.5707963267948966)))
+         (rb-big (ok (l/cryst-reciprocal big)))
+         (ok-big (and (q/finite? (f64-vec-ref rb-big 0)) (f64> (f64-vec-ref rb-big 0) 0.0)
+                      (f64= (f64-vec-ref rb-big 1) 0.0)))
+         (tri (ok (l/cryst-cell 4.1 5.3 6.7 1.02 1.28 1.39)))
          (mi (ok (l/cryst-min-image cub 0.25 -0.25 0.5)))
          (mi-cold (ok (l/cryst-min-image cub 100.25 -100.25 50.5)))
+         (tri-mi (ok (l/cryst-min-image tri 0.43 -0.48 0.46)))
+         (tri-mi-cold (ok (l/cryst-min-image tri 12.43 -15.48 9.46)))
+         (tri-diff (f64- tri-mi tri-mi-cold))
          (forged (car (parse-lisp "#(__struct_cryst_lattice/crystcell #(__struct_cryst_lattice/directcell -3.0 0.0 1.0 0.0 0.0 1.0) #())")))
-         (bad-mi (reject (l/cryst-min-image forged 0.1 0.2 0.3) 90))
+         (forged2 (car (parse-lisp "#(__struct_cryst_lattice/crystcell -3.0 0.0 1.0 0.0 0.0 1.0)")))
+         (forged3 (car (parse-lisp "#(__struct_cryst_lattice/crystcell 0.0 0.0 1.0 0.0 0.0 1.0)")))
+         (bad-mi (and (reject (l/cryst-min-image forged 0.1 0.2 0.3) 90)
+                      (reject (l/cryst-min-image forged2 0.1 0.2 0.3) 93)
+                      (reject (l/cryst-min-image forged3 0.1 0.2 0.3) 94)))
          (bad-d (reject (l/cryst-d-spacing forged 1 0 0) 91))
-         (bad-rec (reject (l/cryst-reciprocal forged) 92)))
-    (if (and ok-pos0 (f64> mi 0.0) (f64= mi mi-cold) bad-mi bad-d bad-rec) t
+         (bad-rec (and (reject (l/cryst-reciprocal forged) 92)
+                       (reject (l/cryst-reciprocal forged2) 95)
+                       (reject (l/cryst-reciprocal forged3) 96))))
+    (if (and ok-pos0 ok-big (f64> mi 0.0) (f64= mi mi-cold) (f64> tri-mi 0.0)
+             (f64< (f64* tri-diff tri-diff) 1e-24) bad-mi bad-d bad-rec) t
       (error "dual-basis/forged-cell regression failed"))))
+
+;; Erases a value's static type through a runtime vector slot, so the test can forge raw-f64 records.
+(def- (launder a b) ((v a)) -> b (let ((i 1)) (at (vec 0 v) i)))
+
+;; Overwrites one raw f64 field with a typed put, which keeps the struct header (a forgery that passes crystcell-p).
+(def- fset ((v (vec f64)) (i i64) (y f64)) -> (vec f64) (put v i y))
+
+;; Field-forged genuine CrystCells must be rejected by every entry point, on both min-image paths.
+(def- forged-fields-ok ((c l/CrystCell) (k i64)) -> bool
+  (if (fx= k 30) t
+    (let* ((i (fx+ 1 (fxmod k 6)))
+           (y (case (fxmod k 5) ((0) (f64/ 0.0 0.0)) ((1) (f64/ 1.0 0.0)) ((2) -1.0) ((3) 1e26) (t (f64/ -1.0 0.0))))
+           (y2 (if (and (fx= (fxmod k 5) 2) (or (fx= i 2) (fx= i 4) (fx= i 5))) (f64/ 0.0 0.0) y))
+           ((f l/CrystCell) (launder (fset (launder c) i y2))))
+      (and (reject (l/cryst-reciprocal f) (fx+ 200 k))
+           (reject (l/cryst-min-image f 0.1 0.2 0.3) (fx+ 300 k))
+           (reject (l/cryst-min-image f 7.1 -3.2 2.9) (fx+ 400 k))
+           (reject (l/cryst-d-spacing f 1 1 0) (fx+ 500 k))
+           (forged-fields-ok c (fx+ k 1))))))
+
+;; Rounds to the nearest integer (displacements below stay away from half-integer ties).
+(def- near ((v f64)) -> f64 (f64 (f64->int (if (f64< v 0.0) (f64- v 0.5) (f64+ v 0.5)))))
+
+;; Cartesian length of fractional (x, y, z) through the public frac-to-cart map.
+(def- cart-len ((c l/CrystCell) (x f64) (y f64) (z f64)) -> f64
+  (let ((v (ok (l/cryst-frac-to-cart c x y z))))
+    (f64sqrt (f64+ (f64+ (f64* (f64-vec-ref v 0) (f64-vec-ref v 0)) (f64* (f64-vec-ref v 1) (f64-vec-ref v 1)))
+                   (f64* (f64-vec-ref v 2) (f64-vec-ref v 2))))))
+
+;; Brute-force minimum over the 27 translations of the centered displacement.
+(def- brute27 ((c l/CrystCell) (x f64) (y f64) (z f64) (t0 i64) (best f64)) -> f64
+  (if (fx= t0 27) best
+    (let* ((d (cart-len c (f64+ x (f64 (fx- (fxmod t0 3) 1))) (f64+ y (f64 (fx- (fxmod (fx/ t0 3) 3) 1)))
+                        (f64+ z (f64 (fx- (fx/ t0 9) 1))))))
+      (brute27 c x y z (fx+ t0 1) (if (f64< d best) d best)))))
+
+;; Deterministic displacement in [-s/2, s/2).
+(def- lcg-f ((s0 i64) (s f64)) -> f64 (f64* s (f64- (f64/ (f64 (fxand (fxshr s0 17) 1048575)) 1048576.0) 0.5)))
+
+;; cryst-min-image must equal the independent 27-cell brute force on skewed cells, on the fast and cold paths.
+(def- min-image-oracle-ok ((cs (list l/CrystCell)) (n i64) (seed i64)) -> bool
+  (cond
+    ((null cs) t)
+    ((fx= n 0) (min-image-oracle-ok (cdr cs) 600 seed))
+    (t (let* ((c (car cs)) (s1 (fxand (fx+ (fx* seed 6364136223) 1442695040888963) 1152921504606846975))
+              (s2 (fxand (fx+ (fx* s1 6364136223) 1442695040888963) 1152921504606846975))
+              (s3 (fxand (fx+ (fx* s2 6364136223) 1442695040888963) 1152921504606846975))
+              (w (if (fx= (fxmod n 3) 0) 120.0 2.8))
+              (dx (lcg-f s1 w)) (dy (lcg-f s2 w)) (dz (lcg-f s3 w))
+              (m (ok (l/cryst-min-image c dx dy dz)))
+              (b0 (brute27 c (f64- dx (near dx)) (f64- dy (near dy)) (f64- dz (near dz)) 0 1e300))
+              (e (f64- m b0)))
+         (if (f64< (f64* e e) (f64* 1e-24 (f64+ 1.0 (f64* b0 b0))))
+           (min-image-oracle-ok cs (fx- n 1) s3)
+           (error (cat "min-image disagrees with the 27-cell brute force: " (str m) " vs " (str b0))))))))
+
+;; Runs the min-image oracle and the field-forgery checks.
+(def- oracle-and-fields-ok () -> bool
+  (let ((cs (list (ok (l/cryst-cell 4.1 5.3 6.7 1.02 1.28 1.39)) (ok (l/cryst-cell 3.0 7.0 5.0 1.3 1.4 0.25))
+                  (ok (l/cryst-cell 5.0 5.0 9.0 1.6 1.6 3.0)) (ok (l/cryst-cell 2.0 9.0 4.0 2.3 0.9 1.9))
+                  (ok (l/cryst-cell 4.759 4.759 12.991 1.5707963267948966 1.5707963267948966 2.0943951023931953))
+                  (ok (l/cryst-cell 6.0 6.2 6.1 0.4 0.45 0.42)))))
+    (if (and (min-image-oracle-ok cs 600 987654321) (forged-fields-ok (car cs) 0)
+             (reject (l/cryst-min-image (car cs) 1e17 0.2 0.3) 600) (reject (l/cryst-min-image (car cs) 0.1 1e17 0.3) 601)
+             (reject (l/cryst-min-image (car cs) 0.1 0.2 1e17) 602)) t
+      (error "min-image oracle / field-forgery regression failed"))))
 
 ;; Creates the reference cell and range policies once before fuzzing.
 (def main () -> str
   (dual-basis-and-forge-ok)
+  (oracle-and-fields-ok)
   (let* ((c (ok (l/cryst-cell 4.1 5.3 6.7 1.02 1.28 1.39))) (lim (l/cryst-default-limits))
          (s (ok (x/cryst-site 'Si 0.0 0.0 0.0 0.0 1.0))) (p (ok (x/cryst-xrd-peaks c (list s) 1.54 0.0 65.0 lim))))
     (sweep 0 123456789 (make-inputs c s p lim (ok (l/cryst-limits 2 2 1))))))

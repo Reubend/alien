@@ -569,6 +569,41 @@
           (if (fx< (i32-vec-ref c32 0) 0) (put dst 0 0)
             (cms-from-i32-loop dst (cms-add-i32-batch-gen c32 keys 0 kn wsl sh) 0 nc))))))
 
+  ;; Same as with-cms-col3-516 using (u64-or h 4294967296) for st so intra-block imm64 CSE skips 4294967295
+  ;; and every 32-bit mask lowers to zero-cycle mov r32,r32 (used on keys 0..1 only so the constant reg dies early).
+  (defmacro with-cms-col3-516-b32 (h uw c0 c1 c2 body)
+    `(let* ((c3--h ,h) (c3--st (u64-shr (u64-or c3--h 4294967296) 32)) (c3--x0 (u64-and c3--h 4294967295))
+            (c3--x1 (u64-and (u64+ c3--x0 c3--st) 4294967295))
+            (c3--x2 (u64-and (u64+ c3--x0 (u64-shl c3--st 1)) 4294967295))
+            (c3--a0 (u64-and (u64* (u64-xor c3--x0 (u64-shr c3--x0 16)) -2048144789) 4294967295))
+            (c3--a1 (u64-and (u64* (u64-xor c3--x1 (u64-shr c3--x1 16)) -2048144789) 4294967295))
+            (c3--a2 (u64-and (u64* (u64-xor c3--x2 (u64-shr c3--x2 16)) -2048144789) 4294967295))
+            (c3--b0 (u64-and (u64* (u64-xor c3--a0 (u64-shr c3--a0 13)) -1028477387) 4294967295))
+            (c3--b1 (u64-and (u64* (u64-xor c3--a1 (u64-shr c3--a1 13)) -1028477387) 4294967295))
+            (c3--b2 (u64-and (u64* (u64-xor c3--a2 (u64-shr c3--a2 13)) -1028477387) 4294967295))
+            (,c0 (u64->fx (u64-and (u64-shr (u64* ,uw (u64-xor c3--b0 (u64-shr c3--b0 16))) 32) 511)))
+            (,c1 (u64->fx (u64-and (u64+ (u64 516) (u64-shr (u64* ,uw (u64-xor c3--b1 (u64-shr c3--b1 16))) 32)) 2047)))
+            (,c2 (u64->fx (u64-and (u64+ (u64 1032) (u64-shr (u64* ,uw (u64-xor c3--b2 (u64-shr c3--b2 16))) 32)) 2047))))
+       ,body))
+
+  ;; Branchless untagged u64 minimum lookup on fixed-stride 0/516/1032 i32-vec using with-cms-col3-516-b32.
+  (defmacro cms-i32-q1-516-b32! (v h uw)
+    `(with-cms-col3-516-b32 ,h ,uw cq--c0 cq--c1 cq--c2
+       (let* ((cq--p0 (u64 (i32-vec-ref ,v cq--c0)))
+              (cq--p1 (u64 (i32-vec-ref ,v cq--c1)))
+              (cq--m01 (if (u64< cq--p1 cq--p0) cq--p1 cq--p0))
+              (cq--p2 (u64 (i32-vec-ref ,v cq--c2))))
+         (if (u64< cq--p2 cq--m01) cq--p2 cq--m01))))
+
+  ;; First 8-key fixed-stride CMS query step using b32 on keys 0..1 so all 288 32-bit masks emit mov r32,r32.
+  (defmacro cms-qry8-first! (v k0 sd mm uw s-in k7 s-out body)
+    `(with-mm-8x-mk ,k0 ,sd ,mm ,k7 qh--0 qh--1 qh--2 qh--3 qh--4 qh--5 qh--6 qh--7
+       (let* ((qs--0 (u64+ ,s-in (cms-i32-q1-516-b32! ,v qh--0 ,uw))) (qs--1 (u64+ qs--0 (cms-i32-q1-516-b32! ,v qh--1 ,uw)))
+              (qs--2 (u64+ qs--1 (cms-i32-q1-516! ,v qh--2 ,uw))) (qs--3 (u64+ qs--2 (cms-i32-q1-516! ,v qh--3 ,uw)))
+              (qs--4 (u64+ qs--3 (cms-i32-q1-516! ,v qh--4 ,uw))) (qs--5 (u64+ qs--4 (cms-i32-q1-516! ,v qh--5 ,uw)))
+              (qs--6 (u64+ qs--5 (cms-i32-q1-516! ,v qh--6 ,uw))) (,s-out (u64+ qs--6 (cms-i32-q1-516! ,v qh--7 ,uw))))
+         ,body)))
+
   ;; Accumulate 8 consecutive fixed-stride i32-vec CMS queries via with-mm-8x-mk with hoisted mm, chaining k7 and s-out.
   (defmacro cms-qry8-step! (v k0 sd mm uw s-in k7 s-out body)
     `(with-mm-8x-mk ,k0 ,sd ,mm ,k7 qh--0 qh--1 qh--2 qh--3 qh--4 qh--5 qh--6 qh--7
@@ -586,17 +621,18 @@
           (cms-sum3-small-tail v (fx+ i 1) end wsl sh
             (fx+ acc (u64->fx (u64-and (cms-i32-q1-516! v h uw) 2147483647))))))))
 
-  ;; Single-backedge 32x (4 x B=8 with k-carry) 3-row CMS range sum (LUT-BCE hoisted, single hoisted mm via wsl!).
+  ;; Single-backedge 32x (4 x B=8 with k-carry) 3-row CMS range sum (LUT-BCE hoisted, zero-cycle mov32 masks).
   (def- cms-sum3-small-main ((v i32-vec) (i i64) (lim i64) (wsl i64) (sh i64) (acc i64)) -> i64
     (let* ((w (fxand wsl 511)) (sl (fxshr wsl 18)) (sd (mm-seed sl sh)) (uw (u64 w))
            (mm (u64-xor (u64-shr (u64 wsl) 63) 14313749767032793493)))
       (if (fx>= i lim) acc
-        (cms-qry8-step! v (u64* (u64 i) mm) sd mm uw (u64 0) k7 s7
-          (cms-qry8-step! v (u64+ k7 mm) sd mm uw s7 k15 s15
-            (cms-qry8-step! v (u64+ k15 mm) sd mm uw s15 k23 s23
-              (cms-qry8-step! v (u64+ k23 mm) sd mm uw s23 k31 s31
-                (cms-sum3-small-main v (fx+ i 32) lim wsl sh
-                  (fx+ acc (u64->fx (u64-and s31 137438953471)))))))))))
+        (let ((a0 (u64-and (u64 acc) 1152921504606846975)))
+          (cms-qry8-first! v (u64* (u64 i) mm) sd mm uw a0 k7 s7
+            (cms-qry8-step! v (u64+ k7 mm) sd mm uw s7 k15 s15
+              (cms-qry8-step! v (u64+ k15 mm) sd mm uw s15 k23 s23
+                (cms-qry8-step! v (u64+ k23 mm) sd mm uw s23 k31 s31
+                  (cms-sum3-small-main v (fx+ i 32) lim wsl sh
+                    (u64->fx (u64-and s31 1152921504606846975)))))))))))
 
   ;; Run small 3-row CMS range sum 32x main loop then 0..31 tail keys.
   (def- cms-sum3-i32-small ((v i32-vec) (i i64) (end i64) (wsl i64) (sh i64)) -> i64
@@ -989,7 +1025,7 @@
                 (q7--p6 (bloom-next-u64! q7--p5 q7--st ,um)))
            (u64->fx (u64-and (u64-and q7--m5 (bloom-i64-bit-raw! ,b q7--p6)) 1))))))
 
-  ;; Tail loop for remaining 0..3 keys of 7-probe 64-bit-word Bloom range query.
+  ;; Tail loop for remaining 0..7 keys of 7-probe 64-bit-word Bloom range query.
   (def- bloom-qry7-tail ((b i64-vec) (i i64) (end i64) (msl i64) (sh i64) (rfx i64) (acc i64)) -> i64
     (let* ((m (fxand msl 33554431)) (sl (fxshr msl 25)) (sd (mm-seed sl sh))
            (um (u64 m)) (recip (u64 rfx)))
@@ -997,25 +1033,25 @@
         (with-mm-from-k0 (u64* (u64 i) 14313749767032793493) sd h
           (bloom-qry7-tail b (fx+ i 1) end msl sh rfx (fx+ acc (bloom-i64-qry7-1! b h um recip)))))))
 
-  ;; Single-backedge 4x-unrolled (with-mm-4x-m) 4-then-3 Bloom query on 64-bit i64-vec (100% imul port, LUT-BCE hoisted!).
+  ;; Single-backedge 8x-unrolled (with-mm-8x-mk) 4-then-3 Bloom query on 64-bit i64-vec (100% imul port, LUT-BCE hoisted!).
   (def- bloom-qry7-main ((b i64-vec) (i i64) (lim i64) (msl i64) (sh i64) (rfx i64) (acc i64)) -> i64
     (let* ((m (fxand msl 33554431)) (sl (fxshr msl 25)) (sd (mm-seed sl sh))
            (um (u64 m)) (recip (u64 rfx)) (mm (u64-xor (u64-shr recip 63) 14313749767032793493)))
       (if (fx>= i lim) acc
-        (let* ((a0 (u64* (u64 i) mm))
-               (b0 (u64+ a0 mm))
-               (c0 (u64+ b0 mm))
-               (d0 (u64+ c0 mm)))
-          (with-mm-4x-m a0 b0 c0 d0 sd mm h0 h1 h2 h3
-            (let* ((acc1 (fx+ acc (bloom-i64-qry7-1! b h0 um recip)))
-                   (acc2 (fx+ acc1 (bloom-i64-qry7-1! b h1 um recip)))
-                   (acc3 (fx+ acc2 (bloom-i64-qry7-1! b h2 um recip)))
-                   (acc4 (fx+ acc3 (bloom-i64-qry7-1! b h3 um recip))))
-              (bloom-qry7-main b (fx+ i 4) lim msl sh rfx acc4)))))))
+        (with-mm-8x-mk (u64* (u64 i) mm) sd mm k7 h0 h1 h2 h3 h4 h5 h6 h7
+          (let* ((acc1 (fx+ acc (bloom-i64-qry7-1! b h0 um recip)))
+                 (acc2 (fx+ acc1 (bloom-i64-qry7-1! b h1 um recip)))
+                 (acc3 (fx+ acc2 (bloom-i64-qry7-1! b h2 um recip)))
+                 (acc4 (fx+ acc3 (bloom-i64-qry7-1! b h3 um recip)))
+                 (acc5 (fx+ acc4 (bloom-i64-qry7-1! b h4 um recip)))
+                 (acc6 (fx+ acc5 (bloom-i64-qry7-1! b h5 um recip)))
+                 (acc7 (fx+ acc6 (bloom-i64-qry7-1! b h6 um recip)))
+                 (acc8 (fx+ acc7 (bloom-i64-qry7-1! b h7 um recip))))
+            (bloom-qry7-main b (fx+ i 8) lim msl sh rfx acc8))))))
 
-  ;; Run 4x-unrolled 7-probe Bloom range query main loop then 0..3 tail keys.
+  ;; Run 8x-unrolled 7-probe Bloom range query main loop then 0..7 tail keys.
   (def- bloom-qry7-i64 ((b i64-vec) (i i64) (end i64) (msl i64) (sh i64) (rfx i64)) -> i64
-    (let* ((lim (fx+ i (fxand (fx- end i) -4)))
+    (let* ((lim (fx+ i (fxand (fx- end i) -8)))
            (acc (bloom-qry7-main b i lim msl sh rfx 0)))
       (bloom-qry7-tail b lim end msl sh rfx acc)))
 

@@ -616,6 +616,19 @@
                 (r/err-p (sk/bloom-count-range bad5 0 600)) (r/err-p (sk/bloom-merge bad5 b5)))
       "hostile constructors, CMS w=511/512 and INT32_MAX transitions, and Bloom high-bit/corrupt-tail parity")))
 
+;; Balanced 3-row CMS table: every counter is v and each row sums to w*v, so any key's estimate is exactly v.
+(def- cms-balanced ((c !i64-vec) (i i64) (n i64) (src i64-vec) (v i64)) -> !i64-vec
+  (cond ((fx= i n) c)
+        ((fx< i 5) (cms-balanced (put c i (at src i)) (fx+ i 1) n src v))
+        ((fx= i 5) (cms-balanced (put c i (fx* (at src 1) v)) (fx+ i 1) n src v))
+        (t (cms-balanced (put c i v) (fx+ i 1) n src v))))
+
+;; Bloom k=7 range queries of 512..519 keys reach the 8x i64 kernel with every 0..7 tail length.
+(def- bloom-tail8-ok ((b i64-vec) (r i64)) -> bool
+  (or (fx= r 8)
+      (and (fx= (ok (sk/bloom-count-range b -103 (fx+ 512 r))) (bloom-ref-hits b -103 (fx+ 409 r) 0))
+           (bloom-tail8-ok b (fx+ r 1)))))
+
 ;; Regression checks for Bloom k=7 >=65536 i64-vec path, HLL 16x biased-CLZ round-trip, and CMS 32x boundaries.
 (def- bloom-i64-and-unroll-checks () -> bool
   (let* ((seed 18446744073709551615)
@@ -638,22 +651,38 @@
          (d14-s64-17 (ok (sk/hll-add-range d14-s64 7000 17)))
          (c3 (ok (sk/cms-new 0.01 0.05 seed)))
          (c3-64 (ok (sk/cms-add-range c3 -20 64)))
-         (c3-65 (ok (sk/cms-add-range c3 -20 65))))
+         (c3-65 (ok (sk/cms-add-range c3 -20 65)))
+         (cb (cms-balanced (i64-vec-make (len c3) 0) 0 (len c3) c3 7895160)))
     (check (and (fx> w 8192) (fx= (fxand w 1) 1)
+                (bloom-tail8-ok b-fast 0)
+                (fx= (ok (sk/cms-estimate cb 12345)) 7895160)
+                (fx= (ok (sk/cms-sum-range cb -77 1001)) (fx* 1001 7895160))
+                (fx= (ok (sk/cms-sum-range cb -77 16415)) (fx* 16415 7895160))
+                (fx= (ok (sk/cms-sum-range cb 5 1000000)) (fx* 1000000 7895160))
                 (equal (ok (sk/bloom-serialize b-fast)) (ok (sk/bloom-serialize b-ref)))
                 (ok (sk/bloom-contains? b-inc -77777))
                 (ok (sk/bloom-contains? b-inc -9223372036854775808))
                 (ok (sk/bloom-contains? b-inc 9223372036854775807))
                 (ok (sk/bloom-contains? b-inc -1))
                 (fx= (ok (sk/bloom-count-range b-fast -100 65539)) 65539)
+                (fx= (ok (sk/bloom-count-range b-fast -100 0)) 0)
+                (fx= (ok (sk/bloom-count-range b-fast -103 7)) (bloom-ref-hits b-fast -103 -96 0))
+                (fx= (ok (sk/bloom-count-range b-fast -103 8)) (bloom-ref-hits b-fast -103 -95 0))
+                (fx= (ok (sk/bloom-count-range b-fast -103 9)) (bloom-ref-hits b-fast -103 -94 0))
+                (fx= (ok (sk/bloom-count-range b-fast -103 17)) (bloom-ref-hits b-fast -103 -86 0))
                 (r/err-p (sk/bloom-add-batch bad-last k-big))
                 (r/err-p (sk/bloom-add-batch bad-neg k-big))
                 (equal (ok (sk/hll-serialize d14-16)) (ok (sk/hll-serialize (hll-ref-range d14 100 116))))
                 (equal (ok (sk/hll-serialize d14-33)) (ok (sk/hll-serialize d14-ref)))
                 (equal (ok (sk/hll-serialize d14-s64-17)) (ok (sk/hll-serialize (hll-ref-range d14-s64 7000 7017))))
+                (fx= (ok (sk/cms-sum-range c3-64 -25 0)) 0)
+                (fx= (ok (sk/cms-sum-range c3-64 -25 31)) (cms-ref-sum c3-64 -25 6 0))
+                (fx= (ok (sk/cms-sum-range c3-64 -25 32)) (cms-ref-sum c3-64 -25 7 0))
+                (fx= (ok (sk/cms-sum-range c3-64 -25 33)) (cms-ref-sum c3-64 -25 8 0))
                 (fx= (ok (sk/cms-sum-range c3-64 -25 64)) (cms-ref-sum c3-64 -25 39 0))
-                (fx= (ok (sk/cms-sum-range c3-65 -25 65)) (cms-ref-sum c3-65 -25 40 0)))
-      "Bloom >=65536 i64-vec path, HLL 16x biased-CLZ round-trip, and CMS 32x boundaries")))
+                (fx= (ok (sk/cms-sum-range c3-65 -25 65)) (cms-ref-sum c3-65 -25 40 0))
+                (fx= (ok (sk/cms-sum-range c3-65 -25 97)) (cms-ref-sum c3-65 -25 72 0)))
+      "Bloom >=65536 i64-vec 8x path, HLL 16x biased-CLZ round-trip, and CMS 32x mov32 boundaries")))
 
 ;; Construct an empty dense HLL++ state at precision p with both 32-bit seed limbs via hll-deserialize.
 (def- empty-dense-hll2 ((p i64) (sl i64) (sh i64)) -> i64-vec
