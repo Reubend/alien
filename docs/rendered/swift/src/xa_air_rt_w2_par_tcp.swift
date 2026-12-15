@@ -588,6 +588,7 @@ private func xaAirRtW2pXferPart03() -> Any? {
                         ["u>=", "totb", 1048576],
                         ["u<=", "totb", 536870912],
                         ["u>=", ["-", "sb", 1], 2],
+                        ["==", ["call", "rt_w1s_max_heap_cap"], 0],
                         [
                             "or",
                             ["==", "sub", 16],
@@ -2069,12 +2070,15 @@ private func xaAirRtW2pXferUnpackRoutines() -> Any? {
                     "while",
                     ["<", "i", "nref"],
                     [
-                        "let",
-                        [["r", "i64", ["loadx", "i64", ["i64->ptr", "refs"], "i", 8, 0]]],
+                        "let*",
+                        [
+                            ["r", "i64", ["loadx", "i64", ["i64->ptr", "refs"], "i", 8, 0]],
+                            ["rk", "i64", ["and", "r", 7]]
+                        ],
                         [
                             "if",
-                            ["==", ["and", "r", 7], 3],
-                            ["set!", "sum", ["+", "sum", ["shr", ["load", "i64", ["i64->ptr", ["and", "r", -8]], 16], 8]]]
+                            ["or", ["==", "rk", 1], ["==", "rk", 3]],
+                            ["set!", "sum", ["+", "sum", ["shr", ["load", "i64", ["i64->ptr", ["-", "r", "rk"]], 16], 8]]]
                         ]
                     ],
                     ["set!", "i", ["+", "i", 1]]
@@ -2094,9 +2098,17 @@ private func xaAirRtW2pXferUnpackRoutines() -> Any? {
                 [["tg", "i64", ["and", "w", 7]]],
                 ["if", ["or", ["<=", "w", 0], ["not", ["or", ["==", "tg", 2], ["==", "tg", 5]]]], ["ret", "w"]],
                 [
-                    "let",
-                    [["obj", "i64", ["-", "w", "tg"]]],
-                    ["if", ["==", ["and", ["load", "i64", ["i64->ptr", "obj"], 0], 4], 0], ["ret", "w"]],
+                    "let*",
+                    [["obj", "i64", ["-", "w", "tg"]], ["hdr", "i64", ["load", "i64", ["i64->ptr", "obj"], 0]]],
+                    [
+                        "if",
+                        [
+                            "and",
+                            ["==", ["and", "hdr", 4], 0],
+                            ["not", ["and", ["==", "tg", 2], ["==", ["and", "hdr", 248], 144]]]
+                        ],
+                        ["ret", "w"]
+                    ],
                     [
                         "let",
                         [["i", "i64", 0], ["p", "i64", "start"]],
@@ -2104,14 +2116,17 @@ private func xaAirRtW2pXferUnpackRoutines() -> Any? {
                             "while",
                             ["<", "i", "nref"],
                             [
-                                "let",
-                                [["r", "i64", ["loadx", "i64", ["i64->ptr", "refs"], "i", 8, 0]]],
+                                "let*",
+                                [
+                                    ["r", "i64", ["loadx", "i64", ["i64->ptr", "refs"], "i", 8, 0]],
+                                    ["rk", "i64", ["and", "r", 7]]
+                                ],
                                 [
                                     "if",
-                                    ["==", ["and", "r", 7], 3],
+                                    ["or", ["==", "rk", 1], ["==", "rk", 3]],
                                     [
                                         "let",
-                                        [["m", "i64", ["-", "r", 3]]],
+                                        [["m", "i64", ["-", "r", "rk"]]],
                                         ["if", ["==", ["+", "m", 16], "obj"], ["ret", ["or", "p", "tg"]]],
                                         ["set!", "p", ["+", "p", ["shr", ["load", "i64", ["i64->ptr", "m"], 16], 8]]]
                                     ]
@@ -2138,20 +2153,29 @@ private func xaAirRtW2pXferUnpackRoutines() -> Any? {
                     "while",
                     ["<", "i", "nref"],
                     [
-                        "let",
-                        [["r", "i64", ["loadx", "i64", ["i64->ptr", "refs"], "i", 8, 0]]],
+                        "let*",
+                        [
+                            ["r", "i64", ["loadx", "i64", ["i64->ptr", "refs"], "i", 8, 0]],
+                            ["rk", "i64", ["and", "r", 7]]
+                        ],
                         [
                             "if",
-                            ["==", ["and", "r", 7], 3],
+                            ["or", ["==", "rk", 1], ["==", "rk", 3]],
                             [
                                 "let*",
                                 [
-                                    ["obj", "i64", ["+", ["-", "r", 3], 16]],
+                                    ["obj", "i64", ["+", ["-", "r", "rk"], 16]],
                                     ["hdr", "i64", ["load", "i64", ["i64->ptr", "obj"], 0]],
                                     ["sz", "i64", ["shr", "hdr", 8]]
                                 ],
                                 ["memcpy", ["i64->ptr", "p"], ["i64->ptr", "obj"], "sz"],
-                                ["store", "i64", ["i64->ptr", "p"], 0, ["and", "hdr", -5]],
+                                [
+                                    "store",
+                                    "i64",
+                                    ["i64->ptr", "p"],
+                                    0,
+                                    ["if", ["==", "rk", 1], ["or", ["and", "hdr", -249], 16], ["and", "hdr", -5]]
+                                ],
                                 ["set!", "p", ["+", "p", "sz"]]
                             ]
                         ]
@@ -2232,7 +2256,11 @@ private func xaAirRtW2pXferUnpackRoutines() -> Any? {
                     ["nref", "i64", ["load", "i64", "mp", 40]],
                     ["refs", "i64", ["+", ["+", "msg", 48], "n"]],
                     ["sb", "i64", ["tc-load", "sandbox"]],
-                    ["capped", "b1", ["or", ["==", "sb", 1], ["==", "sb", 2]]],
+                    [
+                        "capped",
+                        "b1",
+                        ["or", ["==", "sb", 1], ["==", "sb", 2], [">", ["call", "rt_w1s_max_heap_cap"], 0]]
+                    ],
                     [
                         "extra",
                         "i64",
@@ -2265,7 +2293,7 @@ private func xaAirRtW2pXferUnpackRoutines() -> Any? {
                             [["e", "i64", ["loadx", "i64", ["i64->ptr", "refs"], "i", 8, 0]], ["k", "i64", ["and", "e", 7]]],
                             [
                                 "if",
-                                ["or", ["==", "k", 1], ["and", ["==", "k", 3], ["not", "capped"]]],
+                                ["and", ["not", "capped"], ["or", ["==", "k", 1], ["==", "k", 3]]],
                                 ["if", ["==", ["call", "rt_w2p_sbin_register", ["-", "e", "k"]], 0], ["call-void", "rt_gc_oom"]]
                             ]
                         ],

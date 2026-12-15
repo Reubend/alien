@@ -749,6 +749,7 @@ function xaAirRtW2pXferPart03(): unknown {
           [sym("u>="), sym("totb"), 1048576n],
           [sym("u<="), sym("totb"), 536870912n],
           [sym("u>="), [sym("-"), sym("sb"), 1n], 2n],
+          [sym("=="), [sym("call"), "rt_w1s_max_heap_cap"], 0n],
           [
             sym("or"),
             [sym("=="), sym("sub"), 16n],
@@ -2636,18 +2637,21 @@ function xaAirRtW2pXferUnpackRoutines(): unknown {
           sym("while"),
           [sym("<"), sym("i"), sym("nref")],
           [
-            sym("let"),
-            [[sym("r"), sym("i64"), [sym("loadx"), sym("i64"), [sym("i64->ptr"), sym("refs")], sym("i"), 8n, 0n]]],
+            sym("let*"),
+            [
+              [sym("r"), sym("i64"), [sym("loadx"), sym("i64"), [sym("i64->ptr"), sym("refs")], sym("i"), 8n, 0n]],
+              [sym("rk"), sym("i64"), [sym("and"), sym("r"), 7n]]
+            ],
             [
               sym("if"),
-              [sym("=="), [sym("and"), sym("r"), 7n], 3n],
+              [sym("or"), [sym("=="), sym("rk"), 1n], [sym("=="), sym("rk"), 3n]],
               [
                 sym("set!"),
                 sym("sum"),
                 [
                   sym("+"),
                   sym("sum"),
-                  [sym("shr"), [sym("load"), sym("i64"), [sym("i64->ptr"), [sym("and"), sym("r"), -8n]], 16n], 8n]
+                  [sym("shr"), [sym("load"), sym("i64"), [sym("i64->ptr"), [sym("-"), sym("r"), sym("rk")]], 16n], 8n]
                 ]
               ]
             ]
@@ -2682,11 +2686,21 @@ function xaAirRtW2pXferUnpackRoutines(): unknown {
           [sym("ret"), sym("w")]
         ],
         [
-          sym("let"),
-          [[sym("obj"), sym("i64"), [sym("-"), sym("w"), sym("tg")]]],
+          sym("let*"),
+          [
+            [sym("obj"), sym("i64"), [sym("-"), sym("w"), sym("tg")]],
+            [sym("hdr"), sym("i64"), [sym("load"), sym("i64"), [sym("i64->ptr"), sym("obj")], 0n]]
+          ],
           [
             sym("if"),
-            [sym("=="), [sym("and"), [sym("load"), sym("i64"), [sym("i64->ptr"), sym("obj")], 0n], 4n], 0n],
+            [
+              sym("and"),
+              [sym("=="), [sym("and"), sym("hdr"), 4n], 0n],
+              [
+                sym("not"),
+                [sym("and"), [sym("=="), sym("tg"), 2n], [sym("=="), [sym("and"), sym("hdr"), 248n], 144n]]
+              ]
+            ],
             [sym("ret"), sym("w")]
           ],
           [
@@ -2696,14 +2710,17 @@ function xaAirRtW2pXferUnpackRoutines(): unknown {
               sym("while"),
               [sym("<"), sym("i"), sym("nref")],
               [
-                sym("let"),
-                [[sym("r"), sym("i64"), [sym("loadx"), sym("i64"), [sym("i64->ptr"), sym("refs")], sym("i"), 8n, 0n]]],
+                sym("let*"),
+                [
+                  [sym("r"), sym("i64"), [sym("loadx"), sym("i64"), [sym("i64->ptr"), sym("refs")], sym("i"), 8n, 0n]],
+                  [sym("rk"), sym("i64"), [sym("and"), sym("r"), 7n]]
+                ],
                 [
                   sym("if"),
-                  [sym("=="), [sym("and"), sym("r"), 7n], 3n],
+                  [sym("or"), [sym("=="), sym("rk"), 1n], [sym("=="), sym("rk"), 3n]],
                   [
                     sym("let"),
-                    [[sym("m"), sym("i64"), [sym("-"), sym("r"), 3n]]],
+                    [[sym("m"), sym("i64"), [sym("-"), sym("r"), sym("rk")]]],
                     [
                       sym("if"),
                       [sym("=="), [sym("+"), sym("m"), 16n], sym("obj")],
@@ -2747,20 +2764,34 @@ function xaAirRtW2pXferUnpackRoutines(): unknown {
           sym("while"),
           [sym("<"), sym("i"), sym("nref")],
           [
-            sym("let"),
-            [[sym("r"), sym("i64"), [sym("loadx"), sym("i64"), [sym("i64->ptr"), sym("refs")], sym("i"), 8n, 0n]]],
+            sym("let*"),
+            [
+              [sym("r"), sym("i64"), [sym("loadx"), sym("i64"), [sym("i64->ptr"), sym("refs")], sym("i"), 8n, 0n]],
+              [sym("rk"), sym("i64"), [sym("and"), sym("r"), 7n]]
+            ],
             [
               sym("if"),
-              [sym("=="), [sym("and"), sym("r"), 7n], 3n],
+              [sym("or"), [sym("=="), sym("rk"), 1n], [sym("=="), sym("rk"), 3n]],
               [
                 sym("let*"),
                 [
-                  [sym("obj"), sym("i64"), [sym("+"), [sym("-"), sym("r"), 3n], 16n]],
+                  [sym("obj"), sym("i64"), [sym("+"), [sym("-"), sym("r"), sym("rk")], 16n]],
                   [sym("hdr"), sym("i64"), [sym("load"), sym("i64"), [sym("i64->ptr"), sym("obj")], 0n]],
                   [sym("sz"), sym("i64"), [sym("shr"), sym("hdr"), 8n]]
                 ],
                 [sym("memcpy"), [sym("i64->ptr"), sym("p")], [sym("i64->ptr"), sym("obj")], sym("sz")],
-                [sym("store"), sym("i64"), [sym("i64->ptr"), sym("p")], 0n, [sym("and"), sym("hdr"), -5n]],
+                [
+                  sym("store"),
+                  sym("i64"),
+                  [sym("i64->ptr"), sym("p")],
+                  0n,
+                  [
+                    sym("if"),
+                    [sym("=="), sym("rk"), 1n],
+                    [sym("or"), [sym("and"), sym("hdr"), -249n], 16n],
+                    [sym("and"), sym("hdr"), -5n]
+                  ]
+                ],
                 [sym("set!"), sym("p"), [sym("+"), sym("p"), sym("sz")]]
               ]
             ]
@@ -2866,7 +2897,16 @@ function xaAirRtW2pXferUnpackRoutines(): unknown {
           [sym("nref"), sym("i64"), [sym("load"), sym("i64"), sym("mp"), 40n]],
           [sym("refs"), sym("i64"), [sym("+"), [sym("+"), sym("msg"), 48n], sym("n")]],
           [sym("sb"), sym("i64"), [sym("tc-load"), sym("sandbox")]],
-          [sym("capped"), sym("b1"), [sym("or"), [sym("=="), sym("sb"), 1n], [sym("=="), sym("sb"), 2n]]],
+          [
+            sym("capped"),
+            sym("b1"),
+            [
+              sym("or"),
+              [sym("=="), sym("sb"), 1n],
+              [sym("=="), sym("sb"), 2n],
+              [sym(">"), [sym("call"), "rt_w1s_max_heap_cap"], 0n]
+            ]
+          ],
           [
             sym("extra"),
             sym("i64"),
@@ -2936,9 +2976,9 @@ function xaAirRtW2pXferUnpackRoutines(): unknown {
               [
                 sym("if"),
                 [
-                  sym("or"),
-                  [sym("=="), sym("k"), 1n],
-                  [sym("and"), [sym("=="), sym("k"), 3n], [sym("not"), sym("capped")]]
+                  sym("and"),
+                  [sym("not"), sym("capped")],
+                  [sym("or"), [sym("=="), sym("k"), 1n], [sym("=="), sym("k"), 3n]]
                 ],
                 [
                   sym("if"),

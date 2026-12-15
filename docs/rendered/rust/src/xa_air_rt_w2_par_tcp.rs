@@ -804,6 +804,7 @@ fn xa_air_rt_w2p_xfer_part_03() -> Val {
                     vec![sym("u>="), sym("totb"), 1048576],
                     vec![sym("u<="), sym("totb"), 536870912],
                     vec![sym("u>="), vec![sym("-"), sym("sb"), 1], 2],
+                    vec![sym("=="), vec![sym("call"), "rt_w1s_max_heap_cap"], 0],
                     vec![
                         sym("or"),
                         vec![sym("=="), sym("sub"), 16],
@@ -2822,17 +2823,18 @@ fn xa_air_rt_w2p_xfer_unpack_routines() -> Val {
                     sym("while"),
                     vec![sym("<"), sym("i"), sym("nref")],
                     vec![
-                        sym("let"),
+                        sym("let*"),
                         vec![
                             vec![
                                 sym("r"),
                                 sym("i64"),
                                 vec![sym("loadx"), sym("i64"), vec![sym("i64->ptr"), sym("refs")], sym("i"), 8, 0]
-                            ]
+                            ],
+                            vec![sym("rk"), sym("i64"), vec![sym("and"), sym("r"), 7]]
                         ],
                         vec![
                             sym("if"),
-                            vec![sym("=="), vec![sym("and"), sym("r"), 7], 3],
+                            vec![sym("or"), vec![sym("=="), sym("rk"), 1], vec![sym("=="), sym("rk"), 3]],
                             vec![
                                 sym("set!"),
                                 sym("sum"),
@@ -2841,7 +2843,7 @@ fn xa_air_rt_w2p_xfer_unpack_routines() -> Val {
                                     sym("sum"),
                                     vec![
                                         sym("shr"),
-                                        vec![sym("load"), sym("i64"), vec![sym("i64->ptr"), vec![sym("and"), sym("r"), -8]], 16],
+                                        vec![sym("load"), sym("i64"), vec![sym("i64->ptr"), vec![sym("-"), sym("r"), sym("rk")]], 16],
                                         8
                                     ]
                                 ]
@@ -2878,14 +2880,24 @@ fn xa_air_rt_w2p_xfer_unpack_routines() -> Val {
                     vec![sym("ret"), sym("w")]
                 ],
                 vec![
-                    sym("let"),
-                    vec![vec![sym("obj"), sym("i64"), vec![sym("-"), sym("w"), sym("tg")]]],
+                    sym("let*"),
+                    vec![
+                        vec![sym("obj"), sym("i64"), vec![sym("-"), sym("w"), sym("tg")]],
+                        vec![sym("hdr"), sym("i64"), vec![sym("load"), sym("i64"), vec![sym("i64->ptr"), sym("obj")], 0]]
+                    ],
                     vec![
                         sym("if"),
                         vec![
-                            sym("=="),
-                            vec![sym("and"), vec![sym("load"), sym("i64"), vec![sym("i64->ptr"), sym("obj")], 0], 4],
-                            0
+                            sym("and"),
+                            vec![sym("=="), vec![sym("and"), sym("hdr"), 4], 0],
+                            vec![
+                                sym("not"),
+                                vec![
+                                    sym("and"),
+                                    vec![sym("=="), sym("tg"), 2],
+                                    vec![sym("=="), vec![sym("and"), sym("hdr"), 248], 144]
+                                ]
+                            ]
                         ],
                         vec![sym("ret"), sym("w")]
                     ],
@@ -2896,20 +2908,21 @@ fn xa_air_rt_w2p_xfer_unpack_routines() -> Val {
                             sym("while"),
                             vec![sym("<"), sym("i"), sym("nref")],
                             vec![
-                                sym("let"),
+                                sym("let*"),
                                 vec![
                                     vec![
                                         sym("r"),
                                         sym("i64"),
                                         vec![sym("loadx"), sym("i64"), vec![sym("i64->ptr"), sym("refs")], sym("i"), 8, 0]
-                                    ]
+                                    ],
+                                    vec![sym("rk"), sym("i64"), vec![sym("and"), sym("r"), 7]]
                                 ],
                                 vec![
                                     sym("if"),
-                                    vec![sym("=="), vec![sym("and"), sym("r"), 7], 3],
+                                    vec![sym("or"), vec![sym("=="), sym("rk"), 1], vec![sym("=="), sym("rk"), 3]],
                                     vec![
                                         sym("let"),
-                                        vec![vec![sym("m"), sym("i64"), vec![sym("-"), sym("r"), 3]]],
+                                        vec![vec![sym("m"), sym("i64"), vec![sym("-"), sym("r"), sym("rk")]]],
                                         vec![
                                             sym("if"),
                                             vec![sym("=="), vec![sym("+"), sym("m"), 16], sym("obj")],
@@ -2957,26 +2970,38 @@ fn xa_air_rt_w2p_xfer_unpack_routines() -> Val {
                     sym("while"),
                     vec![sym("<"), sym("i"), sym("nref")],
                     vec![
-                        sym("let"),
+                        sym("let*"),
                         vec![
                             vec![
                                 sym("r"),
                                 sym("i64"),
                                 vec![sym("loadx"), sym("i64"), vec![sym("i64->ptr"), sym("refs")], sym("i"), 8, 0]
-                            ]
+                            ],
+                            vec![sym("rk"), sym("i64"), vec![sym("and"), sym("r"), 7]]
                         ],
                         vec![
                             sym("if"),
-                            vec![sym("=="), vec![sym("and"), sym("r"), 7], 3],
+                            vec![sym("or"), vec![sym("=="), sym("rk"), 1], vec![sym("=="), sym("rk"), 3]],
                             vec![
                                 sym("let*"),
                                 vec![
-                                    vec![sym("obj"), sym("i64"), vec![sym("+"), vec![sym("-"), sym("r"), 3], 16]],
+                                    vec![sym("obj"), sym("i64"), vec![sym("+"), vec![sym("-"), sym("r"), sym("rk")], 16]],
                                     vec![sym("hdr"), sym("i64"), vec![sym("load"), sym("i64"), vec![sym("i64->ptr"), sym("obj")], 0]],
                                     vec![sym("sz"), sym("i64"), vec![sym("shr"), sym("hdr"), 8]]
                                 ],
                                 vec![sym("memcpy"), vec![sym("i64->ptr"), sym("p")], vec![sym("i64->ptr"), sym("obj")], sym("sz")],
-                                vec![sym("store"), sym("i64"), vec![sym("i64->ptr"), sym("p")], 0, vec![sym("and"), sym("hdr"), -5]],
+                                vec![
+                                    sym("store"),
+                                    sym("i64"),
+                                    vec![sym("i64->ptr"), sym("p")],
+                                    0,
+                                    vec![
+                                        sym("if"),
+                                        vec![sym("=="), sym("rk"), 1],
+                                        vec![sym("or"), vec![sym("and"), sym("hdr"), -249], 16],
+                                        vec![sym("and"), sym("hdr"), -5]
+                                    ]
+                                ],
                                 vec![sym("set!"), sym("p"), vec![sym("+"), sym("p"), sym("sz")]]
                             ]
                         ]
@@ -3100,7 +3125,12 @@ fn xa_air_rt_w2p_xfer_unpack_routines() -> Val {
                     vec![
                         sym("capped"),
                         sym("b1"),
-                        vec![sym("or"), vec![sym("=="), sym("sb"), 1], vec![sym("=="), sym("sb"), 2]]
+                        vec![
+                            sym("or"),
+                            vec![sym("=="), sym("sb"), 1],
+                            vec![sym("=="), sym("sb"), 2],
+                            vec![sym(">"), vec![sym("call"), "rt_w1s_max_heap_cap"], 0]
+                        ]
                     ],
                     vec![
                         sym("extra"),
@@ -3175,9 +3205,9 @@ fn xa_air_rt_w2p_xfer_unpack_routines() -> Val {
                             vec![
                                 sym("if"),
                                 vec![
-                                    sym("or"),
-                                    vec![sym("=="), sym("k"), 1],
-                                    vec![sym("and"), vec![sym("=="), sym("k"), 3], vec![sym("not"), sym("capped")]]
+                                    sym("and"),
+                                    vec![sym("not"), sym("capped")],
+                                    vec![sym("or"), vec![sym("=="), sym("k"), 1], vec![sym("=="), sym("k"), 3]]
                                 ],
                                 vec![
                                     sym("if"),

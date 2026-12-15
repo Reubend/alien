@@ -744,6 +744,7 @@ def xa_air_rt_w2p_xfer_part_03():
                     [sym("u>="), sym("totb"), 1048576],
                     [sym("u<="), sym("totb"), 536870912],
                     [sym("u>="), [sym("-"), sym("sb"), 1], 2],
+                    [sym("=="), [sym("call"), "rt_w1s_max_heap_cap"], 0],
                     [
                         sym("or"),
                         [sym("=="), sym("sub"), 16],
@@ -2560,18 +2561,21 @@ def xa_air_rt_w2p_xfer_unpack_routines():
                     sym("while"),
                     [sym("<"), sym("i"), sym("nref")],
                     [
-                        sym("let"),
-                        [[sym("r"), sym("i64"), [sym("loadx"), sym("i64"), [sym("i64->ptr"), sym("refs")], sym("i"), 8, 0]]],
+                        sym("let*"),
+                        [
+                            [sym("r"), sym("i64"), [sym("loadx"), sym("i64"), [sym("i64->ptr"), sym("refs")], sym("i"), 8, 0]],
+                            [sym("rk"), sym("i64"), [sym("and"), sym("r"), 7]]
+                        ],
                         [
                             sym("if"),
-                            [sym("=="), [sym("and"), sym("r"), 7], 3],
+                            [sym("or"), [sym("=="), sym("rk"), 1], [sym("=="), sym("rk"), 3]],
                             [
                                 sym("set!"),
                                 sym("sum"),
                                 [
                                     sym("+"),
                                     sym("sum"),
-                                    [sym("shr"), [sym("load"), sym("i64"), [sym("i64->ptr"), [sym("and"), sym("r"), -8]], 16], 8]
+                                    [sym("shr"), [sym("load"), sym("i64"), [sym("i64->ptr"), [sym("-"), sym("r"), sym("rk")]], 16], 8]
                                 ]
                             ]
                         ]
@@ -2606,11 +2610,21 @@ def xa_air_rt_w2p_xfer_unpack_routines():
                     [sym("ret"), sym("w")]
                 ],
                 [
-                    sym("let"),
-                    [[sym("obj"), sym("i64"), [sym("-"), sym("w"), sym("tg")]]],
+                    sym("let*"),
+                    [
+                        [sym("obj"), sym("i64"), [sym("-"), sym("w"), sym("tg")]],
+                        [sym("hdr"), sym("i64"), [sym("load"), sym("i64"), [sym("i64->ptr"), sym("obj")], 0]]
+                    ],
                     [
                         sym("if"),
-                        [sym("=="), [sym("and"), [sym("load"), sym("i64"), [sym("i64->ptr"), sym("obj")], 0], 4], 0],
+                        [
+                            sym("and"),
+                            [sym("=="), [sym("and"), sym("hdr"), 4], 0],
+                            [
+                                sym("not"),
+                                [sym("and"), [sym("=="), sym("tg"), 2], [sym("=="), [sym("and"), sym("hdr"), 248], 144]]
+                            ]
+                        ],
                         [sym("ret"), sym("w")]
                     ],
                     [
@@ -2620,14 +2634,17 @@ def xa_air_rt_w2p_xfer_unpack_routines():
                             sym("while"),
                             [sym("<"), sym("i"), sym("nref")],
                             [
-                                sym("let"),
-                                [[sym("r"), sym("i64"), [sym("loadx"), sym("i64"), [sym("i64->ptr"), sym("refs")], sym("i"), 8, 0]]],
+                                sym("let*"),
+                                [
+                                    [sym("r"), sym("i64"), [sym("loadx"), sym("i64"), [sym("i64->ptr"), sym("refs")], sym("i"), 8, 0]],
+                                    [sym("rk"), sym("i64"), [sym("and"), sym("r"), 7]]
+                                ],
                                 [
                                     sym("if"),
-                                    [sym("=="), [sym("and"), sym("r"), 7], 3],
+                                    [sym("or"), [sym("=="), sym("rk"), 1], [sym("=="), sym("rk"), 3]],
                                     [
                                         sym("let"),
-                                        [[sym("m"), sym("i64"), [sym("-"), sym("r"), 3]]],
+                                        [[sym("m"), sym("i64"), [sym("-"), sym("r"), sym("rk")]]],
                                         [
                                             sym("if"),
                                             [sym("=="), [sym("+"), sym("m"), 16], sym("obj")],
@@ -2671,20 +2688,34 @@ def xa_air_rt_w2p_xfer_unpack_routines():
                     sym("while"),
                     [sym("<"), sym("i"), sym("nref")],
                     [
-                        sym("let"),
-                        [[sym("r"), sym("i64"), [sym("loadx"), sym("i64"), [sym("i64->ptr"), sym("refs")], sym("i"), 8, 0]]],
+                        sym("let*"),
+                        [
+                            [sym("r"), sym("i64"), [sym("loadx"), sym("i64"), [sym("i64->ptr"), sym("refs")], sym("i"), 8, 0]],
+                            [sym("rk"), sym("i64"), [sym("and"), sym("r"), 7]]
+                        ],
                         [
                             sym("if"),
-                            [sym("=="), [sym("and"), sym("r"), 7], 3],
+                            [sym("or"), [sym("=="), sym("rk"), 1], [sym("=="), sym("rk"), 3]],
                             [
                                 sym("let*"),
                                 [
-                                    [sym("obj"), sym("i64"), [sym("+"), [sym("-"), sym("r"), 3], 16]],
+                                    [sym("obj"), sym("i64"), [sym("+"), [sym("-"), sym("r"), sym("rk")], 16]],
                                     [sym("hdr"), sym("i64"), [sym("load"), sym("i64"), [sym("i64->ptr"), sym("obj")], 0]],
                                     [sym("sz"), sym("i64"), [sym("shr"), sym("hdr"), 8]]
                                 ],
                                 [sym("memcpy"), [sym("i64->ptr"), sym("p")], [sym("i64->ptr"), sym("obj")], sym("sz")],
-                                [sym("store"), sym("i64"), [sym("i64->ptr"), sym("p")], 0, [sym("and"), sym("hdr"), -5]],
+                                [
+                                    sym("store"),
+                                    sym("i64"),
+                                    [sym("i64->ptr"), sym("p")],
+                                    0,
+                                    [
+                                        sym("if"),
+                                        [sym("=="), sym("rk"), 1],
+                                        [sym("or"), [sym("and"), sym("hdr"), -249], 16],
+                                        [sym("and"), sym("hdr"), -5]
+                                    ]
+                                ],
                                 [sym("set!"), sym("p"), [sym("+"), sym("p"), sym("sz")]]
                             ]
                         ]
@@ -2790,7 +2821,16 @@ def xa_air_rt_w2p_xfer_unpack_routines():
                     [sym("nref"), sym("i64"), [sym("load"), sym("i64"), sym("mp"), 40]],
                     [sym("refs"), sym("i64"), [sym("+"), [sym("+"), sym("msg"), 48], sym("n")]],
                     [sym("sb"), sym("i64"), [sym("tc-load"), sym("sandbox")]],
-                    [sym("capped"), sym("b1"), [sym("or"), [sym("=="), sym("sb"), 1], [sym("=="), sym("sb"), 2]]],
+                    [
+                        sym("capped"),
+                        sym("b1"),
+                        [
+                            sym("or"),
+                            [sym("=="), sym("sb"), 1],
+                            [sym("=="), sym("sb"), 2],
+                            [sym(">"), [sym("call"), "rt_w1s_max_heap_cap"], 0]
+                        ]
+                    ],
                     [
                         sym("extra"),
                         sym("i64"),
@@ -2860,9 +2900,9 @@ def xa_air_rt_w2p_xfer_unpack_routines():
                             [
                                 sym("if"),
                                 [
-                                    sym("or"),
-                                    [sym("=="), sym("k"), 1],
-                                    [sym("and"), [sym("=="), sym("k"), 3], [sym("not"), sym("capped")]]
+                                    sym("and"),
+                                    [sym("not"), sym("capped")],
+                                    [sym("or"), [sym("=="), sym("k"), 1], [sym("=="), sym("k"), 3]]
                                 ],
                                 [
                                     sym("if"),

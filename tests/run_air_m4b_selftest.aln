@@ -3937,7 +3937,61 @@ send_wire_file \"done.bin\" 0
            (cons nil (cat "FAIL: ACR linear-send adoption under ALIEN_MAX_HEAP=8MiB failed: " o3 " " (at r3 2))))
           (t (cons t (fx+ pass 3))))))))
 
-;; Runs Sections 11l through 19, short-circuiting on the first failure.
+;; Section 19b: ALIEN_MAX_HEAP enforcement on pmap leaf snapshots and actor SHARED_BIN strings,
+;; plus with-arena pre-growth soft-nursery preservation (TC+73768) across pmap work-stealing GCs.
+(def- sec-19b-par-cap-and-steal-soft (ctx pass) (!fs !exec)
+  (let* ((cap-src (write-src ctx "par_cap_and_soft.aln"
+"(def- mk-str-lp ((s str) (k i64)) -> str (if (fx<= k 0) s (mk-str-lp (string-append s s) (fx- k 1))))
+(def- mk-256k () -> str (mk-str-lp \"0123456789abcdef\" 14))
+(def- mk-leaf ((k i64)) (i64-vec-set (i64-vec-make 262144 k) 0 k))
+(def- sum-leaves (xs (acc i64)) -> i64
+  (if (null xs) acc (sum-leaves (cdr xs) (fx+ acc (i64-vec-ref (car xs) 0)))))
+(def- sender (parent (n i64)) !actors
+  (if (fx<= n 0) (send parent 'done) (progn (send parent (mk-256k)) (sender parent (fx- n 1)))))
+(def- recv-all (acc) !actors
+  (let ((m (recv))) (if (eq m 'done) acc (recv-all (cons m acc)))))
+(def- mklist ((n i64) acc) (if (fx<= n 0) acc (mklist (fx- n 1) (cons n acc))))
+(def- outer-alloc ((k i64) (acc i64)) -> i64
+  (if (fx<= k 0) acc (let* ((junk (mklist 2000 nil)) (p (cons 1 (car junk)))) (outer-alloc (fx- k 1) (fx+ acc (car p))))))
+(def main-pmap () !actors (sum-leaves (pmap mk-leaf (list 1 2 3 4 5 6)) 0))
+(def main-str () !actors
+  (let* ((me (self)) (_p (spawn sender (list me 64))) (xs (recv-all nil))) (list (len xs) (len (car xs)))))
+(def- steal-run ((k i64)) -> i64 !actors
+  (let* ((w (pmap (lambda (x) (fx+ x 1)) (list 1 2 3 4)))
+         (x (with-arena
+              (let* ((xs (mklist 200000 nil))
+                     (ys (pmap (lambda (x) (len (mklist 700000 nil))) (list 1 2 3 4 5 6 7 8))))
+                (fx+ (car xs) (car ys))))))
+    (fx+ (car w) (fx+ x (outer-alloc k 0)))))
+(def steal-k0 () !actors (steal-run 0))
+(def steal-k100 () !actors (steal-run 100))
+"))
+         (cb (compile-alien ctx (list "-O2") cap-src "par_cap_and_soft.x64")))
+    (if (not (car cb))
+      cb
+      (let* ((bin (cdr cb))
+             (rp-cap (sh/exec-env (list (cons "ALIEN_MAX_HEAP" "4194304")) (list bin "--call" "main-pmap") ""))
+             (rp-ok (sh/exec-cmd (list bin "--call" "main-pmap") ""))
+             (rs-cap (sh/exec-env (list (cons "ALIEN_MAX_HEAP" "4194304")) (list bin "--call" "main-str") ""))
+             (rs-ok (sh/exec-cmd (list bin "--call" "main-str") ""))
+             (rk0 (sh/exec-env (list (cons "ALIEN_POOL_MAX_WORKERS" "2")) (list bin "--gc-stats" "--call" "steal-k0") ""))
+             (rk100 (sh/exec-env (list (cons "ALIEN_POOL_MAX_WORKERS" "2")) (list bin "--gc-stats" "--call" "steal-k100") ""))
+             (gc0 (gc-collections-of (at rk0 2)))
+             (gc100 (gc-collections-of (at rk100 2))))
+        (cond
+          ((or (fx= (at rp-cap 0) 0) (fx< (string-find (at rp-cap 2) "Out of memory" 0) 0))
+           (cons nil (cat "FAIL: pmap 12 MiB leaf snapshot bypassed ALIEN_MAX_HEAP=4MiB: " (at rp-cap 1) " " (at rp-cap 2))))
+          ((or (not (fx= (at rp-ok 0) 0)) (not (equal (s/rstrip-nl (at rp-ok 1)) "21")))
+           (cons nil (cat "FAIL: uncapped pmap 12 MiB leaf failed: " (at rp-ok 1) " " (at rp-ok 2))))
+          ((or (fx= (at rs-cap 0) 0) (fx< (string-find (at rs-cap 2) "Out of memory" 0) 0))
+           (cons nil (cat "FAIL: actor SHARED_BIN strings bypassed ALIEN_MAX_HEAP=4MiB: " (at rs-cap 1) " " (at rs-cap 2))))
+          ((or (not (fx= (at rs-ok 0) 0)) (not (equal (s/rstrip-nl (at rs-ok 1)) "(64 262144)")))
+           (cons nil (cat "FAIL: uncapped actor SHARED_BIN strings failed: " (at rs-ok 1) " " (at rs-ok 2))))
+          ((or (not (fx= (at rk0 0) 0)) (not (fx= (at rk100 0) 0)) (fx< gc0 0) (fx< gc100 (fx+ gc0 2)))
+           (cons nil (cat "FAIL: with-arena soft nursery leaked across pmap steal GC (gc0=" (str gc0) " gc100=" (str gc100) ")")))
+          (t (cons t (fx+ pass 5))))))))
+
+;; Runs Sections 11l through 19b, short-circuiting on the first failure.
 (def- run-part-4 (ctx pass) (!io !fs-ro !fs !exec)
   (let* ((st (sec-11l-r4-packed-chunk ctx pass))
          (st (if (car st) (sec-11m-r4-perf-reg ctx (cdr st)) st))
@@ -3957,7 +4011,8 @@ send_wire_file \"done.bin\" 0
          (st (if (car st) (sec-17-m3-statx-fallback ctx (cdr st)) st))
          (st (if (car st) (sec-17-w3-air-tco-o2 ctx (cdr st)) st))
          (st (if (car st) (sec-18-export-def-guards ctx (cdr st)) st))
-         (st (if (car st) (sec-19-recv-oom-and-mv-cap ctx (cdr st)) st)))
+         (st (if (car st) (sec-19-recv-oom-and-mv-cap ctx (cdr st)) st))
+         (st (if (car st) (sec-19b-par-cap-and-steal-soft ctx (cdr st)) st)))
     st))
 
 ;; Resolves optional positional work-dir or creates an owned temp dir, returning #(ok w own-w err).

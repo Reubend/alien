@@ -2312,55 +2312,66 @@ private func xaAirRtW2pLockPart12() -> Any? {
                             ]
                         ],
                         [
-                            "if",
-                            ["u>", "slen", 67108864],
-                            ["progn", ["call-void", "rt_w2p_enc_abort", "est", 1], ["ret"]]
-                        ],
-                        ["call-void", "rt_w2p_enc_reserve", "est", 9],
-                        ["if", ["==", ["load", "i64", ["i64->ptr", "est"], 0], 0], ["ret"]],
-                        [
-                            "let*",
-                            [
-                                ["mbytes", "i64", ["and", ["+", "slen", 4128], -4096]],
-                                ["m", "i64", ["sys", "mmap", 0, "mbytes", 3, 34, -1, 0]]
-                            ],
+                            "let",
+                            [["sb", "i64", ["tc-load", "sandbox"]]],
                             [
                                 "if",
-                                ["or", ["<=", "m", 0], ["u>", "m", -4096]],
-                                ["progn", ["call-void", "rt_w2p_enc_abort", "est", 2], ["ret"]]
-                            ],
-                            [
-                                "let*",
+                                ["and", ["u>=", ["-", "sb", 1], 2], ["==", ["call", "rt_w1s_max_heap_cap"], 0]],
                                 [
-                                    ["mp", "ptr", ["i64->ptr", "m"]],
-                                    ["atotb", "i64", ["and", ["+", "slen", 24], -8]],
-                                    ["shdr", "i64", ["or", ["shl", "atotb", 8], 144]],
-                                    ["obj2", "i64", ["-", ["val->i64", "s"], 2]]
-                                ],
-                                ["store", "i64", "mp", 0, "mbytes"],
-                                ["store", "i64", "mp", 8, 1],
-                                ["store", "i64", "mp", 16, "shdr"],
-                                ["store", "i64", "mp", 24, "slen"],
-                                ["memcpy", ["i64->ptr", ["+", "m", 32]], ["i64->ptr", ["+", "obj2", 16]], "slen"],
-                                ["store", "i8", ["i64->ptr", ["+", "m", 32]], "slen", ["trunc", "i8", 0]],
-                                ["call-void", "rt_w2p_enc_u8", "est", 10],
-                                ["call-void", "rt_w2p_enc_u64", "est", ["or", ["+", "m", 16], 2]],
-                                [
-                                    "let",
-                                    [["m_cur", "i64", ["load", "i64", ["i64->ptr", "est"], 0]]],
+                                    "progn",
                                     [
                                         "if",
-                                        ["!=", "m_cur", 0],
+                                        ["u>", "slen", 67108864],
+                                        ["progn", ["call-void", "rt_w2p_enc_abort", "est", 1], ["ret"]]
+                                    ],
+                                    ["call-void", "rt_w2p_enc_reserve", "est", 9],
+                                    ["if", ["==", ["load", "i64", ["i64->ptr", "est"], 0], 0], ["ret"]],
+                                    [
+                                        "let*",
                                         [
-                                            "store",
-                                            "i64",
-                                            ["i64->ptr", "m_cur"],
-                                            16,
-                                            ["or", ["load", "i64", ["i64->ptr", "m_cur"], 16], ["shl", 1, 60]]
+                                            ["mbytes", "i64", ["and", ["+", "slen", 4128], -4096]],
+                                            ["m", "i64", ["sys", "mmap", 0, "mbytes", 3, 34, -1, 0]]
+                                        ],
+                                        [
+                                            "if",
+                                            ["or", ["<=", "m", 0], ["u>", "m", -4096]],
+                                            ["progn", ["call-void", "rt_w2p_enc_abort", "est", 2], ["ret"]]
+                                        ],
+                                        [
+                                            "let*",
+                                            [
+                                                ["mp", "ptr", ["i64->ptr", "m"]],
+                                                ["atotb", "i64", ["and", ["+", "slen", 24], -8]],
+                                                ["shdr", "i64", ["or", ["shl", "atotb", 8], 144]],
+                                                ["obj2", "i64", ["-", ["val->i64", "s"], 2]]
+                                            ],
+                                            ["store", "i64", "mp", 0, "mbytes"],
+                                            ["store", "i64", "mp", 8, 1],
+                                            ["store", "i64", "mp", 16, "shdr"],
+                                            ["store", "i64", "mp", 24, "slen"],
+                                            ["memcpy", ["i64->ptr", ["+", "m", 32]], ["i64->ptr", ["+", "obj2", 16]], "slen"],
+                                            ["store", "i8", ["i64->ptr", ["+", "m", 32]], "slen", ["trunc", "i8", 0]],
+                                            ["call-void", "rt_w2p_enc_u8", "est", 10],
+                                            ["call-void", "rt_w2p_enc_u64", "est", ["or", ["+", "m", 16], 2]],
+                                            [
+                                                "let",
+                                                [["m_cur", "i64", ["load", "i64", ["i64->ptr", "est"], 0]]],
+                                                [
+                                                    "if",
+                                                    ["!=", "m_cur", 0],
+                                                    [
+                                                        "store",
+                                                        "i64",
+                                                        ["i64->ptr", "m_cur"],
+                                                        16,
+                                                        ["or", ["load", "i64", ["i64->ptr", "m_cur"], 16], ["shl", 1, 60]]
+                                                    ]
+                                                ]
+                                            ],
+                                            ["ret"]
                                         ]
                                     ]
-                                ],
-                                ["ret"]
+                                ]
                             ]
                         ]
                     ]
@@ -4198,9 +4209,15 @@ private func xaAirRtW2pDecValPiece3() -> Any? {
                 "let*",
                 [
                     ["sv", "i64", ["load", "i64", ["i64->ptr", "cur"], 0]],
-                    ["m", "i64", ["-", ["-", "sv", 2], 16]]
+                    ["m", "i64", ["-", ["-", "sv", 2], 16]],
+                    ["sb", "i64", ["tc-load", "sandbox"]]
                 ],
                 ["store", "i64", "cp", 0, ["+", "cur", 8]],
+                [
+                    "if",
+                    ["or", ["==", "sb", 1], ["==", "sb", 2], [">", ["call", "rt_w1s_max_heap_cap"], 0]],
+                    ["ret", ["call", "rt_w1s_str_from_buf", ["+", "m", 32], ["load", "i64", ["i64->ptr", "m"], 24]]]
+                ],
                 [
                     "if",
                     ["==", ["call", "rt_w2p_sbin_register", "m"], 0],

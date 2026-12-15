@@ -1817,7 +1817,8 @@ function xaAirRtW2pPoolPart07(): unknown {
         [sym("store"), sym("i64"), sym("sc"), 120n, 0n],
         [sym("store"), sym("i64"), sym("sc"), 128n, 0n],
         [sym("store"), sym("i64"), sym("sc"), 136n, 0n],
-        [sym("store"), sym("i64"), sym("sc"), 144n, 0n]
+        [sym("store"), sym("i64"), sym("sc"), 144n, 0n],
+        [sym("store"), sym("i64"), [sym("i64->ptr"), [sym("+"), sym("tc"), 73768n]], 0n, 0n]
       ],
       [
         sym("let"),
@@ -2029,6 +2030,13 @@ function xaAirRtW2pPoolPart08(): unknown {
     [sym("store"), sym("i64"), sym("sb"), 2376n, sym("is_nest")],
     [sym("store"), sym("i64"), sym("sb"), 2384n, [sym("tc-load"), sym("arena-epoch")]],
     [
+      sym("store"),
+      sym("i64"),
+      sym("sb"),
+      2904n,
+      [sym("load"), sym("i64"), [sym("i64->ptr"), [sym("+"), sym("tc"), 73768n]], 0n]
+    ],
+    [
       sym("let"),
       [[sym("ad"), sym("i64"), [sym("tc-load"), sym("arena-depth")]]],
       [
@@ -2091,6 +2099,7 @@ function xaAirRtW2pPoolPart08(): unknown {
       [sym("store"), sym("i64"), [sym("i64->ptr"), [sym("+"), sym("tc"), 69776n]], 0n, 0n],
       [sym("store"), sym("i64"), [sym("i64->ptr"), [sym("+"), sym("tc"), 69784n]], 0n, 0n],
       [sym("store"), sym("i64"), [sym("i64->ptr"), [sym("+"), sym("tc"), 69792n]], 0n, 0n],
+      [sym("store"), sym("i64"), [sym("i64->ptr"), [sym("+"), sym("tc"), 73768n]], 0n, 0n],
       [sym("tc-store"), sym("catch-top"), 0n],
       [sym("tc-store"), sym("mv-count"), 0n],
       [sym("tc-store"), sym("mv-marker"), 0n],
@@ -2315,6 +2324,13 @@ function xaAirRtW2pPoolPart09(): unknown {
           [sym("i64->ptr"), [sym("+"), sym("tc"), 69792n]],
           0n,
           [sym("load"), sym("i64"), sym("sb"), 2368n]
+        ],
+        [
+          sym("store"),
+          sym("i64"),
+          [sym("i64->ptr"), [sym("+"), sym("tc"), 73768n]],
+          0n,
+          [sym("load"), sym("i64"), sym("sb"), 2904n]
         ]
       ]
     ],

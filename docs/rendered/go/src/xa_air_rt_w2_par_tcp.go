@@ -966,6 +966,7 @@ func xaAirRtW2pXferPart03() any {
 					[]any{alSym("u>="), alSym("totb"), 1048576},
 					[]any{alSym("u<="), alSym("totb"), 536870912},
 					[]any{alSym("u>="), []any{alSym("-"), alSym("sb"), 1}, 2},
+					[]any{alSym("=="), []any{alSym("call"), "rt_w1s_max_heap_cap"}, 0},
 					[]any{
 						alSym("or"),
 						[]any{alSym("=="), alSym("sub"), 16},
@@ -3634,17 +3635,18 @@ func xaAirRtW2pXferUnpackRoutines() any {
 					alSym("while"),
 					[]any{alSym("<"), alSym("i"), alSym("nref")},
 					[]any{
-						alSym("let"),
+						alSym("let*"),
 						[]any{
 							[]any{
 								alSym("r"),
 								alSym("i64"),
 								[]any{alSym("loadx"), alSym("i64"), []any{alSym("i64->ptr"), alSym("refs")}, alSym("i"), 8, 0},
 							},
+							[]any{alSym("rk"), alSym("i64"), []any{alSym("and"), alSym("r"), 7}},
 						},
 						[]any{
 							alSym("if"),
-							[]any{alSym("=="), []any{alSym("and"), alSym("r"), 7}, 3},
+							[]any{alSym("or"), []any{alSym("=="), alSym("rk"), 1}, []any{alSym("=="), alSym("rk"), 3}},
 							[]any{
 								alSym("set!"),
 								alSym("sum"),
@@ -3656,7 +3658,7 @@ func xaAirRtW2pXferUnpackRoutines() any {
 										[]any{
 											alSym("load"),
 											alSym("i64"),
-											[]any{alSym("i64->ptr"), []any{alSym("and"), alSym("r"), -8}},
+											[]any{alSym("i64->ptr"), []any{alSym("-"), alSym("r"), alSym("rk")}},
 											16,
 										},
 										8,
@@ -3698,18 +3700,28 @@ func xaAirRtW2pXferUnpackRoutines() any {
 					[]any{alSym("ret"), alSym("w")},
 				},
 				[]any{
-					alSym("let"),
-					[]any{[]any{alSym("obj"), alSym("i64"), []any{alSym("-"), alSym("w"), alSym("tg")}}},
+					alSym("let*"),
+					[]any{
+						[]any{alSym("obj"), alSym("i64"), []any{alSym("-"), alSym("w"), alSym("tg")}},
+						[]any{
+							alSym("hdr"),
+							alSym("i64"),
+							[]any{alSym("load"), alSym("i64"), []any{alSym("i64->ptr"), alSym("obj")}, 0},
+						},
+					},
 					[]any{
 						alSym("if"),
 						[]any{
-							alSym("=="),
+							alSym("and"),
+							[]any{alSym("=="), []any{alSym("and"), alSym("hdr"), 4}, 0},
 							[]any{
-								alSym("and"),
-								[]any{alSym("load"), alSym("i64"), []any{alSym("i64->ptr"), alSym("obj")}, 0},
-								4,
+								alSym("not"),
+								[]any{
+									alSym("and"),
+									[]any{alSym("=="), alSym("tg"), 2},
+									[]any{alSym("=="), []any{alSym("and"), alSym("hdr"), 248}, 144},
+								},
 							},
-							0,
 						},
 						[]any{alSym("ret"), alSym("w")},
 					},
@@ -3720,20 +3732,21 @@ func xaAirRtW2pXferUnpackRoutines() any {
 							alSym("while"),
 							[]any{alSym("<"), alSym("i"), alSym("nref")},
 							[]any{
-								alSym("let"),
+								alSym("let*"),
 								[]any{
 									[]any{
 										alSym("r"),
 										alSym("i64"),
 										[]any{alSym("loadx"), alSym("i64"), []any{alSym("i64->ptr"), alSym("refs")}, alSym("i"), 8, 0},
 									},
+									[]any{alSym("rk"), alSym("i64"), []any{alSym("and"), alSym("r"), 7}},
 								},
 								[]any{
 									alSym("if"),
-									[]any{alSym("=="), []any{alSym("and"), alSym("r"), 7}, 3},
+									[]any{alSym("or"), []any{alSym("=="), alSym("rk"), 1}, []any{alSym("=="), alSym("rk"), 3}},
 									[]any{
 										alSym("let"),
-										[]any{[]any{alSym("m"), alSym("i64"), []any{alSym("-"), alSym("r"), 3}}},
+										[]any{[]any{alSym("m"), alSym("i64"), []any{alSym("-"), alSym("r"), alSym("rk")}}},
 										[]any{
 											alSym("if"),
 											[]any{alSym("=="), []any{alSym("+"), alSym("m"), 16}, alSym("obj")},
@@ -3785,21 +3798,26 @@ func xaAirRtW2pXferUnpackRoutines() any {
 					alSym("while"),
 					[]any{alSym("<"), alSym("i"), alSym("nref")},
 					[]any{
-						alSym("let"),
+						alSym("let*"),
 						[]any{
 							[]any{
 								alSym("r"),
 								alSym("i64"),
 								[]any{alSym("loadx"), alSym("i64"), []any{alSym("i64->ptr"), alSym("refs")}, alSym("i"), 8, 0},
 							},
+							[]any{alSym("rk"), alSym("i64"), []any{alSym("and"), alSym("r"), 7}},
 						},
 						[]any{
 							alSym("if"),
-							[]any{alSym("=="), []any{alSym("and"), alSym("r"), 7}, 3},
+							[]any{alSym("or"), []any{alSym("=="), alSym("rk"), 1}, []any{alSym("=="), alSym("rk"), 3}},
 							[]any{
 								alSym("let*"),
 								[]any{
-									[]any{alSym("obj"), alSym("i64"), []any{alSym("+"), []any{alSym("-"), alSym("r"), 3}, 16}},
+									[]any{
+										alSym("obj"),
+										alSym("i64"),
+										[]any{alSym("+"), []any{alSym("-"), alSym("r"), alSym("rk")}, 16},
+									},
 									[]any{
 										alSym("hdr"),
 										alSym("i64"),
@@ -3818,7 +3836,12 @@ func xaAirRtW2pXferUnpackRoutines() any {
 									alSym("i64"),
 									[]any{alSym("i64->ptr"), alSym("p")},
 									0,
-									[]any{alSym("and"), alSym("hdr"), -5},
+									[]any{
+										alSym("if"),
+										[]any{alSym("=="), alSym("rk"), 1},
+										[]any{alSym("or"), []any{alSym("and"), alSym("hdr"), -249}, 16},
+										[]any{alSym("and"), alSym("hdr"), -5},
+									},
 								},
 								[]any{alSym("set!"), alSym("p"), []any{alSym("+"), alSym("p"), alSym("sz")}},
 							},
@@ -3966,7 +3989,12 @@ func xaAirRtW2pXferUnpackRoutines() any {
 					[]any{
 						alSym("capped"),
 						alSym("b1"),
-						[]any{alSym("or"), []any{alSym("=="), alSym("sb"), 1}, []any{alSym("=="), alSym("sb"), 2}},
+						[]any{
+							alSym("or"),
+							[]any{alSym("=="), alSym("sb"), 1},
+							[]any{alSym("=="), alSym("sb"), 2},
+							[]any{alSym(">"), []any{alSym("call"), "rt_w1s_max_heap_cap"}, 0},
+						},
 					},
 					[]any{
 						alSym("extra"),
@@ -4053,9 +4081,9 @@ func xaAirRtW2pXferUnpackRoutines() any {
 							[]any{
 								alSym("if"),
 								[]any{
-									alSym("or"),
-									[]any{alSym("=="), alSym("k"), 1},
-									[]any{alSym("and"), []any{alSym("=="), alSym("k"), 3}, []any{alSym("not"), alSym("capped")}},
+									alSym("and"),
+									[]any{alSym("not"), alSym("capped")},
+									[]any{alSym("or"), []any{alSym("=="), alSym("k"), 1}, []any{alSym("=="), alSym("k"), 3}},
 								},
 								[]any{
 									alSym("if"),

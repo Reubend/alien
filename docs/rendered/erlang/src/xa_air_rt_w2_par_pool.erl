@@ -1206,7 +1206,8 @@ xa_air_rt_w2p_pool_part_07() ->
                 [store, i64, sc, 120, 0],
                 [store, i64, sc, 128, 0],
                 [store, i64, sc, 136, 0],
-                [store, i64, sc, 144, 0]
+                [store, i64, sc, 144, 0],
+                [store, i64, ['i64->ptr', ['+', tc, 73768]], 0, 0]
             ],
             [
                 'let',
@@ -1326,6 +1327,7 @@ xa_air_rt_w2p_pool_part_08() ->
                     [store, i64, sb, 2368, [load, i64, ['i64->ptr', ['+', tc, 69792]], 0]],
                     [store, i64, sb, 2376, is_nest],
                     [store, i64, sb, 2384, ['tc-load', 'arena-epoch']],
+                    [store, i64, sb, 2904, [load, i64, ['i64->ptr', ['+', tc, 73768]], 0]],
                     [
                         'let',
                         [[ad, i64, ['tc-load', 'arena-depth']]],
@@ -1379,6 +1381,7 @@ xa_air_rt_w2p_pool_part_08() ->
                         [store, i64, ['i64->ptr', ['+', tc, 69776]], 0, 0],
                         [store, i64, ['i64->ptr', ['+', tc, 69784]], 0, 0],
                         [store, i64, ['i64->ptr', ['+', tc, 69792]], 0, 0],
+                        [store, i64, ['i64->ptr', ['+', tc, 73768]], 0, 0],
                         ['tc-store', 'catch-top', 0],
                         ['tc-store', 'mv-count', 0],
                         ['tc-store', 'mv-marker', 0],
@@ -1514,7 +1517,8 @@ xa_air_rt_w2p_pool_part_09() ->
                 [store, i64, ['i64->ptr', ['+', tc, 69768]], 0, [load, i64, sb, 2344]],
                 [store, i64, ['i64->ptr', ['+', tc, 69776]], 0, [load, i64, sb, 2352]],
                 [store, i64, ['i64->ptr', ['+', tc, 69784]], 0, [load, i64, sb, 2360]],
-                [store, i64, ['i64->ptr', ['+', tc, 69792]], 0, [load, i64, sb, 2368]]
+                [store, i64, ['i64->ptr', ['+', tc, 69792]], 0, [load, i64, sb, 2368]],
+                [store, i64, ['i64->ptr', ['+', tc, 73768]], 0, [load, i64, sb, 2904]]
             ]
         ],
         [

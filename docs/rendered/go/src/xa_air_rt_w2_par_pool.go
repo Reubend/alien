@@ -2481,6 +2481,13 @@ func xaAirRtW2pPoolPart07() any {
 				[]any{alSym("store"), alSym("i64"), alSym("sc"), 128, 0},
 				[]any{alSym("store"), alSym("i64"), alSym("sc"), 136, 0},
 				[]any{alSym("store"), alSym("i64"), alSym("sc"), 144, 0},
+				[]any{
+					alSym("store"),
+					alSym("i64"),
+					[]any{alSym("i64->ptr"), []any{alSym("+"), alSym("tc"), 73768}},
+					0,
+					0,
+				},
 			},
 			[]any{
 				alSym("let"),
@@ -2914,6 +2921,18 @@ func xaAirRtW2pPoolPart08() any {
 			[]any{alSym("tc-load"), alSym("arena-epoch")},
 		},
 		[]any{
+			alSym("store"),
+			alSym("i64"),
+			alSym("sb"),
+			2904,
+			[]any{
+				alSym("load"),
+				alSym("i64"),
+				[]any{alSym("i64->ptr"), []any{alSym("+"), alSym("tc"), 73768}},
+				0,
+			},
+		},
+		[]any{
 			alSym("let"),
 			[]any{[]any{alSym("ad"), alSym("i64"), []any{alSym("tc-load"), alSym("arena-depth")}}},
 			[]any{
@@ -3089,6 +3108,13 @@ func xaAirRtW2pPoolPart08() any {
 				alSym("store"),
 				alSym("i64"),
 				[]any{alSym("i64->ptr"), []any{alSym("+"), alSym("tc"), 69792}},
+				0,
+				0,
+			},
+			[]any{
+				alSym("store"),
+				alSym("i64"),
+				[]any{alSym("i64->ptr"), []any{alSym("+"), alSym("tc"), 73768}},
 				0,
 				0,
 			},
@@ -3489,6 +3515,13 @@ func xaAirRtW2pPoolPart09() any {
 			[]any{alSym("i64->ptr"), []any{alSym("+"), alSym("tc"), 69792}},
 			0,
 			[]any{alSym("load"), alSym("i64"), alSym("sb"), 2368},
+		},
+		[]any{
+			alSym("store"),
+			alSym("i64"),
+			[]any{alSym("i64->ptr"), []any{alSym("+"), alSym("tc"), 73768}},
+			0,
+			[]any{alSym("load"), alSym("i64"), alSym("sb"), 2904},
 		},
 	}}, []any{
 		alSym("routine"),

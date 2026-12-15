@@ -697,6 +697,7 @@ private fun xaAirRtW2pXferPart03(): Any? {
                     listOf("u>=", "totb", 1048576L),
                     listOf("u<=", "totb", 536870912L),
                     listOf("u>=", listOf("-", "sb", 1L), 2L),
+                    listOf("==", listOf("call", "rt_w1s_max_heap_cap"), 0L),
                     listOf(
                         "or",
                         listOf("==", "sub", 16L),
@@ -2433,18 +2434,21 @@ private fun xaAirRtW2pXferUnpackRoutines(): Any? {
                     "while",
                     listOf("<", "i", "nref"),
                     listOf(
-                        "let",
-                        listOf(listOf("r", "i64", listOf("loadx", "i64", listOf("i64->ptr", "refs"), "i", 8L, 0L))),
+                        "let*",
+                        listOf(
+                            listOf("r", "i64", listOf("loadx", "i64", listOf("i64->ptr", "refs"), "i", 8L, 0L)),
+                            listOf("rk", "i64", listOf("and", "r", 7L))
+                        ),
                         listOf(
                             "if",
-                            listOf("==", listOf("and", "r", 7L), 3L),
+                            listOf("or", listOf("==", "rk", 1L), listOf("==", "rk", 3L)),
                             listOf(
                                 "set!",
                                 "sum",
                                 listOf(
                                     "+",
                                     "sum",
-                                    listOf("shr", listOf("load", "i64", listOf("i64->ptr", listOf("and", "r", -8L)), 16L), 8L)
+                                    listOf("shr", listOf("load", "i64", listOf("i64->ptr", listOf("-", "r", "rk")), 16L), 8L)
                                 )
                             )
                         )
@@ -2474,11 +2478,21 @@ private fun xaAirRtW2pXferUnpackRoutines(): Any? {
                     listOf("ret", "w")
                 ),
                 listOf(
-                    "let",
-                    listOf(listOf("obj", "i64", listOf("-", "w", "tg"))),
+                    "let*",
+                    listOf(
+                        listOf("obj", "i64", listOf("-", "w", "tg")),
+                        listOf("hdr", "i64", listOf("load", "i64", listOf("i64->ptr", "obj"), 0L))
+                    ),
                     listOf(
                         "if",
-                        listOf("==", listOf("and", listOf("load", "i64", listOf("i64->ptr", "obj"), 0L), 4L), 0L),
+                        listOf(
+                            "and",
+                            listOf("==", listOf("and", "hdr", 4L), 0L),
+                            listOf(
+                                "not",
+                                listOf("and", listOf("==", "tg", 2L), listOf("==", listOf("and", "hdr", 248L), 144L))
+                            )
+                        ),
                         listOf("ret", "w")
                     ),
                     listOf(
@@ -2488,14 +2502,17 @@ private fun xaAirRtW2pXferUnpackRoutines(): Any? {
                             "while",
                             listOf("<", "i", "nref"),
                             listOf(
-                                "let",
-                                listOf(listOf("r", "i64", listOf("loadx", "i64", listOf("i64->ptr", "refs"), "i", 8L, 0L))),
+                                "let*",
+                                listOf(
+                                    listOf("r", "i64", listOf("loadx", "i64", listOf("i64->ptr", "refs"), "i", 8L, 0L)),
+                                    listOf("rk", "i64", listOf("and", "r", 7L))
+                                ),
                                 listOf(
                                     "if",
-                                    listOf("==", listOf("and", "r", 7L), 3L),
+                                    listOf("or", listOf("==", "rk", 1L), listOf("==", "rk", 3L)),
                                     listOf(
                                         "let",
-                                        listOf(listOf("m", "i64", listOf("-", "r", 3L))),
+                                        listOf(listOf("m", "i64", listOf("-", "r", "rk"))),
                                         listOf("if", listOf("==", listOf("+", "m", 16L), "obj"), listOf("ret", listOf("or", "p", "tg"))),
                                         listOf(
                                             "set!",
@@ -2530,20 +2547,34 @@ private fun xaAirRtW2pXferUnpackRoutines(): Any? {
                     "while",
                     listOf("<", "i", "nref"),
                     listOf(
-                        "let",
-                        listOf(listOf("r", "i64", listOf("loadx", "i64", listOf("i64->ptr", "refs"), "i", 8L, 0L))),
+                        "let*",
+                        listOf(
+                            listOf("r", "i64", listOf("loadx", "i64", listOf("i64->ptr", "refs"), "i", 8L, 0L)),
+                            listOf("rk", "i64", listOf("and", "r", 7L))
+                        ),
                         listOf(
                             "if",
-                            listOf("==", listOf("and", "r", 7L), 3L),
+                            listOf("or", listOf("==", "rk", 1L), listOf("==", "rk", 3L)),
                             listOf(
                                 "let*",
                                 listOf(
-                                    listOf("obj", "i64", listOf("+", listOf("-", "r", 3L), 16L)),
+                                    listOf("obj", "i64", listOf("+", listOf("-", "r", "rk"), 16L)),
                                     listOf("hdr", "i64", listOf("load", "i64", listOf("i64->ptr", "obj"), 0L)),
                                     listOf("sz", "i64", listOf("shr", "hdr", 8L))
                                 ),
                                 listOf("memcpy", listOf("i64->ptr", "p"), listOf("i64->ptr", "obj"), "sz"),
-                                listOf("store", "i64", listOf("i64->ptr", "p"), 0L, listOf("and", "hdr", -5L)),
+                                listOf(
+                                    "store",
+                                    "i64",
+                                    listOf("i64->ptr", "p"),
+                                    0L,
+                                    listOf(
+                                        "if",
+                                        listOf("==", "rk", 1L),
+                                        listOf("or", listOf("and", "hdr", -249L), 16L),
+                                        listOf("and", "hdr", -5L)
+                                    )
+                                ),
                                 listOf("set!", "p", listOf("+", "p", "sz"))
                             )
                         )
@@ -2644,7 +2675,16 @@ private fun xaAirRtW2pXferUnpackRoutines(): Any? {
                     listOf("nref", "i64", listOf("load", "i64", "mp", 40L)),
                     listOf("refs", "i64", listOf("+", listOf("+", "msg", 48L), "n")),
                     listOf("sb", "i64", listOf("tc-load", "sandbox")),
-                    listOf("capped", "b1", listOf("or", listOf("==", "sb", 1L), listOf("==", "sb", 2L))),
+                    listOf(
+                        "capped",
+                        "b1",
+                        listOf(
+                            "or",
+                            listOf("==", "sb", 1L),
+                            listOf("==", "sb", 2L),
+                            listOf(">", listOf("call", "rt_w1s_max_heap_cap"), 0L)
+                        )
+                    ),
                     listOf(
                         "extra",
                         "i64",
@@ -2702,9 +2742,9 @@ private fun xaAirRtW2pXferUnpackRoutines(): Any? {
                             listOf(
                                 "if",
                                 listOf(
-                                    "or",
-                                    listOf("==", "k", 1L),
-                                    listOf("and", listOf("==", "k", 3L), listOf("not", "capped"))
+                                    "and",
+                                    listOf("not", "capped"),
+                                    listOf("or", listOf("==", "k", 1L), listOf("==", "k", 3L))
                                 ),
                                 listOf(
                                     "if",
