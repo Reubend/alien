@@ -159,14 +159,21 @@
       (xa-dw-struct-names nm (cdr fields)
         (cons (string-append nm (string-append "-with-" f)) (cons (string-append nm (string-append "-" f)) acc))))))
 
-;; Field names of the struct field specs from `i` up to the form's closing parenthesis.
+;; Field names of the struct field specs from `i` up to the form's closing parenthesis (unwrapping grouped `((f T) ...)`).
 (def xa-dw-struct-fields (s i n acc)
   (let ((j (xa-dw-skip-ws s i n)))
     (cond
       ((or (fx>= j n) (fx= (char-code-at s j) 41)) (reverse acc))
       ((fx= (char-code-at s j) 40)
-       (let ((r (xa-dw-read-sym s (fx+ j 1) n)))
-         (xa-dw-struct-fields s (xa-dw-skip-datum s j n 0) n (if (null r) acc (cons (car r) acc)))))
+       (let* ((k (xa-dw-skip-ws s (fx+ j 1) n))
+              (nxt (xa-dw-skip-datum s j n 0))
+              (more (let ((m (xa-dw-skip-ws s nxt n))) (and (fx< m n) (not (fx= (char-code-at s m) 41))))))
+         (cond
+           ((and (fx< k n) (fx= (char-code-at s k) 40) (null acc) (not more))
+            (xa-dw-struct-fields s k n acc))
+           (t
+            (let ((r (xa-dw-read-sym s k n)))
+              (xa-dw-struct-fields s nxt n (if (null r) acc (cons (car r) acc))))))))
       (t
        (let ((r (xa-dw-read-sym s j n)))
          (xa-dw-struct-fields s (xa-dw-skip-datum s j n 0) n (if (null r) acc (cons (car r) acc))))))))
@@ -867,15 +874,12 @@
        (let ((r (xa-dw-read-sym s j n)))
          (xa-dw-list-items s (xa-dw-skip-datum s j n 0) n (if (null r) acc (cons (cons (car r) nil) acc))))))))
 
-;; Append untyped `(name . "val")` pairs for each `(sym . is-list-p)` item in `xs` onto `acc`.
-(def xa-dw-untyped-items (xs acc)
-  (if (null xs) acc (xa-dw-untyped-items (cdr xs) (cons (cons (car (car xs)) "val") acc))))
-
 ;; Parse struct/variant field specs from `i` to `)` into ordered `(field-name . type-key)` pairs.
-;; Mirrors `xa-mac-field-texpr-p-in`: a sole parenthesized form `(a b ...)` is a single typed field only when
-;; its tail is empty or a refinement list and `b` is a list or recognized type name; otherwise it is a grouped
-;; untyped field list `(defstruct pt (x y))`. ADT variants (`data-p` non-nil) never use grouped lists.
-(def xa-dw-struct-field-specs (s i n data-p tnames aliases tpset pfx acc)
+;; Mirrors `xa-mac-struct-fields-in-with`: in `'struct` mode, a sole parenthesized form `(a b ...)` is a single typed
+;; field only when `a` is a symbol, its tail is empty or a refinement list, and `b` is a list or recognized type name;
+;; otherwise it is a grouped field list (`((x f64) (y f64))`, `(x y)`, `((x i64) y)`) unwrapped once into `'group` mode.
+;; ADT variants (`'data` mode) never unwrap grouped lists and keep every field boxed (`"val"`).
+(def xa-dw-struct-field-specs (s i n mode tnames aliases tpset pfx acc)
   (let ((j (xa-dw-skip-ws s i n)))
     (cond
       ((or (fx>= j n) (fx= (char-code-at s j) 41)) (reverse acc))
@@ -884,6 +888,7 @@
               (more (let ((k (xa-dw-skip-ws s nxt n))) (and (fx< k n) (not (fx= (char-code-at s k) 41)))))
               (items (xa-dw-list-items s (fx+ j 1) n nil))
               (nxs (length items))
+              (head-sym (and (pairp items) (not (cdr (nth 0 items)))))
               (tail-ok (or (fx= nxs 2)
                            (and (fx= nxs 3) (cdr (nth 2 items)))
                            (and (fx>= nxs 3) (equal (car (nth 2 items)) ":where"))))
@@ -891,21 +896,22 @@
                              (or (cdr (nth 1 items))
                                  (xa-dw-texpr-sym-p (car (nth 1 items)) tnames tpset pfx)))))
          (cond
-           ((null items) (xa-dw-struct-field-specs s nxt n data-p tnames aliases tpset pfx acc))
-           (data-p
-            (xa-dw-struct-field-specs s nxt n data-p tnames aliases tpset pfx
+           ((null items) (xa-dw-struct-field-specs s nxt n mode tnames aliases tpset pfx acc))
+           ((eq mode 'data)
+            (xa-dw-struct-field-specs s nxt n mode tnames aliases tpset pfx
               (cons (cons (car (nth 0 items)) "val") acc)))
-           ((or more (not (null acc)) (and tail-ok texpr-ok))
-            (xa-dw-struct-field-specs s nxt n data-p tnames aliases tpset pfx
-              (cons (cons (car (nth 0 items))
-                          (if (pairp (cdr items)) (xa-dw-field-ty (car (nth 1 items)) aliases pfx) "val"))
-                    acc)))
-           (t (xa-dw-struct-field-specs s nxt n data-p tnames aliases tpset pfx
-                (xa-dw-untyped-items items acc))))))
+           ((or (eq mode 'group) more (not (null acc)) (and head-sym tail-ok texpr-ok))
+            (let ((fty (if (and (pairp (cdr items)) (not (cdr (nth 1 items))))
+                         (xa-dw-field-ty (car (nth 1 items)) aliases pfx) "val")))
+              (xa-dw-struct-field-specs s nxt n mode tnames aliases tpset pfx
+                (cons (cons (car (nth 0 items)) fty) acc))))
+           (t (xa-dw-struct-field-specs s (fx+ j 1) n 'group tnames aliases tpset pfx acc)))))
       (t
        (let ((r (xa-dw-read-sym s j n)))
-         (xa-dw-struct-field-specs s (xa-dw-skip-datum s j n 0) n data-p tnames aliases tpset pfx
-           (if (null r) acc (cons (cons (car r) "val") acc))))))))
+         (xa-dw-struct-field-specs s (xa-dw-skip-datum s j n 0) n mode tnames aliases tpset pfx
+           (if (null r) acc
+             (cons (cons (car r) (if (or (eq mode 'data) (has tpset (car r))) "val" (xa-dw-field-ty (car r) aliases pfx)))
+                   acc))))))))
 
 ;; Convert `(fname . fty)` pairs into `#(fname fty byte-offset)` records starting at `off` (8-byte stride).
 ;; When `force-val` is non-nil (boxed structs and ADTs), every field has type `"val"` (`aln_value`).
@@ -926,7 +932,7 @@
          (if (null r)
            (xa-dw-data-struct-specs s nxt n pfx tnames aliases acc)
            (let* ((vn (string-append pfx (car r)))
-                  (fs (xa-dw-struct-field-specs s (cdr r) n t tnames aliases (map) pfx nil))
+                  (fs (xa-dw-struct-field-specs s (cdr r) n 'data tnames aliases (map) pfx nil))
                   (frecs (cons (vec "_tag" "val" 16) (xa-dw-make-field-recs fs 24 t nil)))
                   (bsz (fx+ 24 (fx* 8 (length fs)))))
              (xa-dw-data-struct-specs s nxt n pfx tnames aliases
@@ -934,8 +940,8 @@
       (t (xa-dw-data-struct-specs s (xa-dw-skip-datum s j n 0) n pfx tnames aliases acc)))))
 
 ;; Extract struct/ADT specs from one list form starting at `j` with head `hd` ending at `he`.
-;; Non-generic structs with 1..6 all-`i64` or all-`f64` fields (after resolving `(type ...)` aliases) use
-;; unboxed layout at offset 16; all other structs and ADTs use boxed `vec` layout at offset 24 (ADT `_tag` at 16).
+;; Non-generic structs with 1..6 all-`i64` or all-`f64` fields (after resolving `(type ...)`/`(newtype ...)` aliases)
+;; use unboxed layout at offset 16; all other structs and ADTs use boxed `vec` layout at offset 24 (ADT `_tag` at 16).
 (def xa-dw-form-structs (s n hd he pfx tnames aliases acc)
   (cond
     ((or (equal hd "struct") (equal hd "defstruct"))
@@ -947,7 +953,7 @@
        (if (null nm)
          acc
          (let* ((qn (string-append pfx nm))
-                (fs (xa-dw-struct-field-specs s after n nil tnames aliases tpset pfx nil))
+                (fs (xa-dw-struct-field-specs s after n 'struct tnames aliases tpset pfx nil))
                 (nf (length fs))
                 (is-raw (and (not is-gen) (fx>= nf 1) (fx<= nf 6)
                              (or (xa-dw-all-field-ty-p fs "i64") (xa-dw-all-field-ty-p fs "f64"))))
@@ -965,14 +971,14 @@
            (xa-dw-data-struct-specs s after n pfx tnames aliases (cons base acc))))))
     (t acc)))
 
-;; Record declared type names (`struct`/`defstruct`/`data`/`newtype`/`type`) and non-generic `(type Name Target)`
-;; aliases from one list form into `(tnames . aliases)`.
+;; Record declared type names (`struct`/`defstruct`/`data`/`newtype`/`type`) and non-generic `(type Name Target)` /
+;; `(newtype Name Base)` aliases from one list form into `(tnames . aliases)`.
 (def xa-dw-tdecl-form (s n hd he pfx st)
   (cond
-    ((or (equal hd "struct") (equal hd "defstruct") (equal hd "data") (equal hd "newtype"))
+    ((or (equal hd "struct") (equal hd "defstruct") (equal hd "data"))
      (let ((nm (xa-dw-read-def-name s he n)))
        (if (null nm) st (cons (put (car st) (string-append pfx nm) t) (cdr st)))))
-    ((equal hd "type")
+    ((or (equal hd "type") (equal hd "newtype"))
      (let* ((k (xa-dw-skip-ws s he n))
             (is-gen (and (fx< k n) (fx= (char-code-at s k) 40)))
             (nm (xa-dw-read-def-name s he n)))
@@ -981,8 +987,8 @@
          (let* ((qn (string-append pfx nm))
                 (tn1 (put (car st) qn t))
                 (after (xa-dw-skip-datum s k n 0))
-                (tgt (if is-gen nil (xa-dw-read-def-name s after n))))
-           (cons tn1 (if (stringp tgt) (put (cdr st) qn tgt) (cdr st)))))))
+                (tr (if is-gen nil (xa-dw-read-sym s after n))))
+           (cons tn1 (if (pairp tr) (put (cdr st) qn (car tr)) (cdr st)))))))
     (t st)))
 
 ;; Scan `(module m ...)` body forms from `i` to `)` for type declarations and aliases into `(tnames . aliases)`.
