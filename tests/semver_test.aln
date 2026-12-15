@@ -651,6 +651,15 @@
       ((r/Err _) t)
       ((r/Ok _) nil))))
 
+;; Verifies norm-sets sorts the post-merge combined list using its shrunk length alongside pre-release sets.
+(def- test-norm-sets-shrunk () -> bool
+  (match (sv/semver-req-parse ">=1.0.0 <1.1.0 || >=1.1.0 <1.2.0 || >=1.2.0 <1.3.0 || >=1.0.0-alpha.1 <1.0.0-alpha.5 || >=2.0.0-beta.1 <2.0.0")
+    ((r/Ok rq)
+     (match (sv/semver-req-parse ">=1.0.0-alpha.1 <1.0.0-alpha.5 || >=1.0.0 <1.3.0 || >=2.0.0-beta.1 <2.0.0")
+       ((r/Ok want) (equal (sv/semver-req-format rq) (sv/semver-req-format want)))
+       ((r/Err _) nil)))
+    ((r/Err _) nil)))
+
 ;; Exercises every public surface without capabilities.
 (def main () -> str
   (let* ((checks (append (vector-tests) (order-tests) (desugar-tests) (reject-tests) (match-tests) (cargo-tests)
@@ -659,6 +668,7 @@
                          (list (test (test-prerelease-length-limit) "bounded prerelease successors")
                                (test (test-final-candidate-budget) "final candidate respects step budget")
                                (test (test-t12-refined-comps) "Wave-T12 SemVerComp field invariants")
+                               (test (test-norm-sets-shrunk) "norm-sets uses shrunk merged length")
                                (test (test-wasm-stack) "Wasm32 3000-candidate resolver stack safety"))))
          (fail (failures checks nil)))
     (if (null fail) (cat "ALL_TESTS_PASSED " (str (length checks)) " checks") (cat "FAIL: " (format-sexp fail)))))

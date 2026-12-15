@@ -705,6 +705,23 @@
                "road-path-cost-i64 must accept sum below 2^60")))
     0))
 
+;; Verifies wide 64-bit BigInt lanes in i64-vec road weights and heap buffers return Err/no-op instead of trapping.
+(def- crafted-bigint-lane-seals () -> i64
+  (let* ((rb-hi (pf/road-build 2 (i32-vec-from-list (list 0)) (i32-vec-from-list (list 1))
+                  (i64-vec-from-list (list 9223372036854775807))))
+         (rb-lo (pf/road-build 2 (i32-vec-from-list (list 0)) (i32-vec-from-list (list 1))
+                  (i64-vec-from-list (list -9223372036854775808))))
+         (big-h (i64-vec-make 4 9223372036854775807))
+         (big-h2 (pl/heap-push (i64-vec-make 4 9223372036854775807) 1 2))
+         (big-h3 (pl/heap-pop (i64-vec-make 4 -9223372036854775808)))
+         (_big-ok (assert! (and (err? rb-hi) (err? rb-lo)
+                                (fx= (pl/heap-size big-h) 0) (pl/heap-full? big-h)
+                                (fx= (pl/heap-top-key big-h) 0) (fx= (pl/heap-top-val big-h) 0)
+                                (fx= (pl/heap-size big-h2) 0) (fx= (pl/heap-size big-h3) 0)
+                                (fx= (pl/max-i64-vec big-h 0 4 0) 1152921504606846975))
+                    "road BigInt lane seals failed")))
+    0))
+
 ;; Runs all crafted hostile cases plus 60,000 randomized/malformed grid and road fuzz trials (0 raises required).
 (def main () -> str (!io !try)
   (let* ((n-trials 60000)
@@ -717,7 +734,8 @@
          (r-deep (crafted-deep-redteam))
          (r-heap (crafted-heap-seals))
          (r-ov (crafted-road-cost-overflow))
+         (r-big (crafted-bigint-lane-seals))
          (r-fuzz (fuzz-loop 0 n-trials 987654321 0))
-         (total (fx+ (fx+ (fx+ (fx+ (fx+ (fx+ (fx+ (fx+ (fx+ r-grid r-road) r-clique) r-hypot) r-jps) r-par) r-deep) r-heap) r-ov) r-fuzz))
+         (total (fx+ (fx+ (fx+ (fx+ (fx+ (fx+ (fx+ (fx+ (fx+ (fx+ r-grid r-road) r-clique) r-hypot) r-jps) r-par) r-deep) r-heap) r-ov) r-big) r-fuzz))
          (_ok (assert! (fx= total 0) (cat "unexpected raises: " (str total)))))
     (cat "TRIALS=" (str n-trials) " RAISES=0 PATHFIND_HOSTILE_OK ALL_TESTS_PASSED")))

@@ -153,17 +153,22 @@
   (def lamport-new ((r i64)) -> (res/Result Lamport str)
     (if (crdt-valid-replica-p r) (res/Ok (make-lamport 0 r)) (res/Err "crdt: replica id out of range")))
 
-  ;; Clock advanced for a local event (Err when time is exhausted).
+  ;; Clock advanced for a local event (Err when replica or time is out of range or exhausted).
   (def lamport-tick ((l Lamport)) -> (res/Result Lamport str)
-    (if (fx>= (lamport-time l) (crdt-max-counter))
-      (res/Err "crdt: Lamport time exhausted")
-      (res/Ok (lamport-with-time l (fx+ (lamport-time l) 1)))))
+    (let ((t0 (lamport-time l)))
+      (cond
+        ((not (crdt-valid-replica-p (lamport-replica l))) (res/Err "crdt: replica id out of range"))
+        ((fx< t0 0) (res/Err "crdt: Lamport time out of range"))
+        ((fx>= t0 (crdt-max-counter)) (res/Err "crdt: Lamport time exhausted"))
+        (t (res/Ok (lamport-with-time l (fx+ t0 1)))))))
 
-  ;; Clock after receiving a message stamped t: max(local, t) + 1 (Err when t is out of range or time is exhausted).
+  ;; Clock after receiving a message stamped t: max(local, t) + 1 (Err when replica or time is out of range or exhausted).
   (def lamport-observe ((l Lamport) (t0 i64)) -> (res/Result Lamport str)
-    (if (or (fx< t0 0) (fx> t0 (crdt-max-counter)))
-      (res/Err "crdt: Lamport time out of range")
-      (lamport-tick (lamport-with-time l (_cu/imax (lamport-time l) t0)))))
+    (cond
+      ((not (crdt-valid-replica-p (lamport-replica l))) (res/Err "crdt: replica id out of range"))
+      ((or (fx< (lamport-time l) 0) (fx< t0 0) (fx> t0 (crdt-max-counter)))
+       (res/Err "crdt: Lamport time out of range"))
+      (t (lamport-tick (lamport-with-time l (_cu/imax (lamport-time l) t0))))))
 
   ;; Total order of two stamps by (time, replica): -1, 0 or 1.
   (def lamport-compare ((a Lamport) (b Lamport)) -> i64

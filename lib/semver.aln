@@ -944,7 +944,8 @@
   (def- norm-sets ((xs (list ReqSet))) -> (list ReqSet)
     (let* ((sorted (sort-sets xs (length xs)))
            (rel (merge-run (split-rel sorted t nil) nil))
-           (all (sort-sets (append rel (split-rel sorted nil nil)) (length sorted))))
+           (comb (append rel (split-rel sorted nil nil)))
+           (all (sort-sets comb (length comb))))
       (drop-covered all 0 all nil)))
 
   ;; Comparators in a set's canonical text.
