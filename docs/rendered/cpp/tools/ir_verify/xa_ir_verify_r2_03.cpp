@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 47 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 49 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -912,6 +912,24 @@ inline AlVal al_unquote_splice(AlVal x) { return x; }
     al_is_null(xav_fpm_tc_prov(fpm, r)));
 }
 
+/// True when any aligned 8-byte stack slot in `[o, end)` may hold an address, pointer, header word, or uninit/clob data
+/// (only slots <= -16 explicitly marked plain non-address raw `t`, `'fx`, or `'nfx-nil` are proven address-free).
+// local
+[[nodiscard]] bool xav_amir_adr_span_bad_p(int64_t o, int64_t end, XaiRslotsMap rslots) {
+  if (o >= end) {
+    return false;
+  } else if (o > int64_t{-16}) {
+    return true;
+  } else {
+    const auto rt = xav_rs_get(rslots, o);
+    if (al_eq(rt, true) || al_eq(rt, al_sym("fx")) || al_eq(rt, al_sym("nfx-nil"))) {
+      return xav_amir_adr_span_bad_p(al_fx_add(o, int64_t{8}), end, rslots);
+    } else {
+      return true;
+    }
+  }
+}
+
 /// Update `cd.adr`/`cd.ptr60` for GPR loads (`2`/`38`/`135`/`143`) using at most 6 register arguments and one `rslots` lookup.
 // local
 [[nodiscard]] int64_t xav_amir_adr_cd_load(std::vector<AlVal> ins, int64_t op, XaiAmirSt st, int64_t cd, int64_t wmask) {
@@ -965,8 +983,38 @@ inline AlVal al_unquote_splice(AlVal x) { return x; }
   } else {
     const auto roff = al_fx_add(al_fx_add(be, xav_i3(ins)), int64_t{8});
     const auto db = (wmask & int64_t{65487});
-    if ((!((roff & int64_t{7}) == int64_t{0})) || ((roff >= int64_t{-8}) && (roff < int64_t{16}))) {
+    if ((roff >= int64_t{-8}) && (roff < int64_t{16})) {
       return ((cd & (clr ^ int64_t{-1})) | al_shl(db, int64_t{21}));
+    } else if (!((roff & int64_t{7}) == int64_t{0})) {
+      const auto w = [&]() -> AlVal {
+        const auto xar_case_k = op;
+        switch (al_int(xar_case_k)) {
+          case int64_t{38}:
+          {
+            return int64_t{1};
+          }
+          case int64_t{143}:
+          case int64_t{245}:
+          {
+            return int64_t{2};
+          }
+          case int64_t{135}:
+          case int64_t{261}:
+          {
+            return int64_t{4};
+          }
+          default: {
+            return int64_t{8};
+          }
+        }
+      }();
+      if (xav_amir_adr_span_bad_p(xav_align_down_8(roff), al_fx_add(roff, w), rslots)) {
+        return ((cd & (clr ^ int64_t{-1})) | al_shl(db, int64_t{21}));
+      } else if ((cd & clr) == int64_t{0}) {
+        return cd;
+      } else {
+        return (cd & (clr ^ int64_t{-1}));
+      }
     } else {
       const auto rt = xav_rs_get(rslots, roff);
       const auto bad_ld = al_or(
@@ -1155,6 +1203,35 @@ inline AlVal al_unquote_splice(AlVal x) { return x; }
   }
 }
 
+/// True when `shl d, cnt` (op 34) immediately after `(2 d base disp)` shifts out every byte outside address-free
+/// stack slots (the x64 `v.extract-mem` lane idiom: only bytes `[roff, roff + 8 - cnt/8)` survive in `d`).
+// local
+[[nodiscard]] bool xav_amir_adr_lane_clear_p(int64_t d, int64_t cnt, auto prev_ins, XaiAmirSt st) {
+  return ((!al_is_null(prev_ins)) &&
+    (al_head(prev_ins) == int64_t{2}) &&
+    al_equal(xav_i1(prev_ins), d) &&
+    (!(al_equal(xav_i2(prev_ins), d))) &&
+    al_truthy(fixnump(cnt)) &&
+    (cnt > int64_t{0}) &&
+    (cnt < int64_t{64}) &&
+    ((cnt & int64_t{7}) == int64_t{0}) &&
+    al_truthy(xav_flag_pm(al_at_c<2>(st), int64_t{1})) &&
+    al_truthy([&]() -> AlVal {
+      const auto be = xav_fp_base_ea(xav_i2(prev_ins), al_at_c<0>(st), true, al_at_c<10>(st));
+      return al_and(
+        al_is_int(be),
+        [&]() -> AlVal {
+          return [&]() -> AlVal {
+            const auto roff = al_fx_add(al_fx_add(be, xav_i3(prev_ins)), int64_t{8});
+            const auto keep = al_fx_sub(int64_t{8}, al_shr(cnt, int64_t{3}));
+            return ((roff <= int64_t{-16}) &&
+              (!(xav_amir_adr_span_bad_p(xav_align_down_8(roff), al_fx_add(roff, keep), al_at_c<6>(st)))));
+          }();
+        }
+      );
+    }()));
+}
+
 /// Update `cd.adr`/`cd.ptr60` for immediate add/sub/or/xor/shifts and `lea-rm` (`11`/`12`/`14`/`32`/`33`/`34`/`35`/`36`).
 // local
 [[nodiscard]] int64_t xav_amir_adr_cd_add_lea(std::vector<AlVal> ins, auto prev_ins, int64_t op, XaiAmirSt st, int64_t cd, XaiStrSet code_lbls) {
@@ -1233,7 +1310,8 @@ inline AlVal al_unquote_splice(AlVal x) { return x; }
       default: {
         const auto cnt = xav_i2(ins);
         const auto keep_p60 = ((op == int64_t{34}) ? ((cnt & int64_t{63}) == int64_t{0}) : (cnt == int64_t{0}));
-        const auto set_adr = al_if(xav_amir_adr_reg_p(d, amask, aux, fpm, cd), [&]() { return al_shl(db, int64_t{21}); }, [&]() { return int64_t{0}; });
+        const auto lane_clr = ((op == int64_t{34}) && xav_amir_adr_lane_clear_p(d, cnt, prev_ins, st));
+        const auto set_adr = al_if(((!al_truthy(lane_clr)) && xav_amir_adr_reg_p(d, amask, aux, fpm, cd)), [&]() { return al_shl(db, int64_t{21}); }, [&]() { return int64_t{0}; });
         const auto set_p60 = al_if((al_truthy(keep_p60) && (!((xav_cd_ptr60(cd) & db) == int64_t{0}))), [&]() { return al_shl(db, int64_t{37}); }, [&]() { return int64_t{0}; });
         return (base_cd | (set_adr | set_p60));
       }

@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 136 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 140 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -3148,6 +3148,38 @@ function xavAmirRtValArgErr(tgt: string, vk: bigint, fnName: string, idx: bigint
 }
 
 /**
+ * Compute non-fpm R2-03 address-provenance bitmask of `st`: fresh allocation pointers (`amask`), untagged heap
+ * pointers (`aux >> 32`), and extra address-derived registers (`cd.adr`).
+ */
+// local
+function xavAmirTransferAdrMask(st: XaiAmirSt): bigint {
+  return ((al_at(st, 3n) & 65535n) | (((al_at(st, 8n) >> 32n) & 65535n) | xavCdAdr(al_at(st, 13n))));
+}
+
+/** Lowest GPR bit index set in nonzero 16-bit bitmask `m` starting from `r`. */
+// local
+function xavAmirLowBitReg(m: bigint, r: bigint): bigint {
+  if ((r >= 16n)) {
+    return 0n;
+  } else if ((!((m & 1n) === 0n))) {
+    return r;
+  } else {
+    return xavAmirLowBitReg((m >> 1n), al_wrap((r + 1n)));
+  }
+}
+
+/** Reject any GPR in `mask` carrying R2-03 address provenance (`amask`, `aux.untag`, `cd.adr`) at a transfer to `tgt`. */
+// local
+function xavAmirAdrMaskErr(mask: bigint, adrM: bigint, tgt: unknown, fnName: string, idx: bigint): string {
+  const hit = (mask & adrM);
+  if ((hit === 0n)) {
+    return "";
+  } else {
+    return (fnName + "@" + al_str(idx) + ": address-derived or raw allocation pointer in " + xavRegName(xavAmirLowBitReg(hit, 0n)) + " passed to " + ((tgt === null) ? "<indirect>" : al_str(tgt)));
+  }
+}
+
+/**
  * Intra-procedural argument provenance check for direct `rt_*` calls/jumps, direct user calls/tail-jumps (against the
  * callee's live-on-entry mask) and indirect `call-r`/`jmp-r`. Enforces TC, local-code-label, exact-label,
  * frame-pointer, call-clobbered-dead and raw-in-val-arg rules (with audited exceptions for `rt_alloc_clo`,
@@ -3823,6 +3855,69 @@ export function xavAmirTgClobErr(st: XaiAmirSt, imap: XaiInstVec, rtTbls: unknow
       return "";
     } else {
       return (fnName + "@" + al_str(idx) + ": call-clobbered register " + xavRegName(xavFirstBitLoop(bad, 0n)) + " forwarded through rt_tail_guard to " + (stringp(tgLbl) ? tgLbl : "<dynamic>"));
+    }
+  }
+}
+
+/**
+ * Reject R2-03 address-derived or raw allocation pointers (`amask`, `aux.untag`, `cd.adr`) across interprocedural
+ * transfers (`ret`, direct user calls/tail-jumps, indirect `call-r`/`jmp-r`, and closure/tail-guard dispatchers).
+ */
+export function xavAmirTransferAdrErr(ins: readonly unknown[], op: bigint, st: XaiAmirSt, imap: XaiInstVec, jtl: boolean, rtTbls: unknown, fnName: string, idx: bigint): string {
+  if ((!((op === 21n) ||
+    (op === 9n) ||
+    (op === 59n) ||
+    ((op === 60n) && (!al_truthy(jtl))) ||
+    ((op >= 5n) && (op <= 8n))))) {
+    return "";
+  } else {
+    const adrM = xavAmirTransferAdrMask(st);
+    if (((adrM & 4095n) === 0n)) {
+      return "";
+    } else if ((op === 21n)) {
+      const mvk = (xavCdMv(al_at(st, 13n)) & 7n);
+      const e0 = (
+        al_truthy(xavStrEndsWithP(fnName, "$f64"))
+          ? ""
+          : xavAmirAdrMaskErr(1n, adrM, "<return>", fnName, idx)
+      );
+      if (((!(al_equal(e0, ""))) || (mvk < 2n))) {
+        return e0;
+      } else {
+        return xavAmirAdrMaskErr(xavAmirMvNeedMask(mvk), adrM, "<mv-return>", fnName, idx);
+      }
+    } else if (((op === 59n) || (op === 60n))) {
+      if (al_truthy(fixnump(xavI1(ins)))) {
+        const treg = xavI1(ins);
+        const tb = xavBitm(treg);
+        const elblP = al_bool((!((al_map_get_or(al_at(st, 10n), 37n, 0n) & tb) === 0n)));
+        const am = (xavAmirCloArityMask(imap, al_wrap((idx - 1n)), treg) & (tb ^ -1n));
+        const m = (al_truthy(elblP) ? am : (am | tb));
+        return xavAmirAdrMaskErr(m, adrM, null, fnName, idx);
+      } else {
+        return "";
+      }
+    } else {
+      const tgt = (((op === 5n) || (op === 6n)) ? xavI2(ins) : xavI1(ins));
+      if ((!stringp(tgt))) {
+        return "";
+      } else if ((!(al_truthy(stringEqAt(tgt, 0n, "rt_"))))) {
+        return xavAmirAdrMaskErr(xavAmirUserCalleeMask(tgt, rtTbls), adrM, tgt, fnName, idx);
+      } else if (al_equal(tgt, "rt_call_clo")) {
+        return xavAmirAdrMaskErr((al_truthy(xavAmirStagedCntPosP(st, 6n)) ? 192n : 196n), adrM, tgt, fnName, idx);
+      } else if (al_equal(tgt, "rt_call_clo_vec")) {
+        return xavAmirAdrMaskErr(1220n, adrM, tgt, fnName, idx);
+      } else if (al_equal(tgt, "rt_alloc_clo")) {
+        return xavAmirAdrMaskErr(198n, adrM, tgt, fnName, idx);
+      } else if (al_equal(tgt, "rt_tail_guard_chk")) {
+        return xavAmirAdrMaskErr(2049n, adrM, tgt, fnName, idx);
+      } else if (al_equal(tgt, "rt_tail_guard")) {
+        const tgLbl = xavAmirTgTarget(imap, al_wrap((idx - 1n)), 12n);
+        const m = ((al_equal(tgLbl, "rt_b_apply") || al_equal(tgLbl, "rt_b_funcall")) ? 193n : ((stringp(tgLbl) && (!(al_truthy(stringEqAt(tgLbl, 0n, "rt_"))))) ? (1n | xavAmirUserCalleeMask(tgLbl, rtTbls)) : (1025n | xavAmirCloArityMask(imap, al_wrap((idx - 1n)), 11n))));
+        return xavAmirAdrMaskErr((2049n | (m & 63487n)), adrM, (stringp(tgLbl) ? tgLbl : tgt), fnName, idx);
+      } else {
+        return "";
+      }
     }
   }
 }

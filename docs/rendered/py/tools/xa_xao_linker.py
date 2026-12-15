@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 4 fns, 0 structs | 2 effectful]
+# [Alien pure view (python) | 5 fns, 0 structs | 2 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -8,6 +8,7 @@ class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare sy
 _al_syms = {}
 def sym(s): return _al_syms.setdefault(s, _AlSym(s))
 def al_truthy(x): return x is not None and x is not False  # only nil is false (0, "", [] are true)
+def al_num_eq(a, b): return type(a) is type(b) and type(a) in (int, float) and a == b  # =: strict numeric equality (bool != int, int != float)
 def al_eq(a, b):  # eq: identity (integers by value; bool != int, int != float); returns True or None
     if a is b: return True
     if (a is None or a is False) and (b is None or b is False): return True
@@ -55,6 +56,40 @@ def xal_print_help():
     print(xal_usage_line())
     return print("Debug info (-g/--debug-info, --debug-prefix-map OLD=NEW): supported on x86_64-linux, aarch64-linux (ELF64 with synced PT_LOAD/.bss sh_size, including --acr/--acr-coop), aarch64-apple-darwin, aarch64-apple-ios, aarch64-apple-ios-sim (BSD .a + link plan, or macOS clang + dsymutil <out>.dSYM), and x86_64-pc-windows-msvc (COFF .lib + .win64-link.json); Apple Silicon and Win64 reject --acr/--acr-coop.")
 
+# Reject build-only flags combined with `--self-test` (only `--compiler` is accepted with `--self-test`).
+# local
+def xal_selftest_extra_flag_err(opts: list[Any]) -> str:
+    if al_truthy(al_at(opts, 10)):
+        return "--verify-ir cannot be combined with --self-test"
+    elif (not al_equal(al_at(opts, 0), "")):
+        return "--manifest cannot be combined with --self-test"
+    elif (not al_equal(al_at(opts, 1), "")):
+        return "--out-elf/--out cannot be combined with --self-test"
+    elif (not al_equal(al_at(opts, 3), "")):
+        return "--cache-dir cannot be combined with --self-test"
+    elif (not al_num_eq(al_at(opts, 4), 0)):
+        return "--workers cannot be combined with --self-test"
+    elif (not al_num_eq(al_at(opts, 5), 180224)):
+        return "--bss-size cannot be combined with --self-test"
+    elif al_truthy(al_at(opts, 6)):
+        return "--json cannot be combined with --self-test"
+    elif (not al_equal(al_at(opts, 8), "x86_64-linux")):
+        return "--target cannot be combined with --self-test"
+    elif (not al_equal(al_at(opts, 9), "")):
+        return "typecheck/debug flags cannot be combined with --self-test"
+    elif (not al_equal(al_vec_get_or(opts, 11, ""), "")):
+        return "--fp-contract cannot be combined with --self-test"
+    elif al_truthy(al_vec_get_or(opts, 12, None)):
+        return "-O2 cannot be combined with --self-test"
+    elif (not al_equal(al_vec_get_or(opts, 13, ""), "")):
+        return "--acr/--acr-coop cannot be combined with --self-test"
+    elif (not al_equal(al_vec_get_or(opts, 14, ""), "")):
+        return "--a64-lse/--no-a64-lse cannot be combined with --self-test"
+    elif (not al_equal(al_vec_get_or(opts, 15, ""), "")):
+        return "--a64-dotprod/--no-a64-dotprod cannot be combined with --self-test"
+    else:
+        return ""
+
 # Exported standalone alien-link entrypoint: parse CLI args, run --self-test or incremental manifest build, and print stats.
 # !caps: (!io !fs !exec !actors !try)
 def xa_cli_main() -> int:
@@ -71,8 +106,8 @@ def xa_cli_main() -> int:
         elif al_eq(opts, sym("help")):
             xal_print_help()
             return 0
-        elif (al_truthy(al_at(opts, 7)) and al_truthy(al_at(opts, 10))):
-            print("ERROR: --verify-ir cannot be combined with --self-test")
+        elif (al_truthy(al_at(opts, 7)) and (not al_equal(xal_selftest_extra_flag_err(opts), ""))):
+            print(("ERROR: " + xal_selftest_extra_flag_err(opts)))
             return 1
         elif al_truthy(al_at(opts, 7)):
             stats, serr = xal_run_self_test_all(al_at(opts, 2))

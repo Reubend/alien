@@ -1,7 +1,7 @@
-% [Alien pure view (erlang) | 50 fns, 0 structs | 13 effectful]
-% effects: sys-exec=3
+% [Alien pure view (erlang) | 51 fns, 0 structs | 14 effectful]
+% effects: sys-exec=6
 -module(alien_mod).
--export([xal_emit_rip/5, xal_emit_raw/3, xal_self_test_build_obj2/0, xal_run_self_test_sigs/0, xal_run_self_test_xif/0, xal_run_self_test_t15_records/0, xal_run_self_test_t7_types/0, xal_run_self_test_t7_multi_unit_eff/0, xal_run_self_test_w8_fixes/0, xal_run_self_test_t9a_types/0, xal_run_self_test_t9b_types/0, xal_run_self_test_t9c_types/0, xal_run_self_test_t11_types/0, xal_run_self_test_xif_closure/0, xal_st_uniq_link_checks/0, xal_st_dollar_u_checks/0, xal_st_cap_roundtrip/1, xal_st_cap_link_checks/0, xal_st_cap_link_verdicts/16, xal_mktemp_dir/1, xal_rm_temp_dir/1, xal_rc_expected_defs/2, xal_rc_map_same/3, xal_rc_check_text/2, xal_rc_corpus_path/0, xal_st_reader_parity/0, xal_run_self_test/0, xal_st_defs_bin/2, xal_st_dup_obj/3, xal_run_self_test_t14_tgen/0, xal_st_any_valid_meta_p/1, xal_st_has_p/2, xal_st_t14_lib/0, xal_st_xif_t14_cross_unit/2, xal_st_dbg_parity/0, xal_st_cgroup_workers/0, xal_st_comp_err_order/0]).
+-export([xal_emit_rip/5, xal_emit_raw/3, xal_self_test_build_obj2/0, xal_run_self_test_sigs/0, xal_run_self_test_xif/0, xal_run_self_test_t15_records/0, xal_run_self_test_t7_types/0, xal_run_self_test_t7_multi_unit_eff/0, xal_run_self_test_w8_fixes/0, xal_run_self_test_t9a_types/0, xal_run_self_test_t9b_types/0, xal_run_self_test_t9c_types/0, xal_run_self_test_t11_types/0, xal_run_self_test_xif_closure/0, xal_st_uniq_link_checks/0, xal_st_dollar_u_checks/0, xal_st_cap_roundtrip/1, xal_st_cap_link_checks/0, xal_st_cap_link_verdicts/16, xal_mktemp_dir/1, xal_rm_temp_dir/1, xal_rc_expected_defs/2, xal_rc_map_same/3, xal_rc_check_text/2, xal_rc_corpus_path/0, xal_st_reader_parity/0, xal_run_self_test/0, xal_st_defs_bin/2, xal_st_dup_obj/3, xal_run_self_test_t14_tgen/0, xal_st_any_valid_meta_p/1, xal_st_has_p/2, xal_st_t14_lib/0, xal_st_xif_t14_cross_unit/2, xal_st_dbg_parity/0, xal_st_cgroup_workers/0, xal_st_comp_err_order/0, xal_st_cli_hardening/0]).
 
 %% Self-test helper appending an x86-64 RIP-relative instruction prefix, 4-byte placeholder, and TEXT_REL32 record.
 % -spec xal_emit_rip(xal_strlist(), list(xal_intstrpair()), integer(), string(), string()) -> any().
@@ -1603,7 +1603,7 @@ xal_st_cap_link_verdicts(Q1, Q2m, Q2b, Q2c, Q2cn, Q2c2, Q2k, Q2ck, Qself, Qpic, 
             end
     end.
 
-%% Create a mode-0700 private temporary directory for linker self-tests.
+%% Create a mode-0700 private temporary directory for linker self-tests, validating absolute TMPDIR and passing `--`.
 % !caps: !exec
 % -spec xal_mktemp_dir(string()) -> any().
 xal_mktemp_dir(Pfx) ->
@@ -1611,7 +1611,7 @@ xal_mktemp_dir(Pfx) ->
         [
             "/bin/sh",
             "-c",
-            "PATH=/usr/bin:/bin; d=$(mktemp -d \"${TMPDIR:-/tmp}/${1}.XXXXXX\") && chmod 700 \"$d\" && printf %s \"$d\"",
+            "PATH=/usr/bin:/bin; td=${TMPDIR:-/tmp}; case \"$td\" in /*) ;; *) td=/tmp;; esac; d=$(mktemp -d -- \"${td%/}/${1}.XXXXXX\") && chmod 700 \"$d\" && printf %s \"$d\"",
             "_",
             Pfx
         ],
@@ -2570,6 +2570,41 @@ xal_st_comp_err_order() ->
             false -> case (not (Err4 =:= Want)) of
                 true -> ("comp-err-order self-test (--workers 4): expected " ++ Want ++ ", got " ++ case Err4 of AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2; _ -> "nil" end);
                 false -> nil
+            end
+        end
+    end.
+
+%% Verify CLI hardening: --acr/--acr-coop conflict in both orders, --self-test rejecting build-only flags, and absolute TMPDIR fallback.
+% !caps: (!io !fs !exec !try)
+% -spec xal_st_cli_hardening() -> string() | nil.
+xal_st_cli_hardening() ->
+    {values, O1, E1} = xal_parse_cli(["--acr", "--acr-coop"], xal_default_cli_opts()),
+    {values, O2, E2} = xal_parse_cli(["--acr-coop", "--acr"], xal_default_cli_opts()),
+    Bin = al_car(sys_argv()),
+    RMan = sys_exec([Bin, "--self-test", "--manifest", "/nonexistent"], ""),
+    RO2 = sys_exec([Bin, "--self-test", "-O2"], ""),
+    RTmp = sys_exec(
+        [
+            "/bin/sh",
+            "-c",
+            "TMPDIR=rel_bad_tmpdir; export TMPDIR; PATH=/usr/bin:/bin; td=${TMPDIR:-/tmp}; case \"$td\" in /*) ;; *) td=/tmp;; esac; d=$(mktemp -d -- \"${td%/}/xal_st_tmp.XXXXXX\") && chmod 700 \"$d\" && printf %s \"$d\" && rm -rf -- \"$d\""
+        ],
+        ""
+    ),
+    case ((not (O1 =:= nil orelse O1 =:= [])) orelse (E1 =:= nil orelse E1 =:= [])) of
+        true -> "cli-hardening self-test: --acr --acr-coop was not rejected";
+        false -> case ((not (O2 =:= nil orelse O2 =:= [])) orelse (E2 =:= nil orelse E2 =:= [])) of
+            true -> "cli-hardening self-test: --acr-coop --acr was not rejected";
+            false -> case (al_car(RMan) =:= 0) of
+                true -> "cli-hardening self-test: --self-test --manifest was not rejected";
+                false -> case (al_car(RO2) =:= 0) of
+                    true -> "cli-hardening self-test: --self-test -O2 was not rejected";
+                    false -> case ((not (al_car(RTmp) =:= 0)) orelse
+                        (string_find(al_car(al_cdr(RTmp)), "/tmp/xal_st_tmp.", 0) < 0)) of
+                        true -> "cli-hardening self-test: relative TMPDIR did not fall back to /tmp";
+                        false -> nil
+                    end
+                end
             end
         end
     end.

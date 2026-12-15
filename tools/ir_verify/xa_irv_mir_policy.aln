@@ -1272,6 +1272,29 @@
       ((and (fx>= n 3) (fx= (xav-vk-get vk 2) 2)) (cat fn-name "@" (str idx) ": raw/unboxed value passed in rdx to " tgt))
       (t ""))))
 
+;; Compute non-fpm R2-03 address-provenance bitmask of `st`: fresh allocation pointers (`amask`), untagged heap
+;; pointers (`aux >> 32`), and extra address-derived registers (`cd.adr`).
+(def- xav-amir-transfer-adr-mask ((st xai-amir-st)) -> i64
+  (fxor (fxand (at st 3) 65535)
+    (fxor (fxand (fxshr (at st 8) 32) 65535)
+          (xav-cd-adr (at st 13)))))
+
+;; Lowest GPR bit index set in nonzero 16-bit bitmask `m` starting from `r`.
+(def- xav-amir-low-bit-reg ((m i64) (r i64)) -> i64
+  (cond
+    ((fx>= r 16) 0)
+    ((not (fx= (fxand m 1) 0)) r)
+    (t (xav-amir-low-bit-reg (fxshr m 1) (fx+ r 1)))))
+
+;; Reject any GPR in `mask` carrying R2-03 address provenance (`amask`, `aux.untag`, `cd.adr`) at a transfer to `tgt`.
+(def- xav-amir-adr-mask-err ((mask i64) (adr-m i64) tgt (fn-name str) (idx i64)) -> str
+  (let ((hit (fxand mask adr-m)))
+    (if (fx= hit 0)
+      ""
+      (cat fn-name "@" (str idx) ": address-derived or raw allocation pointer in "
+           (xav-reg-name (xav-amir-low-bit-reg hit 0)) " passed to "
+           (if (null tgt) "<indirect>" (str tgt))))))
+
 ;; Intra-procedural argument provenance check for direct `rt_*` calls/jumps, direct user calls/tail-jumps (against the
 ;; callee's live-on-entry mask) and indirect `call-r`/`jmp-r`. Enforces TC, local-code-label, exact-label,
 ;; frame-pointer, call-clobbered-dead and raw-in-val-arg rules (with audited exceptions for `rt_alloc_clo`,
@@ -1671,6 +1694,53 @@
           ""
           (cat fn-name "@" (str idx) ": call-clobbered register " (xav-reg-name (xav-first-bit-loop bad 0))
                " forwarded through rt_tail_guard to " (if (stringp tg-lbl) tg-lbl "<dynamic>")))))))
+
+;; Reject R2-03 address-derived or raw allocation pointers (`amask`, `aux.untag`, `cd.adr`) across interprocedural
+;; transfers (`ret`, direct user calls/tail-jumps, indirect `call-r`/`jmp-r`, and closure/tail-guard dispatchers).
+(def xav-amir-transfer-adr-err ((ins list) (op i64) (st xai-amir-st) (imap xai-inst-vec) (jtl bool) (rt-tbls any)
+                                (fn-name str) (idx i64)) -> str
+  (if (not (or (fx= op 21) (fx= op 9) (fx= op 59) (and (fx= op 60) (not jtl))
+               (and (fx>= op 5) (fx<= op 8))))
+    ""
+    (let ((adr-m (xav-amir-transfer-adr-mask st)))
+      (cond
+        ((fx= (fxand adr-m 4095) 0) "")
+        ((fx= op 21)
+         (let* ((mvk (fxand (xav-cd-mv (at st 13)) 7))
+                (e0 (if (xav-str-ends-with-p fn-name "$f64") ""
+                      (xav-amir-adr-mask-err 1 adr-m "<return>" fn-name idx))))
+           (if (or (not (equal e0 "")) (fx< mvk 2))
+             e0
+             (xav-amir-adr-mask-err (xav-amir-mv-need-mask mvk) adr-m "<mv-return>" fn-name idx))))
+        ((or (fx= op 59) (fx= op 60))
+         (if (fixnump (xav-i1 ins))
+           (let* ((treg (xav-i1 ins))
+                  (tb (xav-bitm treg))
+                  (elbl-p (not (fx= (fxand (get-or (at st 10) 37 0) tb) 0)))
+                  (am (fxand (xav-amir-clo-arity-mask imap (fx- idx 1) treg) (fxxor tb -1)))
+                  (m (if elbl-p am (fxor am tb))))
+             (xav-amir-adr-mask-err m adr-m nil fn-name idx))
+           ""))
+        (t
+         (let ((tgt (if (or (fx= op 5) (fx= op 6)) (xav-i2 ins) (xav-i1 ins))))
+           (cond
+             ((not (stringp tgt)) "")
+             ((not (string-eq-at tgt 0 "rt_"))
+              (xav-amir-adr-mask-err (xav-amir-user-callee-mask tgt rt-tbls) adr-m tgt fn-name idx))
+             ((equal tgt "rt_call_clo")
+              (xav-amir-adr-mask-err (if (xav-amir-staged-cnt-pos-p st 6) 192 196) adr-m tgt fn-name idx))
+             ((equal tgt "rt_call_clo_vec") (xav-amir-adr-mask-err 1220 adr-m tgt fn-name idx))
+             ((equal tgt "rt_alloc_clo") (xav-amir-adr-mask-err 198 adr-m tgt fn-name idx))
+             ((equal tgt "rt_tail_guard_chk") (xav-amir-adr-mask-err 2049 adr-m tgt fn-name idx))
+             ((equal tgt "rt_tail_guard")
+              (let* ((tg-lbl (xav-amir-tg-target imap (fx- idx 1) 12))
+                     (m (cond
+                          ((or (equal tg-lbl "rt_b_apply") (equal tg-lbl "rt_b_funcall")) 193)
+                          ((and (stringp tg-lbl) (not (string-eq-at tg-lbl 0 "rt_")))
+                           (fxor 1 (xav-amir-user-callee-mask tg-lbl rt-tbls)))
+                          (t (fxor 1025 (xav-amir-clo-arity-mask imap (fx- idx 1) 11))))))
+                (xav-amir-adr-mask-err (fxor 2049 (fxand m 63487)) adr-m (if (stringp tg-lbl) tg-lbl tgt) fn-name idx)))
+             (t ""))))))))
 
 ;;; ---- Section 9d: x86-64 closure CFI provenance and sandbox fuel integrity ----
 ;;; Slots 14..16 of the AIR MIR state (xav-amir-mk-st) carry, per GPR:

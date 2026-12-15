@@ -1,5 +1,5 @@
-// [Alien pure view (rust) | 50 fns, 0 structs | 13 effectful]
-// effects: sys-exec=3
+// [Alien pure view (rust) | 51 fns, 0 structs | 14 effectful]
+// effects: sys-exec=6
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -1464,14 +1464,14 @@ pub fn xal_st_cap_link_verdicts(q1: Val, q2m: Val, q2b: Val, q2c: Val, q2cn: Val
     }
 }
 
-/// Create a mode-0700 private temporary directory for linker self-tests.
+/// Create a mode-0700 private temporary directory for linker self-tests, validating absolute TMPDIR and passing `--`.
 // !caps: !exec
 pub fn xal_mktemp_dir(pfx: String) -> Val {
     let ex = sys_exec(
         vec![
             "/bin/sh",
             "-c",
-            "PATH=/usr/bin:/bin; d=$(mktemp -d \"${TMPDIR:-/tmp}/${1}.XXXXXX\") && chmod 700 \"$d\" && printf %s \"$d\"",
+            "PATH=/usr/bin:/bin; td=${TMPDIR:-/tmp}; case \"$td\" in /*) ;; *) td=/tmp;; esac; d=$(mktemp -d -- \"${td%/}/${1}.XXXXXX\") && chmod 700 \"$d\" && printf %s \"$d\"",
             "_",
             pfx
         ],
@@ -2403,6 +2403,37 @@ pub fn xal_st_comp_err_order() -> Option<String> {
         concat("comp-err-order self-test (--workers 2): expected ", want, ", got ", (if al_truthy(&(err2)) { err2 } else { "nil" }))
     } else if (!(err4 == want)) {
         concat("comp-err-order self-test (--workers 4): expected ", want, ", got ", (if al_truthy(&(err4)) { err4 } else { "nil" }))
+    } else {
+        None
+    }
+}
+
+/// Verify CLI hardening: --acr/--acr-coop conflict in both orders, --self-test rejecting build-only flags, and absolute TMPDIR fallback.
+// !caps: (!io !fs !exec !try)
+pub fn xal_st_cli_hardening() -> Option<String> {
+    let (o1, e1) = xal_parse_cli(vec!["--acr", "--acr-coop"], xal_default_cli_opts());
+    let (o2, e2) = xal_parse_cli(vec!["--acr-coop", "--acr"], xal_default_cli_opts());
+    let bin = head(sys_argv());
+    let r_man = sys_exec(vec![bin, "--self-test", "--manifest", "/nonexistent"], "");
+    let r_o2 = sys_exec(vec![bin, "--self-test", "-O2"], "");
+    let r_tmp = sys_exec(
+        vec![
+            "/bin/sh",
+            "-c",
+            "TMPDIR=rel_bad_tmpdir; export TMPDIR; PATH=/usr/bin:/bin; td=${TMPDIR:-/tmp}; case \"$td\" in /*) ;; *) td=/tmp;; esac; d=$(mktemp -d -- \"${td%/}/xal_st_tmp.XXXXXX\") && chmod 700 \"$d\" && printf %s \"$d\" && rm -rf -- \"$d\""
+        ],
+        ""
+    );
+    if ((!o1.is_none()) || e1.is_none()) {
+        "cli-hardening self-test: --acr --acr-coop was not rejected"
+    } else if ((!o2.is_none()) || e2.is_none()) {
+        "cli-hardening self-test: --acr-coop --acr was not rejected"
+    } else if (head(r_man) == 0) {
+        "cli-hardening self-test: --self-test --manifest was not rejected"
+    } else if (head(r_o2) == 0) {
+        "cli-hardening self-test: --self-test -O2 was not rejected"
+    } else if ((!(head(r_tmp) == 0)) || (string_find(head(tail(r_tmp)), "/tmp/xal_st_tmp.", 0) < 0)) {
+        "cli-hardening self-test: relative TMPDIR did not fall back to /tmp"
     } else {
         None
     }

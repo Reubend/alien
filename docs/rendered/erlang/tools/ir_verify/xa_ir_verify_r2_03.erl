@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 47 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 49 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xav_nilsm_p/2, xav_nilm_put/3, xav_nilsm_put/3, xav_nilsm_clr_range/3, xav_nilsm_clr_slots/2, xav_nfx_clr_mask/2, xav_nfx_merge/2, xav_nilm_step_pop/5, xav_amir_step_nilm/4, xav_amir_fixed_adr_mask/1, xav_amir_nfx_ptr_p/3, xav_amir_adr_store_range/3, xav_amir_adr_store_range_all/3, xav_amir_vk_partial_mr/11, xav_amir_rmw_rslots/9, xav_amir_vk_lea_borrowed_r12/7, xav_air_mir_pos_nilm/0, xav_air_neg_nilm_cases/0, xav_air_neg_nilm_expected/0]).
 
@@ -454,6 +454,23 @@ xav_amir_adr_taint_src_p(R, Rsp, Framed, Amask, Aux, Nfx, Fpm, Cd) ->
         false -> nil
     end.
 
+%% True when any aligned 8-byte stack slot in `[o, end)` may hold an address, pointer, header word, or uninit/clob data
+%% (only slots <= -16 explicitly marked plain non-address raw `t`, `'fx`, or `'nfx-nil` are proven address-free).
+% local
+% -spec xav_amir_adr_span_bad_p(integer(), integer(), xai_rslots_map()) -> boolean().
+xav_amir_adr_span_bad_p(O, End, Rslots) ->
+    case (O >= End) of
+        true -> nil;
+        false -> case (O > -16) of
+            true -> true;
+            false -> Rt = xav_rs_get(Rslots, O),
+            case ((Rt =:= true) orelse (Rt =:= fx) orelse (Rt =:= 'nfx-nil')) of
+                true -> xav_amir_adr_span_bad_p(al_wrap((O + 8)), End, Rslots);
+                false -> true
+            end
+        end
+    end.
+
 %% Update `cd.adr`/`cd.ptr60` for GPR loads (`2`/`38`/`135`/`143`) using at most 6 register arguments and one `rslots` lookup.
 % local
 % -spec xav_amir_adr_cd_load(list(), integer(), xai_amir_st(), integer(), integer()) -> integer().
@@ -490,42 +507,57 @@ xav_amir_adr_cd_load(Ins, Op, St, Cd, Wmask) ->
                 true -> ((Cd band (Clr bxor -1)) bor al_wrap(((Wmask band 65487) bsl 21)));
                 false -> Roff = al_wrap((al_wrap((Be + xav_i3(Ins))) + 8)),
                 Db = (Wmask band 65487),
-                case ((not ((Roff band 7) =:= 0)) orelse ((Roff >= -8) andalso (Roff < 16))) of
+                case ((Roff >= -8) andalso (Roff < 16)) of
                     true -> ((Cd band (Clr bxor -1)) bor al_wrap((Db bsl 21)));
-                    false -> Rt = xav_rs_get(Rslots, Roff),
-                    BadLd = case (Rt =:= adr) of
-                        AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
-                        _ ->
-                            case (Rt =:= clob) of
-                                AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
-                                _ ->
-                                    case (Rt =:= uninit) of
-                                        true ->
-                                            case (not al_truthy(RcFrame)) of
-                                                AlOr_3 when AlOr_3 =/= nil, AlOr_3 =/= false -> AlOr_3;
-                                                _ ->
-                                                    xav_cd_k57_p(Cd)
-                                            end;
-                                        false -> nil
-                                    end
-                            end
-                    end,
-                    IsNfx = case (Op =:= 2) of
-                        true ->
-                            case al_truthy(xav_cd_np60_p(Cd)) of
-                                true ->
-                                    ((Roff =< -16) andalso (Rt =:= nfx));
-                                false -> nil
-                            end;
-                        false -> nil
-                    end,
-                    case al_truthy(BadLd) of
-                        true -> ((Cd band (Clr bxor -1)) bor al_wrap((Db bsl 21)));
-                        false -> case al_truthy(IsNfx) of
-                            true -> ((Cd band (Clr bxor -1)) bor al_wrap((Db bsl 37)));
+                    false -> case (not ((Roff band 7) =:= 0)) of
+                        true -> W_1 = case Op of
+                            38 -> 1;
+                            AlCase_3 when AlCase_3 =:= 143; AlCase_3 =:= 245 -> 2;
+                            AlCase_4 when AlCase_4 =:= 135; AlCase_4 =:= 261 -> 4;
+                            _ -> 8
+                        end,
+                        case al_truthy(xav_amir_adr_span_bad_p(xav_align_down_8(Roff), al_wrap((Roff + W_1)), Rslots)) of
+                            true -> ((Cd band (Clr bxor -1)) bor al_wrap((Db bsl 21)));
                             false -> case ((Cd band Clr) =:= 0) of
                                 true -> Cd;
                                 false -> (Cd band (Clr bxor -1))
+                            end
+                        end;
+                        false -> Rt = xav_rs_get(Rslots, Roff),
+                        BadLd = case (Rt =:= adr) of
+                            AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
+                            _ ->
+                                case (Rt =:= clob) of
+                                    AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
+                                    _ ->
+                                        case (Rt =:= uninit) of
+                                            true ->
+                                                case (not al_truthy(RcFrame)) of
+                                                    AlOr_3 when AlOr_3 =/= nil, AlOr_3 =/= false -> AlOr_3;
+                                                    _ ->
+                                                        xav_cd_k57_p(Cd)
+                                                end;
+                                            false -> nil
+                                        end
+                                end
+                        end,
+                        IsNfx = case (Op =:= 2) of
+                            true ->
+                                case al_truthy(xav_cd_np60_p(Cd)) of
+                                    true ->
+                                        ((Roff =< -16) andalso (Rt =:= nfx));
+                                    false -> nil
+                                end;
+                            false -> nil
+                        end,
+                        case al_truthy(BadLd) of
+                            true -> ((Cd band (Clr bxor -1)) bor al_wrap((Db bsl 21)));
+                            false -> case al_truthy(IsNfx) of
+                                true -> ((Cd band (Clr bxor -1)) bor al_wrap((Db bsl 37)));
+                                false -> case ((Cd band Clr) =:= 0) of
+                                    true -> Cd;
+                                    false -> (Cd band (Clr bxor -1))
+                                end
                             end
                         end
                     end
@@ -680,6 +712,61 @@ xav_amir_adr_cd_pop(Ins, St, Cd) ->
             end
     end.
 
+%% True when `shl d, cnt` (op 34) immediately after `(2 d base disp)` shifts out every byte outside address-free
+%% stack slots (the x64 `v.extract-mem` lane idiom: only bytes `[roff, roff + 8 - cnt/8)` survive in `d`).
+% local
+% -spec xav_amir_adr_lane_clear_p(integer(), integer(), any(), xai_amir_st()) -> boolean().
+xav_amir_adr_lane_clear_p(D, Cnt, PrevIns, St) ->
+    case (not (PrevIns =:= nil orelse PrevIns =:= [])) of
+        true ->
+            case (al_car(PrevIns) =:= 2) of
+                true ->
+                    case (xav_i1(PrevIns) =:= D) of
+                        true ->
+                            case (not (xav_i2(PrevIns) =:= D)) of
+                                true ->
+                                    case al_truthy(fixnump(Cnt)) of
+                                        true ->
+                                            case (Cnt > 0) of
+                                                true ->
+                                                    case (Cnt < 64) of
+                                                        true ->
+                                                            case ((Cnt band 7) =:= 0) of
+                                                                true ->
+                                                                    case al_truthy(xav_flag_pm(al_at(St, 2), 1)) of
+                                                                        true ->
+                                                                            begin
+                                                                                Be = xav_fp_base_ea(xav_i2(PrevIns), al_at(St, 0), true, al_at(St, 10)),
+                                                                                case is_number(Be) of
+                                                                                    true ->
+                                                                                        begin
+                                                                                            Roff = al_wrap((al_wrap((Be + xav_i3(PrevIns))) + 8)),
+                                                                                            Keep = al_wrap((8 - (Cnt bsr 3))),
+                                                                                            ((Roff =< -16) andalso
+                                                                                                (not al_truthy(xav_amir_adr_span_bad_p(xav_align_down_8(Roff), al_wrap((Roff + Keep)), al_at(St, 6)))))
+                                                                                        end;
+                                                                                    false -> nil
+                                                                                end
+                                                                            end;
+                                                                        false -> nil
+                                                                    end;
+                                                                false -> nil
+                                                            end;
+                                                        false -> nil
+                                                    end;
+                                                false -> nil
+                                            end;
+                                        false -> nil
+                                    end;
+                                false -> nil
+                            end;
+                        false -> nil
+                    end;
+                false -> nil
+            end;
+        false -> nil
+    end.
+
 %% Update `cd.adr`/`cd.ptr60` for immediate add/sub/or/xor/shifts and `lea-rm` (`11`/`12`/`14`/`32`/`33`/`34`/`35`/`36`).
 % local
 % -spec xav_amir_adr_cd_add_lea(list(), any(), integer(), xai_amir_st(), integer(), xai_str_set()) -> integer().
@@ -752,7 +839,8 @@ xav_amir_adr_cd_add_lea(Ins, PrevIns, Op, St, Cd, CodeLbls) ->
                     true -> ((Cnt band 63) =:= 0);
                     false -> (Cnt =:= 0)
                 end,
-                SetAdr = case al_truthy(xav_amir_adr_reg_p(D, Amask, Aux, Fpm, Cd)) of
+                LaneClr = case (Op =:= 34) of true -> xav_amir_adr_lane_clear_p(D, Cnt, PrevIns, St); false -> nil end,
+                SetAdr = case ((not al_truthy(LaneClr)) andalso al_truthy(xav_amir_adr_reg_p(D, Amask, Aux, Fpm, Cd))) of
                     true -> al_wrap((Db bsl 21));
                     false -> 0
                 end,

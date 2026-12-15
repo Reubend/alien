@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 136 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 140 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -3551,6 +3551,36 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
+/// Compute non-fpm R2-03 address-provenance bitmask of `st`: fresh allocation pointers (`amask`), untagged heap
+/// pointers (`aux >> 32`), and extra address-derived registers (`cd.adr`).
+// local
+[[nodiscard]] int64_t xav_amir_transfer_adr_mask(XaiAmirSt st) {
+  return ((al_at_c<3>(st) & int64_t{65535}) | ((al_shr(al_at_c<8>(st), int64_t{32}) & int64_t{65535}) | xav_cd_adr(al_at_c<13>(st))));
+}
+
+/// Lowest GPR bit index set in nonzero 16-bit bitmask `m` starting from `r`.
+// local
+[[nodiscard]] int64_t xav_amir_low_bit_reg(int64_t m, int64_t r) {
+  if (r >= int64_t{16}) {
+    return int64_t{0};
+  } else if (!((m & int64_t{1}) == int64_t{0})) {
+    return r;
+  } else {
+    return xav_amir_low_bit_reg(al_shr(m, int64_t{1}), al_fx_add(r, int64_t{1}));
+  }
+}
+
+/// Reject any GPR in `mask` carrying R2-03 address provenance (`amask`, `aux.untag`, `cd.adr`) at a transfer to `tgt`.
+// local
+[[nodiscard]] std::string xav_amir_adr_mask_err(int64_t mask, int64_t adr_m, auto tgt, std::string fn_name, int64_t idx) {
+  const auto hit = (mask & adr_m);
+  if (hit == int64_t{0}) {
+    return "";
+  } else {
+    return al_cat(fn_name, "@", al_str(idx), ": address-derived or raw allocation pointer in ", xav_reg_name(xav_amir_low_bit_reg(hit, int64_t{0})), " passed to ", al_if(al_is_null(tgt), [&]() { return "<indirect>"; }, [&]() { return al_str(tgt); }));
+  }
+}
+
 /// Intra-procedural argument provenance check for direct `rt_*` calls/jumps, direct user calls/tail-jumps (against the
 /// callee's live-on-entry mask) and indirect `call-r`/`jmp-r`. Enforces TC, local-code-label, exact-label,
 /// frame-pointer, call-clobbered-dead and raw-in-val-arg rules (with audited exceptions for `rt_alloc_clo`,
@@ -4454,6 +4484,83 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       return "";
     } else {
       return al_cat(fn_name, "@", al_str(idx), ": call-clobbered register ", xav_reg_name(xav_first_bit_loop(bad, int64_t{0})), " forwarded through rt_tail_guard to ", al_if(al_is_str(tg_lbl), [&]() { return tg_lbl; }, [&]() { return "<dynamic>"; }));
+    }
+  }
+}
+
+/// Reject R2-03 address-derived or raw allocation pointers (`amask`, `aux.untag`, `cd.adr`) across interprocedural
+/// transfers (`ret`, direct user calls/tail-jumps, indirect `call-r`/`jmp-r`, and closure/tail-guard dispatchers).
+[[nodiscard]] std::string xav_amir_transfer_adr_err(std::vector<AlVal> ins, int64_t op, XaiAmirSt st, XaiInstVec imap, bool jtl, AlVal rt_tbls, std::string fn_name, int64_t idx) {
+  if (!((op == int64_t{21}) ||
+    (op == int64_t{9}) ||
+    (op == int64_t{59}) ||
+    ((op == int64_t{60}) && (!jtl)) ||
+    ((op >= int64_t{5}) && (op <= int64_t{8})))) {
+    return "";
+  } else {
+    const auto adr_m = xav_amir_transfer_adr_mask(st);
+    if ((adr_m & int64_t{4095}) == int64_t{0}) {
+      return "";
+    } else if (op == int64_t{21}) {
+      const auto mvk = (xav_cd_mv(al_at_c<13>(st)) & int64_t{7});
+      const auto e0 = al_if(al_truthy(xav_str_ends_with_p(fn_name, "$f64")), [&]() { return ""; }, [&]() { return xav_amir_adr_mask_err(int64_t{1}, adr_m, "<return>", fn_name, idx); });
+      if ((!(al_equal(e0, ""))) || (mvk < int64_t{2})) {
+        return e0;
+      } else {
+        return xav_amir_adr_mask_err(xav_amir_mv_need_mask(mvk), adr_m, "<mv-return>", fn_name, idx);
+      }
+    } else if ((op == int64_t{59}) || (op == int64_t{60})) {
+      if (al_truthy(fixnump(xav_i1(ins)))) {
+        const auto treg = xav_i1(ins);
+        const auto tb = xav_bitm(treg);
+        const auto elbl_p = (!((al_map_get_or(al_at_c<10>(st), int64_t{37}, int64_t{0}) & tb) == int64_t{0}));
+        const auto am = (xav_amir_clo_arity_mask(imap, al_fx_sub(idx, int64_t{1}), treg) & (tb ^ int64_t{-1}));
+        const auto m = al_if(al_truthy(elbl_p), [&]() { return am; }, [&]() { return (am | tb); });
+        return xav_amir_adr_mask_err(m, adr_m, nullptr, fn_name, idx);
+      } else {
+        return "";
+      }
+    } else {
+      const auto tgt = al_if(((op == int64_t{5}) || (op == int64_t{6})), [&]() { return xav_i2(ins); }, [&]() { return xav_i1(ins); });
+      if (!al_is_str(tgt)) {
+        return "";
+      } else if (!(al_string_eq_at(tgt, int64_t{0}, "rt_"))) {
+        return xav_amir_adr_mask_err(xav_amir_user_callee_mask(tgt, rt_tbls), adr_m, tgt, fn_name, idx);
+      } else if (al_equal(tgt, "rt_call_clo")) {
+        return xav_amir_adr_mask_err(
+          (xav_amir_staged_cnt_pos_p(st, int64_t{6}) ? int64_t{192} : int64_t{196}),
+          adr_m,
+          tgt,
+          fn_name,
+          idx
+        );
+      } else if (al_equal(tgt, "rt_call_clo_vec")) {
+        return xav_amir_adr_mask_err(int64_t{1220}, adr_m, tgt, fn_name, idx);
+      } else if (al_equal(tgt, "rt_alloc_clo")) {
+        return xav_amir_adr_mask_err(int64_t{198}, adr_m, tgt, fn_name, idx);
+      } else if (al_equal(tgt, "rt_tail_guard_chk")) {
+        return xav_amir_adr_mask_err(int64_t{2049}, adr_m, tgt, fn_name, idx);
+      } else if (al_equal(tgt, "rt_tail_guard")) {
+        const auto tg_lbl = xav_amir_tg_target(imap, al_fx_sub(idx, int64_t{1}), int64_t{12});
+        const auto m = [&]() -> AlVal {
+          if (al_equal(tg_lbl, "rt_b_apply") || al_equal(tg_lbl, "rt_b_funcall")) {
+            return int64_t{193};
+          } else if (al_is_str(tg_lbl) && (!(al_string_eq_at(tg_lbl, int64_t{0}, "rt_")))) {
+            return (int64_t{1} | xav_amir_user_callee_mask(tg_lbl, rt_tbls));
+          } else {
+            return (int64_t{1025} | xav_amir_clo_arity_mask(imap, al_fx_sub(idx, int64_t{1}), int64_t{11}));
+          }
+        }();
+        return xav_amir_adr_mask_err(
+          (int64_t{2049} | (m & int64_t{63487})),
+          adr_m,
+          al_if(al_is_str(tg_lbl), [&]() { return tg_lbl; }, [&]() { return tgt; }),
+          fn_name,
+          idx
+        );
+      } else {
+        return "";
+      }
     }
   }
 }

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 4 fns, 0 structs | 2 effectful]
+// [Alien pure view (cpp) | 5 fns, 0 structs | 2 effectful]
 
 #include <any>
 #include <cstddef>
@@ -354,6 +354,42 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
   return al_print("Debug info (-g/--debug-info, --debug-prefix-map OLD=NEW): supported on x86_64-linux, aarch64-linux (ELF64 with synced PT_LOAD/.bss sh_size, including --acr/--acr-coop), aarch64-apple-darwin, aarch64-apple-ios, aarch64-apple-ios-sim (BSD .a + link plan, or macOS clang + dsymutil <out>.dSYM), and x86_64-pc-windows-msvc (COFF .lib + .win64-link.json); Apple Silicon and Win64 reject --acr/--acr-coop.");
 }
 
+/// Reject build-only flags combined with `--self-test` (only `--compiler` is accepted with `--self-test`).
+// local
+[[nodiscard]] std::string xal_selftest_extra_flag_err(std::vector<AlVal> opts) {
+  if (al_truthy(al_at_c<10>(opts))) {
+    return "--verify-ir cannot be combined with --self-test";
+  } else if (!(al_equal(al_at_c<0>(opts), ""))) {
+    return "--manifest cannot be combined with --self-test";
+  } else if (!(al_equal(al_at_c<1>(opts), ""))) {
+    return "--out-elf/--out cannot be combined with --self-test";
+  } else if (!(al_equal(al_at_c<3>(opts), ""))) {
+    return "--cache-dir cannot be combined with --self-test";
+  } else if (!(al_at_c<4>(opts) == int64_t{0})) {
+    return "--workers cannot be combined with --self-test";
+  } else if (!(al_at_c<5>(opts) == int64_t{180224})) {
+    return "--bss-size cannot be combined with --self-test";
+  } else if (al_truthy(al_at_c<6>(opts))) {
+    return "--json cannot be combined with --self-test";
+  } else if (!(al_equal(al_at_c<8>(opts), "x86_64-linux"))) {
+    return "--target cannot be combined with --self-test";
+  } else if (!(al_equal(al_at_c<9>(opts), ""))) {
+    return "typecheck/debug flags cannot be combined with --self-test";
+  } else if (!(al_equal(al_vec_get_or(opts, int64_t{11}, ""), ""))) {
+    return "--fp-contract cannot be combined with --self-test";
+  } else if (al_truthy(al_vec_get_or(opts, int64_t{12}, nullptr))) {
+    return "-O2 cannot be combined with --self-test";
+  } else if (!(al_equal(al_vec_get_or(opts, int64_t{13}, ""), ""))) {
+    return "--acr/--acr-coop cannot be combined with --self-test";
+  } else if (!(al_equal(al_vec_get_or(opts, int64_t{14}, ""), ""))) {
+    return "--a64-lse/--no-a64-lse cannot be combined with --self-test";
+  } else if (!(al_equal(al_vec_get_or(opts, int64_t{15}, ""), ""))) {
+    return "--a64-dotprod/--no-a64-dotprod cannot be combined with --self-test";
+  } else {
+    return "";
+  }
+}
+
 /// Exported standalone alien-link entrypoint: parse CLI args, run --self-test or incremental manifest build, and print stats.
 // effects: (!io !fs !exec !actors !try)
 [[nodiscard]] int64_t xa_cli_main() {
@@ -370,8 +406,8 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
     } else if (al_eq(opts, al_sym("help"))) {
       (void)(xal_print_help());
       return int64_t{0};
-    } else if (al_truthy(al_at_c<7>(opts)) && al_truthy(al_at_c<10>(opts))) {
-      (void)(al_print("ERROR: --verify-ir cannot be combined with --self-test"));
+    } else if (al_truthy(al_at_c<7>(opts)) && (!(al_equal(xal_selftest_extra_flag_err(opts), "")))) {
+      (void)(al_print(al_cat("ERROR: ", xal_selftest_extra_flag_err(opts))));
       return int64_t{1};
     } else if (al_truthy(al_at_c<7>(opts))) {
       const auto [stats, serr] = xal_run_self_test_all(al_at_c<2>(opts));

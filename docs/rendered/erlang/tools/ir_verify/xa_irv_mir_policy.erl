@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 136 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 140 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xav_rt_strict_unpriv_p/1, xav_make_rt_tables_opts/1, xav_make_rt_tables_image/0, xav_rt_image_fpx_p/1, xav_rt_allow_priv_isa_p/1, xav_rt_with_allow_priv_isa/1, xav_amir_build_jspan_map/2, xav_ubnd_del_reg/3, xav_ubnd_del_mask/3, xav_ubnd_tighten/4, xav_ubnd_eq_p/4, xav_ubnd_merge/4, xav_ubnd_step_inst/3, xav_ubnd_branch_edge/5, xav_ubnd_mark_edges/5, xav_amir_jtbl_load_site/5, xav_amir_jtbl_bounds_err/6, xav_amir_rt_callable_p/1, xav_amir_rt_strict_unpriv_p/1, xav_amir_clo_strict_unpriv_p/1, xav_amir_strict_cross_unit_lbl_p/2, xav_amir_check_mask_regs/10, xav_amir_vec_scratch_size/1, xav_amir_vec_scratch_err/5, xav_amir_call_prov_err/6, xav_amir_ret_prov_err/3, xav_amir_mv_need_mask/1, xav_amir_bsx_nz_p/2, xav_amir_nz_step/6, xav_amir_nz_step_call/3, xav_nz_guard_edge/6, xav_amir_mark_nz_edges/4, xav_amir_clob_spill_p/5, xav_amir_clob_dead_step/11, xav_amir_clob_slot_err/9, xav_amir_clob_dead_err/7, xav_amir_tg_clob_err/5, xav_cfi_has_p/3, xav_cfa_put/5, xav_cfb_put/6, xav_cfm_get/2, xav_cfm_put/3, xav_cfm_merge/2, xav_cfm_eq_p/2, xav_amir_st_cfie/5, xav_amir_st_cfi/4, xav_cfe_en_p/1, xav_amir_st_cfi_of/2, xav_amir_cfi_join/2, xav_amir_cfi_elig_p/2, xav_amir_cfi_mem_key/3, xav_amir_cfi_load_bits/3, xav_amir_cfi_store_map/3, xav_amir_cfi_regs/9, xav_amir_cfi_call/2, xav_amir_cfi_words/8, xav_amir_cfi_env_step/4, xav_amir_cfi_rt_kind/1, xav_amir_cfi_sink_err/3, xav_amir_clo_guard_info/7, xav_amir_mark_clo_edges/3, xav_amir_cfi_env_err/6, xav_amir_arity_need/1, xav_amir_fuel_tick_err/3, xav_amir_entry_edges_err/1]).
+-export([xav_rt_strict_unpriv_p/1, xav_make_rt_tables_opts/1, xav_make_rt_tables_image/0, xav_rt_image_fpx_p/1, xav_rt_allow_priv_isa_p/1, xav_rt_with_allow_priv_isa/1, xav_amir_build_jspan_map/2, xav_ubnd_del_reg/3, xav_ubnd_del_mask/3, xav_ubnd_tighten/4, xav_ubnd_eq_p/4, xav_ubnd_merge/4, xav_ubnd_step_inst/3, xav_ubnd_branch_edge/5, xav_ubnd_mark_edges/5, xav_amir_jtbl_load_site/5, xav_amir_jtbl_bounds_err/6, xav_amir_rt_callable_p/1, xav_amir_rt_strict_unpriv_p/1, xav_amir_clo_strict_unpriv_p/1, xav_amir_strict_cross_unit_lbl_p/2, xav_amir_check_mask_regs/10, xav_amir_vec_scratch_size/1, xav_amir_vec_scratch_err/5, xav_amir_call_prov_err/6, xav_amir_ret_prov_err/3, xav_amir_mv_need_mask/1, xav_amir_bsx_nz_p/2, xav_amir_nz_step/6, xav_amir_nz_step_call/3, xav_nz_guard_edge/6, xav_amir_mark_nz_edges/4, xav_amir_clob_spill_p/5, xav_amir_clob_dead_step/11, xav_amir_clob_slot_err/9, xav_amir_clob_dead_err/7, xav_amir_tg_clob_err/5, xav_amir_transfer_adr_err/8, xav_cfi_has_p/3, xav_cfa_put/5, xav_cfb_put/6, xav_cfm_get/2, xav_cfm_put/3, xav_cfm_merge/2, xav_cfm_eq_p/2, xav_amir_st_cfie/5, xav_amir_st_cfi/4, xav_cfe_en_p/1, xav_amir_st_cfi_of/2, xav_amir_cfi_join/2, xav_amir_cfi_elig_p/2, xav_amir_cfi_mem_key/3, xav_amir_cfi_load_bits/3, xav_amir_cfi_store_map/3, xav_amir_cfi_regs/9, xav_amir_cfi_call/2, xav_amir_cfi_words/8, xav_amir_cfi_env_step/4, xav_amir_cfi_rt_kind/1, xav_amir_cfi_sink_err/3, xav_amir_clo_guard_info/7, xav_amir_mark_clo_edges/3, xav_amir_cfi_env_err/6, xav_amir_arity_need/1, xav_amir_fuel_tick_err/3, xav_amir_entry_edges_err/1]).
 
 %% Return true when `rt-tbls` carries the 7th-element `--strict-unpriv` policy flag (slot 5 is Wave-10 `mir-nhr`).
 % -spec xav_rt_strict_unpriv_p(any()) -> boolean().
@@ -2689,6 +2689,39 @@ xav_amir_rt_val_arg_err(Tgt, Vk, FnName, Idx) ->
         end
     end.
 
+%% Compute non-fpm R2-03 address-provenance bitmask of `st`: fresh allocation pointers (`amask`), untagged heap
+%% pointers (`aux >> 32`), and extra address-derived registers (`cd.adr`).
+% local
+% -spec xav_amir_transfer_adr_mask(xai_amir_st()) -> integer().
+xav_amir_transfer_adr_mask(St) ->
+    ((al_at(St, 3) band 65535) bor (((al_at(St, 8) bsr 32) band 65535) bor xav_cd_adr(al_at(St, 13)))).
+
+%% Lowest GPR bit index set in nonzero 16-bit bitmask `m` starting from `r`.
+% local
+% -spec xav_amir_low_bit_reg(integer(), integer()) -> integer().
+xav_amir_low_bit_reg(M, R) ->
+    case (R >= 16) of
+        true -> 0;
+        false -> case (not ((M band 1) =:= 0)) of
+            true -> R;
+            false -> xav_amir_low_bit_reg((M bsr 1), al_wrap((R + 1)))
+        end
+    end.
+
+%% Reject any GPR in `mask` carrying R2-03 address provenance (`amask`, `aux.untag`, `cd.adr`) at a transfer to `tgt`.
+% local
+% -spec xav_amir_adr_mask_err(integer(), integer(), any(), string(), integer()) -> string().
+xav_amir_adr_mask_err(Mask, AdrM, Tgt, FnName, Idx) ->
+    Hit = (Mask band AdrM),
+    case (Hit =:= 0) of
+        true -> "";
+        false ->
+            (FnName ++ "@" ++ al_str(Idx) ++ ": address-derived or raw allocation pointer in " ++ xav_reg_name(xav_amir_low_bit_reg(Hit, 0)) ++ " passed to " ++ case (Tgt =:= nil orelse Tgt =:= []) of
+    true -> "<indirect>";
+    false -> al_str(Tgt)
+end)
+    end.
+
 %% Intra-procedural argument provenance check for direct `rt_*` calls/jumps, direct user calls/tail-jumps (against the
 %% callee's live-on-entry mask) and indirect `call-r`/`jmp-r`. Enforces TC, local-code-label, exact-label,
 %% frame-pointer, call-clobbered-dead and raw-in-val-arg rules (with audited exceptions for `rt_alloc_clo`,
@@ -3463,6 +3496,101 @@ xav_amir_tg_clob_err(St, Imap, RtTbls, FnName, Idx) ->
     true -> TgLbl;
     false -> "<dynamic>"
 end)
+            end
+    end.
+
+%% Reject R2-03 address-derived or raw allocation pointers (`amask`, `aux.untag`, `cd.adr`) across interprocedural
+%% transfers (`ret`, direct user calls/tail-jumps, indirect `call-r`/`jmp-r`, and closure/tail-guard dispatchers).
+% -spec xav_amir_transfer_adr_err(list(), integer(), xai_amir_st(), xai_inst_vec(), boolean(), any(), string(), integer()) -> string().
+xav_amir_transfer_adr_err(Ins, Op, St, Imap, Jtl, RtTbls, FnName, Idx) ->
+    case (not ((Op =:= 21) orelse
+        (Op =:= 9) orelse
+        (Op =:= 59) orelse
+        ((Op =:= 60) andalso (not al_truthy(Jtl))) orelse
+        ((Op >= 5) andalso (Op =< 8)))) of
+        true -> "";
+        false ->
+            AdrM = xav_amir_transfer_adr_mask(St),
+            case ((AdrM band 4095) =:= 0) of
+                true -> "";
+                false -> case (Op =:= 21) of
+                    true -> Mvk = (xav_cd_mv(al_at(St, 13)) band 7),
+                    E0 = case al_truthy(xav_str_ends_with_p(FnName, "$f64")) of
+                        true -> "";
+                        false -> xav_amir_adr_mask_err(1, AdrM, "<return>", FnName, Idx)
+                    end,
+                    case ((not (E0 =:= "")) orelse (Mvk < 2)) of
+                        true -> E0;
+                        false -> xav_amir_adr_mask_err(xav_amir_mv_need_mask(Mvk), AdrM, "<mv-return>", FnName, Idx)
+                    end;
+                    false -> case ((Op =:= 59) orelse (Op =:= 60)) of
+                        true -> case al_truthy(fixnump(xav_i1(Ins))) of
+                            true ->
+                                Treg = xav_i1(Ins),
+                                Tb = xav_bitm(Treg),
+                                ElblP = (not ((al_map_get_or(al_at(St, 10), 37, 0) band Tb) =:= 0)),
+                                Am = (xav_amir_clo_arity_mask(Imap, al_wrap((Idx - 1)), Treg) band (Tb bxor -1)),
+                                M = case al_truthy(ElblP) of
+                                    true -> Am;
+                                    false -> (Am bor Tb)
+                                end,
+                                xav_amir_adr_mask_err(M, AdrM, nil, FnName, Idx);
+                            false -> ""
+                        end;
+                        false -> Tgt = case ((Op =:= 5) orelse (Op =:= 6)) of
+                            true -> xav_i2(Ins);
+                            false -> xav_i1(Ins)
+                        end,
+                        case (not is_list(Tgt)) of
+                            true -> "";
+                            false -> case (not al_truthy(string_eq_at(Tgt, 0, "rt_"))) of
+                                true -> xav_amir_adr_mask_err(xav_amir_user_callee_mask(Tgt, RtTbls), AdrM, Tgt, FnName, Idx);
+                                false -> case (Tgt =:= "rt_call_clo") of
+                                    true -> xav_amir_adr_mask_err(
+                                        case al_truthy(xav_amir_staged_cnt_pos_p(St, 6)) of
+                                            true -> 192;
+                                            false -> 196
+                                        end,
+                                        AdrM,
+                                        Tgt,
+                                        FnName,
+                                        Idx
+                                    );
+                                    false -> case (Tgt =:= "rt_call_clo_vec") of
+                                        true -> xav_amir_adr_mask_err(1220, AdrM, Tgt, FnName, Idx);
+                                        false -> case (Tgt =:= "rt_alloc_clo") of
+                                            true -> xav_amir_adr_mask_err(198, AdrM, Tgt, FnName, Idx);
+                                            false -> case (Tgt =:= "rt_tail_guard_chk") of
+                                                true -> xav_amir_adr_mask_err(2049, AdrM, Tgt, FnName, Idx);
+                                                false -> case (Tgt =:= "rt_tail_guard") of
+                                                    true -> TgLbl = xav_amir_tg_target(Imap, al_wrap((Idx - 1)), 12),
+                                                    M_1 = case ((TgLbl =:= "rt_b_apply") orelse (TgLbl =:= "rt_b_funcall")) of
+                                                        true -> 193;
+                                                        false -> case (is_list(TgLbl) andalso (not al_truthy(string_eq_at(TgLbl, 0, "rt_")))) of
+                                                            true -> (1 bor xav_amir_user_callee_mask(TgLbl, RtTbls));
+                                                            false -> (1025 bor xav_amir_clo_arity_mask(Imap, al_wrap((Idx - 1)), 11))
+                                                        end
+                                                    end,
+                                                    xav_amir_adr_mask_err(
+                                                        (2049 bor (M_1 band 63487)),
+                                                        AdrM,
+                                                        case is_list(TgLbl) of
+                                                            true -> TgLbl;
+                                                            false -> Tgt
+                                                        end,
+                                                        FnName,
+                                                        Idx
+                                                    );
+                                                    false -> ""
+                                                end
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
             end
     end.
 

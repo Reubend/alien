@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 136 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 140 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -2782,6 +2782,36 @@ func xavAmirRtValArgErr(tgt string, vk int64, fnName string, idx int64) string {
 	}
 }
 
+// Compute non-fpm R2-03 address-provenance bitmask of `st`: fresh allocation pointers (`amask`), untagged heap
+// pointers (`aux >> 32`), and extra address-derived registers (`cd.adr`).
+// local
+func xavAmirTransferAdrMask(st XaiAmirSt) int64 {
+	return ((alAt(st, 3) & 65535) | ((alShr(alAt(st, 8), 32) & 65535) | xavCdAdr(alAt(st, 13))))
+}
+
+// Lowest GPR bit index set in nonzero 16-bit bitmask `m` starting from `r`.
+// local
+func xavAmirLowBitReg(m int64, r int64) int64 {
+	if (r >= 16) {
+		return 0
+	} else if (!((m & 1) == 0)) {
+		return r
+	} else {
+		return xavAmirLowBitReg(alShr(m, 1), alWrap((r + 1)))
+	}
+}
+
+// Reject any GPR in `mask` carrying R2-03 address provenance (`amask`, `aux.untag`, `cd.adr`) at a transfer to `tgt`.
+// local
+func xavAmirAdrMaskErr(mask int64, adrM int64, tgt any, fnName string, idx int64) string {
+	hit := (mask & adrM)
+	if (hit == 0) {
+		return ""
+	} else {
+		return alCat(fnName, "@", alStr(idx), ": address-derived or raw allocation pointer in ", xavRegName(xavAmirLowBitReg(hit, 0)), " passed to ", func() any { if (tgt == nil) { return "<indirect>" }; return alStr(tgt) }())
+	}
+}
+
 // Intra-procedural argument provenance check for direct `rt_*` calls/jumps, direct user calls/tail-jumps (against the
 // callee's live-on-entry mask) and indirect `call-r`/`jmp-r`. Enforces TC, local-code-label, exact-label,
 // frame-pointer, call-clobbered-dead and raw-in-val-arg rules (with audited exceptions for `rt_alloc_clo`,
@@ -3464,6 +3494,83 @@ func xavAmirTgClobErr(st XaiAmirSt, imap XaiInstVec, rtTbls any, fnName string, 
 			return ""
 		} else {
 			return alCat(fnName, "@", alStr(idx), ": call-clobbered register ", xavRegName(xavFirstBitLoop(bad, 0)), " forwarded through rt_tail_guard to ", func() any { if stringp(tgLbl) { return tgLbl }; return "<dynamic>" }())
+		}
+	}
+}
+
+// Reject R2-03 address-derived or raw allocation pointers (`amask`, `aux.untag`, `cd.adr`) across interprocedural
+// transfers (`ret`, direct user calls/tail-jumps, indirect `call-r`/`jmp-r`, and closure/tail-guard dispatchers).
+func xavAmirTransferAdrErr(ins []any, op int64, st XaiAmirSt, imap XaiInstVec, jtl bool, rtTbls any, fnName string, idx int64) string {
+	if (!((op == 21) ||
+		(op == 9) ||
+		(op == 59) ||
+		((op == 60) && (!alTruthy(jtl))) ||
+		((op >= 5) && (op <= 8)))) {
+		return ""
+	} else {
+		adrM := xavAmirTransferAdrMask(st)
+		if ((adrM & 4095) == 0) {
+			return ""
+		} else if (op == 21) {
+			mvk := (xavCdMv(alAt(st, 13)) & 7)
+			e0 := func() any { if alTruthy(xavStrEndsWithP(fnName, "$f64")) { return "" }; return xavAmirAdrMaskErr(1, adrM, "<return>", fnName, idx) }()
+			if ((!(alEqual(e0, ""))) || (mvk < 2)) {
+				return e0
+			} else {
+				return xavAmirAdrMaskErr(xavAmirMvNeedMask(mvk), adrM, "<mv-return>", fnName, idx)
+			}
+		} else if ((op == 59) || (op == 60)) {
+			if alTruthy(fixnump(xavI1(ins))) {
+				treg := xavI1(ins)
+				tb := xavBitm(treg)
+				elblP := (!((alMapGetOr(alAt(st, 10), 37, 0) & tb) == 0))
+				am := (xavAmirCloArityMask(imap, alWrap((idx - 1)), treg) & (tb ^ -1))
+				m := func() any { if alTruthy(elblP) { return am }; return (am | tb) }()
+				return xavAmirAdrMaskErr(m, adrM, nil, fnName, idx)
+			} else {
+				return ""
+			}
+		} else {
+			tgt := func() any { if ((op == 5) || (op == 6)) { return xavI2(ins) }; return xavI1(ins) }()
+			if (!stringp(tgt)) {
+				return ""
+			} else if (!(alTruthy(stringEqAt(tgt, 0, "rt_")))) {
+				return xavAmirAdrMaskErr(xavAmirUserCalleeMask(tgt, rtTbls), adrM, tgt, fnName, idx)
+			} else if alEqual(tgt, "rt_call_clo") {
+				return xavAmirAdrMaskErr(
+					func() any { if alTruthy(xavAmirStagedCntPosP(st, 6)) { return 192 }; return 196 }(),
+					adrM,
+					tgt,
+					fnName,
+					idx,
+				)
+			} else if alEqual(tgt, "rt_call_clo_vec") {
+				return xavAmirAdrMaskErr(1220, adrM, tgt, fnName, idx)
+			} else if alEqual(tgt, "rt_alloc_clo") {
+				return xavAmirAdrMaskErr(198, adrM, tgt, fnName, idx)
+			} else if alEqual(tgt, "rt_tail_guard_chk") {
+				return xavAmirAdrMaskErr(2049, adrM, tgt, fnName, idx)
+			} else if alEqual(tgt, "rt_tail_guard") {
+				tgLbl := xavAmirTgTarget(imap, alWrap((idx - 1)), 12)
+				m := func() any {
+					if (alEqual(tgLbl, "rt_b_apply") || alEqual(tgLbl, "rt_b_funcall")) {
+						return 193
+					} else if (stringp(tgLbl) && (!(alTruthy(stringEqAt(tgLbl, 0, "rt_"))))) {
+						return (1 | xavAmirUserCalleeMask(tgLbl, rtTbls))
+					} else {
+						return (1025 | xavAmirCloArityMask(imap, alWrap((idx - 1)), 11))
+					}
+				}()
+				return xavAmirAdrMaskErr(
+					(2049 | (m & 63487)),
+					adrM,
+					func() any { if stringp(tgLbl) { return tgLbl }; return tgt }(),
+					fnName,
+					idx,
+				)
+			} else {
+				return ""
+			}
 		}
 	}
 }

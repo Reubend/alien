@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 47 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 49 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -414,6 +414,21 @@ def xav_amir_adr_taint_src_p(r: int, rsp: int, framed: bool, amask: int, aux: in
         else None
     )
 
+# True when any aligned 8-byte stack slot in `[o, end)` may hold an address, pointer, header word, or uninit/clob data
+# (only slots <= -16 explicitly marked plain non-address raw `t`, `'fx`, or `'nfx-nil` are proven address-free).
+# local
+def xav_amir_adr_span_bad_p(o: int, end: int, rslots: XaiRslotsMap) -> bool:
+    if (o >= end):
+        return None
+    elif (o > -16):
+        return True
+    else:
+        rt = xav_rs_get(rslots, o)
+        if (al_eq(rt, True) or al_eq(rt, sym("fx")) or al_eq(rt, sym("nfx-nil"))):
+            return xav_amir_adr_span_bad_p(al_wrap((o + 8)), end, rslots)
+        else:
+            return True
+
 # Update `cd.adr`/`cd.ptr60` for GPR loads (`2`/`38`/`135`/`143`) using at most 6 register arguments and one `rslots` lookup.
 # local
 def xav_amir_adr_cd_load(ins: list[Any], op: int, st: XaiAmirSt, cd: int, wmask: int) -> int:
@@ -444,8 +459,16 @@ def xav_amir_adr_cd_load(ins: list[Any], op: int, st: XaiAmirSt, cd: int, wmask:
     else:
         roff = al_wrap((al_wrap((be + xav_i3(ins))) + 8))
         db = (wmask & 65487)
-        if ((not al_num_eq((roff & 7), 0)) or ((roff >= -8) and (roff < 16))):
+        if ((roff >= -8) and (roff < 16)):
             return ((cd & (clr ^ -1)) | al_wrap((db << 21)))
+        elif (not al_num_eq((roff & 7), 0)):
+            w = (lambda __xar_k: (1 if al_equal(__xar_k, 38) else (2 if al_equal(__xar_k, 143) or al_equal(__xar_k, 245) else (4 if al_equal(__xar_k, 135) or al_equal(__xar_k, 261) else 8))))(op)
+            if al_truthy(xav_amir_adr_span_bad_p(xav_align_down_8(roff), al_wrap((roff + w)), rslots)):
+                return ((cd & (clr ^ -1)) | al_wrap((db << 21)))
+            elif al_num_eq((cd & clr), 0):
+                return cd
+            else:
+                return (cd & (clr ^ -1))
         else:
             rt = xav_rs_get(rslots, roff)
             bad_ld = (
@@ -597,6 +620,64 @@ def xav_amir_adr_cd_pop(ins: list[Any], st: XaiAmirSt, cd: int) -> int:
             else:
                 return (cd & (clr ^ -1))
 
+# True when `shl d, cnt` (op 34) immediately after `(2 d base disp)` shifts out every byte outside address-free
+# stack slots (the x64 `v.extract-mem` lane idiom: only bytes `[roff, roff + 8 - cnt/8)` survive in `d`).
+# local
+def xav_amir_adr_lane_clear_p(d: int, cnt: int, prev_ins, st: XaiAmirSt) -> bool:
+    return (
+        (
+            (
+                (
+                    (
+                        (
+                            (
+                                (
+                                    (
+                                        (
+                                            lambda be:
+                                                (
+                                                    (
+                                                        lambda roff:
+                                                            (
+                                                                lambda keep:
+                                                                    (
+                                                                        al_bool((roff <= -16)) and
+                                                                        al_bool((not al_truthy(xav_amir_adr_span_bad_p(xav_align_down_8(roff), al_wrap((roff + keep)), al_at(st, 6)))))
+                                                                    )
+                                                            )(al_wrap((8 - (cnt >> 3))))
+                                                    )(al_wrap((al_wrap((be + xav_i3(prev_ins))) + 8)))
+                                                    if numberp(be)
+                                                    else None
+                                                )
+                                        )(xav_fp_base_ea(xav_i2(prev_ins), al_at(st, 0), True, al_at(st, 10)))
+                                        if al_truthy(xav_flag_pm(al_at(st, 2), 1))
+                                        else None
+                                    )
+                                    if al_num_eq((cnt & 7), 0)
+                                    else None
+                                )
+                                if (cnt < 64)
+                                else None
+                            )
+                            if (cnt > 0)
+                            else None
+                        )
+                        if al_truthy(fixnump(cnt))
+                        else None
+                    )
+                    if (not al_equal(xav_i2(prev_ins), d))
+                    else None
+                )
+                if al_equal(xav_i1(prev_ins), d)
+                else None
+            )
+            if al_num_eq(head(prev_ins), 2)
+            else None
+        )
+        if (not (prev_ins is None))
+        else None
+    )
+
 # Update `cd.adr`/`cd.ptr60` for immediate add/sub/or/xor/shifts and `lea-rm` (`11`/`12`/`14`/`32`/`33`/`34`/`35`/`36`).
 # local
 def xav_amir_adr_cd_add_lea(ins: list[Any], prev_ins, op: int, st: XaiAmirSt, cd: int, code_lbls: XaiStrSet) -> int:
@@ -661,7 +742,12 @@ def xav_amir_adr_cd_add_lea(ins: list[Any], prev_ins, op: int, st: XaiAmirSt, cd
         else:
             cnt = xav_i2(ins)
             keep_p60 = (al_bool(al_num_eq((cnt & 63), 0)) if al_num_eq(op, 34) else al_bool(al_num_eq(cnt, 0)))
-            set_adr = (al_wrap((db << 21)) if al_truthy(xav_amir_adr_reg_p(d, amask, aux, fpm, cd)) else 0)
+            lane_clr = (xav_amir_adr_lane_clear_p(d, cnt, prev_ins, st) if al_num_eq(op, 34) else None)
+            set_adr = (
+                al_wrap((db << 21))
+                if ((not al_truthy(lane_clr)) and al_truthy(xav_amir_adr_reg_p(d, amask, aux, fpm, cd)))
+                else 0
+            )
             set_p60 = (
                 al_wrap((db << 37))
                 if (al_truthy(keep_p60) and (not al_num_eq((xav_cd_ptr60(cd) & db), 0)))

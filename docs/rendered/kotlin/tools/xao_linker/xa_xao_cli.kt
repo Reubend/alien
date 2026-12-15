@@ -112,16 +112,25 @@ fun xalParseCli(args: XalStrlist, opts: List<Any?>): Any? {
                     }
                 }
                 flag == "--acr" -> {
-                    if (opts.size < 14L) {
-                        return Pair(null, "Internal error: --acr requires a 14-slot options vector")
-                    } else {
-                        return xalParseCli(rem, if (opts[13] == "acr-coop") opts else (opts + (13L to "acr")))
+                    when {
+                        opts.size < 14L -> {
+                            return Pair(null, "Internal error: --acr requires a 14-slot options vector")
+                        }
+                        opts[13] == "acr-coop" -> {
+                            return Pair(null, "CLI error: --acr cannot be combined with --acr-coop")
+                        }
+                        else -> {
+                            return xalParseCli(rem, (opts + (13L to "acr")))
+                        }
                     }
                 }
                 flag == "--acr-coop" -> {
                     when {
                         opts.size < 14L -> {
                             return Pair(null, "Internal error: --acr-coop requires a 14-slot options vector")
+                        }
+                        opts[13] == "acr" -> {
+                            return Pair(null, "CLI error: --acr-coop cannot be combined with --acr")
                         }
                         opts[12] != null -> {
                             return Pair(null, "CLI error: --acr-coop cannot be combined with -O2")
@@ -3878,7 +3887,8 @@ fun xalRunSelfTestAll(comp: String): Any? {
         xalStA64Tests() != null ||
         xalStDbgParity() != null ||
         xalStCgroupWorkers() != null ||
-        xalStCompErrOrder() != null)
+        xalStCompErrOrder() != null ||
+        xalStCliHardening() != null)
     if (xalRcCorpusPath() == null) {
         println("[SKIP] reader-corpus: tests/reader_corpus.aln not found (run from the repo root)")
     }

@@ -487,30 +487,27 @@ export function xavElfEncode(comp: string, td: string, code: readonly unknown[],
 /** @caps (!fs !exec) */
 export function xavElfBindForm(elf: string, form0: unknown, comp: string, td: string): string {
   const ri = (pairp(form0) ? xavMirDumpRootInfo(head(form0)) : null);
-  const form = (
-    pairp(form0)
-      ? [
-        sym("xa-air-mir-dump"),
-        nth(1n, form0),
-        nth(2n, form0),
-        nth(3n, form0),
-        xavMirDumpStripEvFns(nth(4n, form0))
-      ]
-      : form0
-  );
-  if ((pairp(ri) && (xavListLen(form0) === 6n))) {
+  if ((!(pairp(form0) &&
+    pairp(ri) &&
+    al_truthy(xavMirDumpLenOkP(ri, form0)) &&
+    al_equal(nth(0n, ri), "x64")))) {
+    return "ELF binding requires a nonempty x86-64 MIR dump";
+  } else if ((xavListLen(form0) === 6n)) {
     return "rt-air-v1 requires linked-image verification, not packed ELF binding";
   } else if ((head(xavElfPackedLayout(elf)) === 0n)) {
     return "unsupported ELF layout (expected closed packed x86-64 ELF)";
-  } else if ((!(pairp(form0) &&
-    pairp(ri) &&
-    al_truthy(xavMirDumpLenOkP(ri, form0)) &&
-    al_equal(nth(0n, ri), "x64") &&
-    pairp(nth(4n, form0))))) {
+  } else if ((!(pairp(nth(4n, form0))))) {
     return "ELF binding requires a nonempty x86-64 MIR dump";
   } else if ((!(xavMirDumpEvErr(nth(1n, ri), nth(4n, form0)) === null))) {
     return al_str(xavMirDumpEvErr(nth(1n, ri), nth(4n, form0)));
   } else {
+    const form = [
+      sym("xa-air-mir-dump"),
+      nth(1n, form0),
+      nth(2n, form0),
+      nth(3n, form0),
+      xavMirDumpStripEvFns(nth(4n, form0))
+    ];
     const [ok, msg, _af, _mf, _mi] = xavVerifyAirFormRt(form, xavMakeRtTablesOpts(true));
     const dead = (al_truthy(ok) ? xavElfDeadCodeErr(nth(4n, form)) : "");
     if ((!al_truthy(ok))) {

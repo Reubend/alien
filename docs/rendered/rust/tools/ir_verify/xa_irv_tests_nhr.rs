@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 34 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 36 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -1106,7 +1106,7 @@ fn xav_pol_pos_s1_nhr_slot_cases() -> Vec<Val> {
             xav_pol_dump(
                 "xfn_s1p12",
                 0,
-                vec![vec![0, "xfn_s1p12"], vec![18, 3], vec![2, 0, 4, 0], vec![19, 3], vec![21]]
+                vec![vec![0, "xfn_s1p12"], vec![18, 3], vec![2, 1, 4, 0], vec![4, 0, 8], vec![19, 3], vec![21]]
             )
         ]
     ]
@@ -1313,7 +1313,7 @@ fn xav_pol_neg_s1_nhr_dead_cases() -> Vec<Val> {
                     vec![0, 91],
                     vec![142, 4, 0, 8],
                     vec![0, 92],
-                    vec![2, 0, 4, 0],
+                    vec![2, 1, 4, 0],
                     vec![11, 4, 8],
                     vec![21]
                 ]
@@ -1336,7 +1336,7 @@ fn xav_pol_neg_s1_nhr_dead_cases() -> Vec<Val> {
                     vec![0, 91],
                     vec![142, 4, 8, 8],
                     vec![0, 92],
-                    vec![2, 0, 4, 8],
+                    vec![2, 1, 4, 8],
                     vec![11, 4, 16],
                     vec![21]
                 ]
@@ -1678,7 +1678,8 @@ fn xav_pol_pos_s1_nhr_dead_cases() -> Vec<Val> {
                     vec![19, 13],
                     vec![12, 4, 8],
                     vec![142, 4, 0, 8],
-                    vec![2, 0, 4, 0],
+                    vec![2, 1, 4, 0],
+                    vec![4, 0, 8],
                     vec![11, 4, 8],
                     vec![21]
                 ]
@@ -1702,7 +1703,8 @@ fn xav_pol_pos_s1_nhr_dead_cases() -> Vec<Val> {
                     vec![0, 91],
                     vec![142, 4, 0, 16],
                     vec![0, 92],
-                    vec![2, 0, 4, 0],
+                    vec![2, 1, 4, 0],
+                    vec![4, 0, 8],
                     vec![11, 4, 8],
                     vec![21]
                 ]
@@ -1722,7 +1724,7 @@ fn xav_pol_pos_s1_nhr_dead_cases() -> Vec<Val> {
                     vec![4, 0, 0],
                     vec![136, 4, 0, 0],
                     vec![136, 4, 4, 0],
-                    vec![2, 0, 4, 0],
+                    vec![2, 1, 4, 0],
                     vec![11, 4, 8],
                     vec![21]
                 ]
@@ -1741,7 +1743,7 @@ fn xav_pol_pos_s1_nhr_dead_cases() -> Vec<Val> {
                     vec![12, 4, 8],
                     vec![4, 0, 0],
                     vec![39, 4, 0, 0],
-                    vec![38, 0, 4, 0],
+                    vec![38, 1, 4, 0],
                     vec![11, 4, 8],
                     vec![21]
                 ]
@@ -1759,7 +1761,8 @@ fn xav_pol_pos_s1_nhr_dead_cases() -> Vec<Val> {
                     vec![19, 13],
                     vec![12, 4, 16],
                     vec![98, 4, 0, 0],
-                    vec![2, 0, 4, 8],
+                    vec![2, 1, 4, 8],
+                    vec![4, 0, 8],
                     vec![11, 4, 16],
                     vec![21]
                 ]
@@ -1768,7 +1771,15 @@ fn xav_pol_pos_s1_nhr_dead_cases() -> Vec<Val> {
         vec![
             "s1-pos-nhr-teardown-rewritten",
             true,
-            xav_pol_nhr_td_dump("xfn_s1p18", vec![vec![12, 4, 8], vec![3, 4, 0, 7], vec![2, 0, 4, 0], vec![11, 4, 8], vec![19, 5], vec![21]])
+            xav_pol_nhr_td_dump("xfn_s1p18", vec![
+                vec![12, 4, 8],
+                vec![3, 4, 0, 7],
+                vec![2, 1, 4, 0],
+                vec![4, 0, 8],
+                vec![11, 4, 8],
+                vec![19, 5],
+                vec![21]
+            ])
         ],
         vec![
             "s1-pos-nhr-dead-slot-push-pop",
@@ -1785,7 +1796,8 @@ fn xav_pol_pos_s1_nhr_dead_cases() -> Vec<Val> {
                     vec![12, 4, 8],
                     vec![11, 4, 8],
                     vec![18, 7],
-                    vec![19, 0],
+                    vec![19, 1],
+                    vec![4, 0, 8],
                     vec![21]
                 ]
             )
@@ -3905,7 +3917,10 @@ fn xav_pol_neg_t2_rmv_cases() -> Vec<Val> {
             xav_pol_neg_t2_wrs_zgrd_cases(),
             append(
                 xav_t2_neg_r1074_loop_phi_cases(),
-                append(xav_pol_neg_bsx_nz_prespill_cases(), xav_pol_neg_fx_flag_slot_cases())
+                append(
+                    xav_pol_neg_bsx_nz_prespill_cases(),
+                    append(xav_pol_neg_fx_flag_slot_cases(), xav_pol_neg_fxret_adr_cases())
+                )
             )
         )
     ))
@@ -5313,7 +5328,10 @@ fn xav_pol_pos_s1_nhr_fphdr_cases() -> Vec<Val> {
                 xav_pol_pos_t2_wrs_zgrd_cases(),
                 append(
                     xav_t2_pos_r1074_loop_phi_cases(),
-                    append(xav_pol_pos_bsx_nz_prespill_cases(), xav_pol_pos_fx_flag_slot_cases())
+                    append(
+                        xav_pol_pos_bsx_nz_prespill_cases(),
+                        append(xav_pol_pos_fx_flag_slot_cases(), xav_pol_pos_fxret_adr_cases())
+                    )
                 )
             )
         )
@@ -6938,6 +6956,302 @@ fn xav_pol_neg_fx_flag_slot_cases() -> Vec<Val> {
                 ]
             ),
             "R1 violation"
+        ]
+    ]
+}
+
+/// Positive controls for `xav-fxret-step-noncall` (`op 56/57/61/27` fixnum preservation) and R2-03 SIMD lane extraction
+/// (`movdqu` + unaligned high-lane `mov` + `shl 32; sar 32` clearing `cd.adr` on clean raw SIMD spill slots).
+// local
+fn xav_pol_pos_fxret_adr_cases() -> Vec<Val> {
+    vec![
+        vec![
+            "fxret-pos-op56-src-fixnum-and-neg-shl",
+            None,
+            xav_pol_fns_dump(
+                vec![
+                    vec![
+                        "xfn_fxrp1_cal",
+                        0,
+                        32,
+                        true,
+                        vec![vec![0, "xfn_fxrp1_cal"], vec![4, 7, 16], vec![56, 0, 7], vec![61, 0], vec![57, 0], vec![21]]
+                    ],
+                    vec![
+                        "xfn_fxrp1_drv",
+                        1,
+                        80,
+                        true,
+                        vec![
+                            vec![0, "xfn_fxrp1_drv"],
+                            vec![18, 5],
+                            vec![1, 5, 4],
+                            vec![20, 1],
+                            vec![18, 3],
+                            vec![12, 4, 64],
+                            vec![9, "xfn_fxrp1_cal"],
+                            vec![4, 11, 1],
+                            vec![26, 0, 11],
+                            vec![1, 3, 0],
+                            vec![4, 7, 0],
+                            vec![4, 6, 0],
+                            vec![9, "rt_b_cons"],
+                            vec![2, 3, 5, -16],
+                            vec![1, 4, 5],
+                            vec![19, 5],
+                            vec![21]
+                        ]
+                    ]
+                ]
+            )
+        ],
+        vec![
+            "r203-pos-simd-lane-shl-clears-adr",
+            None,
+            xav_pol_dump(
+                "xfn_simdl1",
+                0,
+                vec![
+                    vec![0, "xfn_simdl1"],
+                    vec![18, 5],
+                    vec![1, 5, 4],
+                    vec![20, 0],
+                    vec![12, 4, 40],
+                    vec![168, 0, 0],
+                    vec![98, 5, -40, 0],
+                    vec![2, 11, 5, -28],
+                    vec![34, 11, 32],
+                    vec![36, 11, 32],
+                    vec![28, 11, 11],
+                    vec![34, 11, 3],
+                    vec![1, 0, 11],
+                    vec![1, 4, 5],
+                    vec![19, 5],
+                    vec![21]
+                ]
+            )
+        ]
+    ]
+}
+
+/// Adversarial negative regressions sealing `xav-fxret` soundness bypasses (`jne`/`je` self-fallthrough spoof,
+/// inverted `op 56` `mov-rr32` operand) and interprocedural R2-03 address-provenance leaks across `ret` and `call`.
+// local
+fn xav_pol_neg_fxret_adr_cases() -> Vec<Val> {
+    vec![
+        vec![
+            "fxret-neg-self-fallthrough-jne-spoof",
+            None,
+            xav_pol_fns_dump(
+                vec![
+                    vec![
+                        "xfn_fxrn1_cal",
+                        0,
+                        32,
+                        true,
+                        vec![
+                            vec![0, "xfn_fxrn1_cal"],
+                            vec![1, 0, 7],
+                            vec![13, 0, 7],
+                            vec![5, "ne", 1],
+                            vec![0, 1],
+                            vec![21]
+                        ]
+                    ],
+                    vec![
+                        "xfn_fxrn1_drv",
+                        1,
+                        80,
+                        true,
+                        vec![
+                            vec![0, "xfn_fxrn1_drv"],
+                            vec![18, 5],
+                            vec![1, 5, 4],
+                            vec![20, 1],
+                            vec![18, 3],
+                            vec![12, 4, 64],
+                            vec![4, 7, 7],
+                            vec![9, "xfn_fxrn1_cal"],
+                            vec![4, 11, 1],
+                            vec![26, 0, 11],
+                            vec![1, 3, 0],
+                            vec![4, 7, 0],
+                            vec![4, 6, 0],
+                            vec![9, "rt_b_cons"],
+                            vec![2, 3, 5, -16],
+                            vec![1, 4, 5],
+                            vec![19, 5],
+                            vec![21]
+                        ]
+                    ]
+                ]
+            ),
+            "R1 violation: raw unboxed value in callee-saved GC root reg"
+        ],
+        vec![
+            "fxret-neg-self-fallthrough-je-spoof",
+            None,
+            xav_pol_fns_dump(
+                vec![
+                    vec![
+                        "xfn_fxrn2_cal",
+                        0,
+                        32,
+                        true,
+                        vec![vec![0, "xfn_fxrn2_cal"], vec![1, 0, 7], vec![13, 0, 7], vec![5, "e", 1], vec![0, 1], vec![21]]
+                    ],
+                    vec![
+                        "xfn_fxrn2_drv",
+                        1,
+                        80,
+                        true,
+                        vec![
+                            vec![0, "xfn_fxrn2_drv"],
+                            vec![18, 5],
+                            vec![1, 5, 4],
+                            vec![20, 1],
+                            vec![18, 3],
+                            vec![12, 4, 64],
+                            vec![4, 7, 7],
+                            vec![9, "xfn_fxrn2_cal"],
+                            vec![4, 11, 1],
+                            vec![26, 0, 11],
+                            vec![1, 3, 0],
+                            vec![4, 7, 0],
+                            vec![4, 6, 0],
+                            vec![9, "rt_b_cons"],
+                            vec![2, 3, 5, -16],
+                            vec![1, 4, 5],
+                            vec![19, 5],
+                            vec![21]
+                        ]
+                    ]
+                ]
+            ),
+            "R1 violation: raw unboxed value in callee-saved GC root reg"
+        ],
+        vec![
+            "fxret-neg-op56-movrr32-nonfix-src",
+            None,
+            xav_pol_fns_dump(
+                vec![
+                    vec![
+                        "xfn_fxrn3_cal",
+                        0,
+                        32,
+                        true,
+                        vec![vec![0, "xfn_fxrn3_cal"], vec![4, 0, 0], vec![56, 0, 7], vec![21]]
+                    ],
+                    vec![
+                        "xfn_fxrn3_drv",
+                        1,
+                        80,
+                        true,
+                        vec![
+                            vec![0, "xfn_fxrn3_drv"],
+                            vec![18, 5],
+                            vec![1, 5, 4],
+                            vec![20, 1],
+                            vec![18, 3],
+                            vec![12, 4, 64],
+                            vec![4, 7, 7],
+                            vec![9, "xfn_fxrn3_cal"],
+                            vec![4, 11, 1],
+                            vec![26, 0, 11],
+                            vec![1, 3, 0],
+                            vec![4, 7, 0],
+                            vec![4, 6, 0],
+                            vec![9, "rt_b_cons"],
+                            vec![2, 3, 5, -16],
+                            vec![1, 4, 5],
+                            vec![19, 5],
+                            vec![21]
+                        ]
+                    ]
+                ]
+            ),
+            "R1 violation: raw unboxed value in callee-saved GC root reg"
+        ],
+        vec![
+            "r203-neg-ret-leaks-r12-alloc-ptr",
+            None,
+            xav_pol_dump("xfn_adrn1", 0, vec![vec![0, "xfn_adrn1"], vec![1, 0, 12], vec![21]]),
+            "xfn_adrn1@2: address-derived or raw allocation pointer in rax passed to <return>"
+        ],
+        vec![
+            "r203-neg-ret-leaks-masked-retaddr",
+            None,
+            xav_pol_dump(
+                "xfn_adrn2",
+                0,
+                vec![
+                    vec![0, "xfn_adrn2"],
+                    vec![18, 5],
+                    vec![1, 5, 4],
+                    vec![20, 0],
+                    vec![2, 0, 5, 8],
+                    vec![31, 0, -8],
+                    vec![1, 4, 5],
+                    vec![19, 5],
+                    vec![21]
+                ]
+            ),
+            "xfn_adrn2@8: address-derived or raw allocation pointer in rax passed to <return>"
+        ],
+        vec![
+            "r203-neg-ret-leaks-untag-hdr-ptr",
+            None,
+            xav_pol_dump("xfn_adrn3", 0, vec![vec![0, "xfn_adrn3"], vec![14, 0, 7, -5], vec![21]]),
+            "xfn_adrn3@2: address-derived or raw allocation pointer in rax passed to <return>"
+        ],
+        vec![
+            "r203-neg-call-passes-r12-to-user-fn",
+            None,
+            xav_pol_fns_dump(
+                vec![
+                    vec![
+                        "xfn_adrn4_sink",
+                        1,
+                        80,
+                        true,
+                        vec![
+                            vec![0, "xfn_adrn4_sink"],
+                            vec![18, 5],
+                            vec![1, 5, 4],
+                            vec![20, 1],
+                            vec![18, 3],
+                            vec![12, 4, 64],
+                            vec![1, 3, 7],
+                            vec![4, 7, 0],
+                            vec![4, 6, 0],
+                            vec![9, "rt_b_cons"],
+                            vec![2, 3, 5, -16],
+                            vec![1, 4, 5],
+                            vec![19, 5],
+                            vec![21]
+                        ]
+                    ],
+                    vec![
+                        "xfn_adrn4_drv",
+                        0,
+                        80,
+                        true,
+                        vec![
+                            vec![0, "xfn_adrn4_drv"],
+                            vec![18, 5],
+                            vec![1, 5, 4],
+                            vec![20, 0],
+                            vec![12, 4, 8],
+                            vec![1, 7, 12],
+                            vec![9, "xfn_adrn4_sink"],
+                            vec![1, 4, 5],
+                            vec![19, 5],
+                            vec![21]
+                        ]
+                    ]
+                ]
+            ),
+            "xfn_adrn4_drv@6: address-derived or raw allocation pointer in rdi passed to xfn_adrn4_sink"
         ]
     ]
 }

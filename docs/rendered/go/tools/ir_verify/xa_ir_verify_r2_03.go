@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 47 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 49 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -529,6 +529,24 @@ func xavAmirAdrTaintSrcP(r int64, rsp int64, framed bool, amask int64, aux int64
 		(xavFpmTcProv(fpm, r) == nil))
 }
 
+// True when any aligned 8-byte stack slot in `[o, end)` may hold an address, pointer, header word, or uninit/clob data
+// (only slots <= -16 explicitly marked plain non-address raw `t`, `'fx`, or `'nfx-nil` are proven address-free).
+// local
+func xavAmirAdrSpanBadP(o int64, end int64, rslots XaiRslotsMap) bool {
+	if (o >= end) {
+		return nil
+	} else if (o > -16) {
+		return true
+	} else {
+		rt := xavRsGet(rslots, o)
+		if (alEq(rt, true) || alEq(rt, alSym("fx")) || alEq(rt, alSym("nfx-nil"))) {
+			return xavAmirAdrSpanBadP(alWrap((o + 8)), end, rslots)
+		} else {
+			return true
+		}
+	}
+}
+
 // Update `cd.adr`/`cd.ptr60` for GPR loads (`2`/`38`/`135`/`143`) using at most 6 register arguments and one `rslots` lookup.
 // local
 func xavAmirAdrCdLoad(ins []any, op int64, st XaiAmirSt, cd int64, wmask int64) int64 {
@@ -572,8 +590,29 @@ func xavAmirAdrCdLoad(ins []any, op int64, st XaiAmirSt, cd int64, wmask int64) 
 	} else {
 		roff := alWrap((alWrap((be + xavI3(ins))) + 8))
 		db := (wmask & 65487)
-		if ((!((roff & 7) == 0)) || ((roff >= -8) && (roff < 16))) {
+		if ((roff >= -8) && (roff < 16)) {
 			return ((cd & (clr ^ -1)) | alWrap(alShl(db, 21)))
+		} else if (!((roff & 7) == 0)) {
+			w := func() any {
+				__xar_case_k := op
+				switch __xar_case_k {
+				case 38:
+					return 1
+				case 143, 245:
+					return 2
+				case 135, 261:
+					return 4
+				default:
+					return 8
+				}
+			}()
+			if alTruthy(xavAmirAdrSpanBadP(xavAlignDown8(roff), alWrap((roff + w)), rslots)) {
+				return ((cd & (clr ^ -1)) | alWrap(alShl(db, 21)))
+			} else if ((cd & clr) == 0) {
+				return cd
+			} else {
+				return (cd & (clr ^ -1))
+			}
 		} else {
 			rt := xavRsGet(rslots, roff)
 			badLd := alOr(
@@ -754,6 +793,35 @@ func xavAmirAdrCdPop(ins []any, st XaiAmirSt, cd int64) int64 {
 	}
 }
 
+// True when `shl d, cnt` (op 34) immediately after `(2 d base disp)` shifts out every byte outside address-free
+// stack slots (the x64 `v.extract-mem` lane idiom: only bytes `[roff, roff + 8 - cnt/8)` survive in `d`).
+// local
+func xavAmirAdrLaneClearP(d int64, cnt int64, prevIns any, st XaiAmirSt) bool {
+	return ((!(prevIns == nil)) &&
+		(alHead(prevIns) == 2) &&
+		alEqual(xavI1(prevIns), d) &&
+		(!(alEqual(xavI2(prevIns), d))) &&
+		alTruthy(fixnump(cnt)) &&
+		(cnt > 0) &&
+		(cnt < 64) &&
+		((cnt & 7) == 0) &&
+		alTruthy(xavFlagPm(alAt(st, 2), 1)) &&
+		alTruthy(func() any {
+			be := xavFpBaseEa(xavI2(prevIns), alAt(st, 0), true, alAt(st, 10))
+			return alAnd(
+				numberp(be),
+				func() any {
+					return func() any {
+						roff := alWrap((alWrap((be + xavI3(prevIns))) + 8))
+						keep := alWrap((8 - alShr(cnt, 3)))
+						return ((roff <= -16) &&
+							(!(alTruthy(xavAmirAdrSpanBadP(xavAlignDown8(roff), alWrap((roff + keep)), alAt(st, 6))))))
+					}()
+				},
+			)
+		}()))
+}
+
 // Update `cd.adr`/`cd.ptr60` for immediate add/sub/or/xor/shifts and `lea-rm` (`11`/`12`/`14`/`32`/`33`/`34`/`35`/`36`).
 // local
 func xavAmirAdrCdAddLea(ins []any, prevIns any, op int64, st XaiAmirSt, cd int64, codeLbls XaiStrSet) int64 {
@@ -820,7 +888,8 @@ func xavAmirAdrCdAddLea(ins []any, prevIns any, op int64, st XaiAmirSt, cd int64
 		default:
 			cnt := xavI2(ins)
 			keepP60 := func() any { if (op == 34) { return ((cnt & 63) == 0) }; return (cnt == 0) }()
-			setAdr := func() any { if alTruthy(xavAmirAdrRegP(d, amask, aux, fpm, cd)) { return alWrap(alShl(db, 21)) }; return 0 }()
+			laneClr := alAnd((op == 34), func() any { return xavAmirAdrLaneClearP(d, cnt, prevIns, st) })
+			setAdr := func() any { if ((!alTruthy(laneClr)) && alTruthy(xavAmirAdrRegP(d, amask, aux, fpm, cd))) { return alWrap(alShl(db, 21)) }; return 0 }()
 			setP60 := func() any { if (alTruthy(keepP60) && (!((xavCdPtr60(cd) & db) == 0))) { return alWrap(alShl(db, 37)) }; return 0 }()
 			return (baseCd | (setAdr | setP60))
 		}

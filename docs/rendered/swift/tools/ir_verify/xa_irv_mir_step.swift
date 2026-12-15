@@ -3182,10 +3182,10 @@ private func xavAmirPostStepErr(_ ins: [Any], _ op: Int64, _ st: XaiAmirSt, _ im
         return ""
     } else {
         let se = xavAmirStackReadErr(ins, op, st, imap, idx, rtTbls, fnName)
-        if se == "" {
-            return ""
-        } else {
+        if !(se == "") {
             return fnName + "@" + String(idx) + ": " + se
+        } else {
+            return xavAmirTransferAdrErr(ins, op, st, imap, jtl, rtTbls, fnName, idx)
         }
     }
 }
@@ -4758,9 +4758,17 @@ private func xavFxretStepNoncall(_ ins: [Any], _ fxm: Int64) -> Int64 {
         } else {
             return base
         }
-    case 23, 24, 25:
+    case 23, 25:
         if (xavFxretHasP(fxm, xavI1(ins)) && xavFxretHasP(fxm, xavI2(ins))) {
             return xavFxretSet(base, xavI1(ins))
+        } else {
+            return base
+        }
+    case 24, 27:
+        let d = xavI1(ins)
+        let s = xavI2(ins)
+        if (d == s || (xavFxretHasP(fxm, d) && xavFxretHasP(fxm, s))) {
+            return xavFxretSet(base, d)
         } else {
             return base
         }
@@ -4790,6 +4798,12 @@ private func xavFxretStepNoncall(_ ins: [Any], _ fxm: Int64) -> Int64 {
             return base
         }
     case 56:
+        if xavFxretHasP(fxm, xavI2(ins)) {
+            return xavFxretSet(base, xavI1(ins))
+        } else {
+            return base
+        }
+    case 57, 61:
         if xavFxretHasP(fxm, xavI1(ins)) {
             return xavFxretSet(base, xavI1(ins))
         } else {
@@ -4873,9 +4887,12 @@ private func xavFxretGuardEdge(_ imap: XaiInstVec, _ s: Int64, _ e: Int64, _ l2b
         } else {
             let cc = xavI1(last)
             let tgt = xavI2(last)
+            let tb = l2b[xavLblKey(tgt), default: -1]
             let zfBlk = ({
-                if cc == "e" {
-                    return l2b[xavLblKey(tgt), default: -1]
+                if tb == fall {
+                    return -1
+                } else if cc == "e" {
+                    return tb
                 } else if cc == "ne" {
                     if fall < nb {
                         return fall

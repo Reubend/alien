@@ -1,5 +1,5 @@
-// [Alien pure view (js) | 50 fns, 0 structs | 13 effectful]
-// effects: sys-exec=3
+// [Alien pure view (js) | 51 fns, 0 structs | 14 effectful]
+// effects: sys-exec=6
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1575,14 +1575,14 @@ function xalStCapLinkVerdicts(q1, q2m, q2b, q2c, q2cn, q2c2, q2k, q2ck, qself, q
   }
 }
 
-/** Create a mode-0700 private temporary directory for linker self-tests. */
+/** Create a mode-0700 private temporary directory for linker self-tests, validating absolute TMPDIR and passing `--`. */
 /** @param {string} pfx @caps !exec */
 function xalMktempDir(pfx) {
   const ex = sysExec(
     [
       "/bin/sh",
       "-c",
-      "PATH=/usr/bin:/bin; d=$(mktemp -d \"${TMPDIR:-/tmp}/${1}.XXXXXX\") && chmod 700 \"$d\" && printf %s \"$d\"",
+      "PATH=/usr/bin:/bin; td=${TMPDIR:-/tmp}; case \"$td\" in /*) ;; *) td=/tmp;; esac; d=$(mktemp -d -- \"${td%/}/${1}.XXXXXX\") && chmod 700 \"$d\" && printf %s \"$d\"",
       "_",
       pfx
     ],
@@ -2499,6 +2499,37 @@ function xalStCompErrOrder() {
     return ("comp-err-order self-test (--workers 2): expected " + want + ", got " + (al_truthy(err2) ? err2 : "nil"));
   } else if ((!(al_equal(err4, want)))) {
     return ("comp-err-order self-test (--workers 4): expected " + want + ", got " + (al_truthy(err4) ? err4 : "nil"));
+  } else {
+    return null;
+  }
+}
+
+/** Verify CLI hardening: --acr/--acr-coop conflict in both orders, --self-test rejecting build-only flags, and absolute TMPDIR fallback. */
+/** @caps (!io !fs !exec !try) @returns {(string | null)} */
+function xalStCliHardening() {
+  const [o1, e1] = xalParseCli(["--acr", "--acr-coop"], xalDefaultCliOpts());
+  const [o2, e2] = xalParseCli(["--acr-coop", "--acr"], xalDefaultCliOpts());
+  const bin = head(sysArgv());
+  const rMan = sysExec([bin, "--self-test", "--manifest", "/nonexistent"], "");
+  const rO2 = sysExec([bin, "--self-test", "-O2"], "");
+  const rTmp = sysExec(
+    [
+      "/bin/sh",
+      "-c",
+      "TMPDIR=rel_bad_tmpdir; export TMPDIR; PATH=/usr/bin:/bin; td=${TMPDIR:-/tmp}; case \"$td\" in /*) ;; *) td=/tmp;; esac; d=$(mktemp -d -- \"${td%/}/xal_st_tmp.XXXXXX\") && chmod 700 \"$d\" && printf %s \"$d\" && rm -rf -- \"$d\""
+    ],
+    ""
+  );
+  if (((!(o1 === null)) || (e1 === null))) {
+    return "cli-hardening self-test: --acr --acr-coop was not rejected";
+  } else if (((!(o2 === null)) || (e2 === null))) {
+    return "cli-hardening self-test: --acr-coop --acr was not rejected";
+  } else if ((head(rMan) === 0n)) {
+    return "cli-hardening self-test: --self-test --manifest was not rejected";
+  } else if ((head(rO2) === 0n)) {
+    return "cli-hardening self-test: --self-test -O2 was not rejected";
+  } else if (((!(head(rTmp) === 0n)) || (stringFind(head(tail(rTmp)), "/tmp/xal_st_tmp.", 0n) < 0n))) {
+    return "cli-hardening self-test: relative TMPDIR did not fall back to /tmp";
   } else {
     return null;
   }

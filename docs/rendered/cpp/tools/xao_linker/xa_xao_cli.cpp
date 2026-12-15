@@ -580,15 +580,16 @@ inline int64_t al_sys_mkdir(const std::string&) { return 0; }
     } else if (al_equal(flag, "--acr")) {
       if (al_len(opts) < int64_t{14}) {
         return std::make_tuple(nullptr, "Internal error: --acr requires a 14-slot options vector");
+      } else if (al_equal(al_at_c<13>(opts), "acr-coop")) {
+        return std::make_tuple(nullptr, "CLI error: --acr cannot be combined with --acr-coop");
       } else {
-        return xal_parse_cli(
-          rem,
-          al_if(al_equal(al_at_c<13>(opts), "acr-coop"), [&]() { return opts; }, [&]() { return al_put(opts, int64_t{13}, "acr"); })
-        );
+        return xal_parse_cli(rem, al_put(opts, int64_t{13}, "acr"));
       }
     } else if (al_equal(flag, "--acr-coop")) {
       if (al_len(opts) < int64_t{14}) {
         return std::make_tuple(nullptr, "Internal error: --acr-coop requires a 14-slot options vector");
+      } else if (al_equal(al_at_c<13>(opts), "acr")) {
+        return std::make_tuple(nullptr, "CLI error: --acr-coop cannot be combined with --acr");
       } else if (al_truthy(al_at_c<12>(opts))) {
         return std::make_tuple(nullptr, "CLI error: --acr-coop cannot be combined with -O2");
       } else {
@@ -4931,7 +4932,12 @@ inline int64_t al_sys_mkdir(const std::string&) { return 0; }
                   return al_or(
                     xal_st_dbg_parity(),
                     [&]() -> AlVal {
-                      return al_or(xal_st_cgroup_workers(), [&]() -> AlVal { return xal_st_comp_err_order(); });
+                      return al_or(
+                        xal_st_cgroup_workers(),
+                        [&]() -> AlVal {
+                          return al_or(xal_st_comp_err_order(), [&]() -> AlVal { return xal_st_cli_hardening(); });
+                        }
+                      );
                     }
                   );
                 }

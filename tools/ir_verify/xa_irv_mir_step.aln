@@ -1709,7 +1709,9 @@
       ((not (equal ce "")) (cat fn-name "@" (str idx) ": " ce))
       ((not (fx= (fxand need 8) 0)) "")
       (t (let ((se (xav-amir-stack-read-err ins op st imap idx rt-tbls fn-name)))
-           (if (equal se "") "" (cat fn-name "@" (str idx) ": " se)))))))
+           (if (not (equal se ""))
+             (cat fn-name "@" (str idx) ": " se)
+             (xav-amir-transfer-adr-err ins op st imap jtl rt-tbls fn-name idx)))))))
 
 ;; True when register r still holds a same-block `lea-rip` of a jump table (an `xjtbl_` label).
 (def- xav-amir-jtbl-lrip-p ((lrip list) (r i64)) -> bool
@@ -2667,9 +2669,12 @@
       (163
        (let ((d (xav-i1 ins)) (s (xav-i2 ins)))
          (if (or (equal d s) (and (xav-fxret-has-p fxm d) (xav-fxret-has-p fxm s))) (xav-fxret-set base d) base)))
-      ((23 24 25)
+      ((23 25)
        (if (and (xav-fxret-has-p fxm (xav-i1 ins)) (xav-fxret-has-p fxm (xav-i2 ins)))
          (xav-fxret-set base (xav-i1 ins)) base))
+      ((24 27)
+       (let ((d (xav-i1 ins)) (s (xav-i2 ins)))
+         (if (or (equal d s) (and (xav-fxret-has-p fxm d) (xav-fxret-has-p fxm s))) (xav-fxret-set base d) base)))
       (26
        (if (or (xav-fxret-has-p fxm (xav-i1 ins)) (xav-fxret-has-p fxm (xav-i2 ins)))
          (xav-fxret-set base (xav-i1 ins)) base))
@@ -2683,7 +2688,8 @@
        (let ((sh (xav-i2 ins)))
          (if (or (xav-fxret-has-p fxm (xav-i1 ins)) (and (fixnump sh) (fx>= (fxand sh 63) 3)))
            (xav-fxret-set base (xav-i1 ins)) base)))
-      (56 (if (xav-fxret-has-p fxm (xav-i1 ins)) (xav-fxret-set base (xav-i1 ins)) base))
+      (56 (if (xav-fxret-has-p fxm (xav-i2 ins)) (xav-fxret-set base (xav-i1 ins)) base))
+      ((57 61) (if (xav-fxret-has-p fxm (xav-i1 ins)) (xav-fxret-set base (xav-i1 ins)) base))
       (76
        (if (and (xav-fxret-has-p fxm (xav-i2 ins)) (xav-fxret-has-p fxm (xav-i3 ins)))
          (xav-fxret-set base (xav-i2 ins)) base))
@@ -2735,8 +2741,10 @@
           (values -1 0)
           (let* ((cc (xav-i1 last))
                  (tgt (xav-i2 last))
+                 (tb (get-or l2b (xav-lbl-key tgt) -1))
                  (zf-blk (cond
-                           ((equal cc "e") (get-or l2b (xav-lbl-key tgt) -1))
+                           ((fx= tb fall) -1)
+                           ((equal cc "e") tb)
                            ((equal cc "ne") (if (fx< fall nb) fall -1))
                            (t -1))))
             (if (fx< zf-blk 0)

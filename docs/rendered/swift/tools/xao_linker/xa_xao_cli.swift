@@ -88,12 +88,16 @@ func xalParseCli(_ args: XalStrlist, _ opts: [Any]) -> Any? {
         } else if flag == "--acr" {
             if Int64(opts.count) < 14 {
                 return (nil, "Internal error: --acr requires a 14-slot options vector")
+            } else if opts[13] == "acr-coop" {
+                return (nil, "CLI error: --acr cannot be combined with --acr-coop")
             } else {
-                return xalParseCli(rem, (opts[13] == "acr-coop" ? opts : opts.merging([13: "acr"]) { _, new in new }))
+                return xalParseCli(rem, opts.merging([13: "acr"]) { _, new in new })
             }
         } else if flag == "--acr-coop" {
             if Int64(opts.count) < 14 {
                 return (nil, "Internal error: --acr-coop requires a 14-slot options vector")
+            } else if opts[13] == "acr" {
+                return (nil, "CLI error: --acr-coop cannot be combined with --acr")
             } else if opts[12] != nil {
                 return (nil, "CLI error: --acr-coop cannot be combined with -O2")
             } else {
@@ -3478,7 +3482,8 @@ func xalRunSelfTestAll(_ comp: String) -> Any? {
         xalStA64Tests() != nil ||
         xalStDbgParity() != nil ||
         xalStCgroupWorkers() != nil ||
-        xalStCompErrOrder() != nil)
+        xalStCompErrOrder() != nil ||
+        xalStCliHardening() != nil)
     if xalRcCorpusPath() == nil {
         print("[SKIP] reader-corpus: tests/reader_corpus.aln not found (run from the repo root)")
     }

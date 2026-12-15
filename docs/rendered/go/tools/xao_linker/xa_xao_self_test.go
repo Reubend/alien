@@ -1,5 +1,5 @@
-// [Alien pure view (go) | 50 fns, 0 structs | 13 effectful]
-// effects: sys-exec=3
+// [Alien pure view (go) | 51 fns, 0 structs | 14 effectful]
+// effects: sys-exec=6
 package alien
 
 // Alien semantics helpers used below
@@ -1865,14 +1865,14 @@ func xalStCapLinkVerdicts(q1 any, q2m any, q2b any, q2c any, q2cn any, q2c2 any,
 	}
 }
 
-// Create a mode-0700 private temporary directory for linker self-tests.
+// Create a mode-0700 private temporary directory for linker self-tests, validating absolute TMPDIR and passing `--`.
 // !caps: !exec
 func xalMktempDir(pfx string) (any, any) {
 	ex := sysExec(
 		[]any{
 			"/bin/sh",
 			"-c",
-			"PATH=/usr/bin:/bin; d=$(mktemp -d \"${TMPDIR:-/tmp}/${1}.XXXXXX\") && chmod 700 \"$d\" && printf %s \"$d\"",
+			"PATH=/usr/bin:/bin; td=${TMPDIR:-/tmp}; case \"$td\" in /*) ;; *) td=/tmp;; esac; d=$(mktemp -d -- \"${td%/}/${1}.XXXXXX\") && chmod 700 \"$d\" && printf %s \"$d\"",
 			"_",
 			pfx,
 		},
@@ -2864,6 +2864,37 @@ func xalStCompErrOrder() *string {
 		return alCat("comp-err-order self-test (--workers 2): expected ", want, ", got ", alOr(err2, func() any { return "nil" }))
 	} else if (!(alEqual(err4, want))) {
 		return alCat("comp-err-order self-test (--workers 4): expected ", want, ", got ", alOr(err4, func() any { return "nil" }))
+	} else {
+		return nil
+	}
+}
+
+// Verify CLI hardening: --acr/--acr-coop conflict in both orders, --self-test rejecting build-only flags, and absolute TMPDIR fallback.
+// !caps: (!io !fs !exec !try)
+func xalStCliHardening() *string {
+	o1, e1 := xalParseCli([]any{"--acr", "--acr-coop"}, xalDefaultCliOpts())
+	o2, e2 := xalParseCli([]any{"--acr-coop", "--acr"}, xalDefaultCliOpts())
+	bin := alHead(sysArgv())
+	rMan := sysExec([]any{bin, "--self-test", "--manifest", "/nonexistent"}, "")
+	rO2 := sysExec([]any{bin, "--self-test", "-O2"}, "")
+	rTmp := sysExec(
+		[]any{
+			"/bin/sh",
+			"-c",
+			"TMPDIR=rel_bad_tmpdir; export TMPDIR; PATH=/usr/bin:/bin; td=${TMPDIR:-/tmp}; case \"$td\" in /*) ;; *) td=/tmp;; esac; d=$(mktemp -d -- \"${td%/}/xal_st_tmp.XXXXXX\") && chmod 700 \"$d\" && printf %s \"$d\" && rm -rf -- \"$d\"",
+		},
+		"",
+	)
+	if ((!(o1 == nil)) || (e1 == nil)) {
+		return "cli-hardening self-test: --acr --acr-coop was not rejected"
+	} else if ((!(o2 == nil)) || (e2 == nil)) {
+		return "cli-hardening self-test: --acr-coop --acr was not rejected"
+	} else if (alHead(rMan) == 0) {
+		return "cli-hardening self-test: --self-test --manifest was not rejected"
+	} else if (alHead(rO2) == 0) {
+		return "cli-hardening self-test: --self-test -O2 was not rejected"
+	} else if ((!(alHead(rTmp) == 0)) || (stringFind(alHead(alTail(rTmp)), "/tmp/xal_st_tmp.", 0) < 0)) {
+		return "cli-hardening self-test: relative TMPDIR did not fall back to /tmp"
 	} else {
 		return nil
 	}

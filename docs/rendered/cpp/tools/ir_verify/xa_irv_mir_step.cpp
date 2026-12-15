@@ -4415,10 +4415,10 @@ inline std::string al_read_file(const std::string&) { return {}; }
     return "";
   } else {
     const auto se = xav_amir_stack_read_err(ins, op, st, imap, idx, rt_tbls, fn_name);
-    if (al_equal(se, "")) {
-      return "";
-    } else {
+    if (!(al_equal(se, ""))) {
       return al_cat(fn_name, "@", al_str(idx), ": ", se);
+    } else {
+      return xav_amir_transfer_adr_err(ins, op, st, imap, jtl, rt_tbls, fn_name, idx);
     }
   }
 }
@@ -6384,11 +6384,21 @@ inline std::string al_read_file(const std::string&) { return {}; }
         }
       }
       case int64_t{23}:
-      case int64_t{24}:
       case int64_t{25}:
       {
         if (xav_fxret_has_p(fxm, xav_i1(ins)) && xav_fxret_has_p(fxm, xav_i2(ins))) {
           return xav_fxret_set(base, xav_i1(ins));
+        } else {
+          return base;
+        }
+      }
+      case int64_t{24}:
+      case int64_t{27}:
+      {
+        const auto d = xav_i1(ins);
+        const auto s = xav_i2(ins);
+        if (al_equal(d, s) || (xav_fxret_has_p(fxm, d) && xav_fxret_has_p(fxm, s))) {
+          return xav_fxret_set(base, d);
         } else {
           return base;
         }
@@ -6431,6 +6441,15 @@ inline std::string al_read_file(const std::string&) { return {}; }
         }
       }
       case int64_t{56}:
+      {
+        if (xav_fxret_has_p(fxm, xav_i2(ins))) {
+          return xav_fxret_set(base, xav_i1(ins));
+        } else {
+          return base;
+        }
+      }
+      case int64_t{57}:
+      case int64_t{61}:
       {
         if (xav_fxret_has_p(fxm, xav_i1(ins))) {
           return xav_fxret_set(base, xav_i1(ins));
@@ -6569,9 +6588,12 @@ inline std::string al_read_file(const std::string&) { return {}; }
     } else {
       const auto cc = xav_i1(last);
       const auto tgt = xav_i2(last);
+      const auto tb = al_map_get_or(l2b, xav_lbl_key(tgt), int64_t{-1});
       const auto zf_blk = [&]() -> AlVal {
-        if (al_equal(cc, "e")) {
-          return al_map_get_or(l2b, xav_lbl_key(tgt), int64_t{-1});
+        if (tb == fall) {
+          return int64_t{-1};
+        } else if (al_equal(cc, "e")) {
+          return tb;
         } else if (al_equal(cc, "ne")) {
           if (fall < nb) {
             return fall;

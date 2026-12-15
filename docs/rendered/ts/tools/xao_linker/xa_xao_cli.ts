@@ -148,12 +148,16 @@ export function xalParseCli(args: XalStrlist, opts: readonly unknown[]): unknown
     } else if (al_equal(flag, "--acr")) {
       if ((al_len(opts) < 14n)) {
         return [null, "Internal error: --acr requires a 14-slot options vector"];
+      } else if (al_equal(al_at(opts, 13n), "acr-coop")) {
+        return [null, "CLI error: --acr cannot be combined with --acr-coop"];
       } else {
-        return xalParseCli(rem, (al_equal(al_at(opts, 13n), "acr-coop") ? opts : mapPut(opts, 13n, "acr")));
+        return xalParseCli(rem, mapPut(opts, 13n, "acr"));
       }
     } else if (al_equal(flag, "--acr-coop")) {
       if ((al_len(opts) < 14n)) {
         return [null, "Internal error: --acr-coop requires a 14-slot options vector"];
+      } else if (al_equal(al_at(opts, 13n), "acr")) {
+        return [null, "CLI error: --acr-coop cannot be combined with --acr"];
       } else if (al_truthy(al_at(opts, 12n))) {
         return [null, "CLI error: --acr-coop cannot be combined with -O2"];
       } else {
@@ -3468,7 +3472,10 @@ export function xalRunSelfTestAll(comp: string): unknown {
         xalStCacheChecks(),
         () => al_or(
           xalStA64Tests(),
-          () => al_or(xalStDbgParity(), () => al_or(xalStCgroupWorkers(), () => xalStCompErrOrder()))
+          () => al_or(
+            xalStDbgParity(),
+            () => al_or(xalStCgroupWorkers(), () => al_or(xalStCompErrOrder(), () => xalStCliHardening()))
+          )
         )
       )
     )

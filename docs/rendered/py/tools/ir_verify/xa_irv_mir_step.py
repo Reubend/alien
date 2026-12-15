@@ -2682,10 +2682,10 @@ def xav_amir_post_step_err(ins: list[Any], op: int, st: XaiAmirSt, imap: XaiInst
         return ""
     else:
         se = xav_amir_stack_read_err(ins, op, st, imap, idx, rt_tbls, fn_name)
-        if al_equal(se, ""):
-            return ""
-        else:
+        if (not al_equal(se, "")):
             return (fn_name + "@" + str(idx) + ": " + se)
+        else:
+            return xav_amir_transfer_adr_err(ins, op, st, imap, jtl, rt_tbls, fn_name, idx)
 
 # True when register r still holds a same-block `lea-rip` of a jump table (an `xjtbl_` label).
 # local
@@ -4097,9 +4097,16 @@ def xav_fxret_step_noncall(ins: list[Any], fxm: int) -> int:
             return xav_fxret_set(base, d)
         else:
             return base
-    elif al_equal(__xar_case_k, 23) or al_equal(__xar_case_k, 24) or al_equal(__xar_case_k, 25):
+    elif al_equal(__xar_case_k, 23) or al_equal(__xar_case_k, 25):
         if (al_truthy(xav_fxret_has_p(fxm, xav_i1(ins))) and al_truthy(xav_fxret_has_p(fxm, xav_i2(ins)))):
             return xav_fxret_set(base, xav_i1(ins))
+        else:
+            return base
+    elif al_equal(__xar_case_k, 24) or al_equal(__xar_case_k, 27):
+        d = xav_i1(ins)
+        s = xav_i2(ins)
+        if (al_equal(d, s) or (al_truthy(xav_fxret_has_p(fxm, d)) and al_truthy(xav_fxret_has_p(fxm, s)))):
+            return xav_fxret_set(base, d)
         else:
             return base
     elif al_equal(__xar_case_k, 26):
@@ -4124,6 +4131,11 @@ def xav_fxret_step_noncall(ins: list[Any], fxm: int) -> int:
         else:
             return base
     elif al_equal(__xar_case_k, 56):
+        if al_truthy(xav_fxret_has_p(fxm, xav_i2(ins))):
+            return xav_fxret_set(base, xav_i1(ins))
+        else:
+            return base
+    elif al_equal(__xar_case_k, 57) or al_equal(__xar_case_k, 61):
         if al_truthy(xav_fxret_has_p(fxm, xav_i1(ins))):
             return xav_fxret_set(base, xav_i1(ins))
         else:
@@ -4198,7 +4210,8 @@ def xav_fxret_guard_edge(imap: XaiInstVec, s: int, e: int, l2b: XaiStrIntMap, fa
         else:
             cc = xav_i1(last)
             tgt = xav_i2(last)
-            zf_blk = (al_map_get_or(l2b, xav_lbl_key(tgt), -1) if al_equal(cc, "e") else ((fall if (fall < nb) else -1) if al_equal(cc, "ne") else -1))
+            tb = al_map_get_or(l2b, xav_lbl_key(tgt), -1)
+            zf_blk = (-1 if al_num_eq(tb, fall) else (tb if al_equal(cc, "e") else ((fall if (fall < nb) else -1) if al_equal(cc, "ne") else -1)))
             if (zf_blk < 0):
                 return (-1, 0)
             else:

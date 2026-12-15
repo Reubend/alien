@@ -289,15 +289,16 @@ func xalParseCli(args XalStrlist, opts []any) any {
 		} else if alEqual(flag, "--acr") {
 			if (alLen(opts) < 14) {
 				return alValues(nil, "Internal error: --acr requires a 14-slot options vector")
+			} else if alEqual(alAt(opts, 13), "acr-coop") {
+				return alValues(nil, "CLI error: --acr cannot be combined with --acr-coop")
 			} else {
-				return xalParseCli(
-					rem,
-					func() any { if alEqual(alAt(opts, 13), "acr-coop") { return opts }; return alPut(opts, 13, "acr") }(),
-				)
+				return xalParseCli(rem, alPut(opts, 13, "acr"))
 			}
 		} else if alEqual(flag, "--acr-coop") {
 			if (alLen(opts) < 14) {
 				return alValues(nil, "Internal error: --acr-coop requires a 14-slot options vector")
+			} else if alEqual(alAt(opts, 13), "acr") {
+				return alValues(nil, "CLI error: --acr-coop cannot be combined with --acr")
 			} else if alTruthy(alAt(opts, 12)) {
 				return alValues(nil, "CLI error: --acr-coop cannot be combined with -O2")
 			} else {
@@ -4309,7 +4310,12 @@ func xalRunSelfTestAll(comp string) (any, any) {
 									return alOr(
 										xalStDbgParity(),
 										func() any {
-											return alOr(xalStCgroupWorkers(), func() any { return xalStCompErrOrder() })
+											return alOr(
+												xalStCgroupWorkers(),
+												func() any {
+													return alOr(xalStCompErrOrder(), func() any { return xalStCliHardening() })
+												},
+											)
 										},
 									)
 								},

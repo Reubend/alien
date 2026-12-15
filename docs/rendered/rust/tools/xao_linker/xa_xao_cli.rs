@@ -111,12 +111,16 @@ pub fn xal_parse_cli(args: XalStrlist, opts: Vec<Val>) -> Val {
         } else if (flag == "--acr") {
             if (opts.len() < 14) {
                 (None, "Internal error: --acr requires a 14-slot options vector")
+            } else if (al_at(opts, 13) == "acr-coop") {
+                (None, "CLI error: --acr cannot be combined with --acr-coop")
             } else {
-                xal_parse_cli(rem, (if (al_at(opts, 13) == "acr-coop") { opts } else { map_put(opts, 13, "acr") }))
+                xal_parse_cli(rem, map_put(opts, 13, "acr"))
             }
         } else if (flag == "--acr-coop") {
             if (opts.len() < 14) {
                 (None, "Internal error: --acr-coop requires a 14-slot options vector")
+            } else if (al_at(opts, 13) == "acr") {
+                (None, "CLI error: --acr-coop cannot be combined with --acr")
             } else if al_truthy(&(al_at(opts, 12))) {
                 (None, "CLI error: --acr-coop cannot be combined with -O2")
             } else {
@@ -3497,7 +3501,10 @@ pub fn xal_run_self_test_all(comp: String) -> Val {
                 xal_st_cache_checks(),
                 || al_or(
                     xal_st_a64_tests(),
-                    || al_or(xal_st_dbg_parity(), || al_or(xal_st_cgroup_workers(), || xal_st_comp_err_order()))
+                    || al_or(
+                        xal_st_dbg_parity(),
+                        || al_or(xal_st_cgroup_workers(), || al_or(xal_st_comp_err_order(), || xal_st_cli_hardening()))
+                    )
                 )
             )
         )

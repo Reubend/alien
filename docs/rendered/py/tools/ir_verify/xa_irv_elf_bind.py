@@ -423,30 +423,27 @@ def xav_elf_encode(comp: str, td: str, code: list[Any], data: list[Any], out: st
 # !caps: (!fs !exec)
 def xav_elf_bind_form(elf: str, form0, comp: str, td: str) -> str:
     ri = (xav_mir_dump_root_info(head(form0)) if pairp(form0) else None)
-    form = (
-        [
+    if (not (pairp(form0) and
+        pairp(ri) and
+        al_truthy(xav_mir_dump_len_ok_p(ri, form0)) and
+        al_equal(nth(0, ri), "x64"))):
+        return "ELF binding requires a nonempty x86-64 MIR dump"
+    elif al_num_eq(xav_list_len(form0), 6):
+        return "rt-air-v1 requires linked-image verification, not packed ELF binding"
+    elif al_num_eq(head(xav_elf_packed_layout(elf)), 0):
+        return "unsupported ELF layout (expected closed packed x86-64 ELF)"
+    elif (not pairp(nth(4, form0))):
+        return "ELF binding requires a nonempty x86-64 MIR dump"
+    elif (not (xav_mir_dump_ev_err(nth(1, ri), nth(4, form0)) is None)):
+        return str(xav_mir_dump_ev_err(nth(1, ri), nth(4, form0)))
+    else:
+        form = [
             sym("xa-air-mir-dump"),
             nth(1, form0),
             nth(2, form0),
             nth(3, form0),
             xav_mir_dump_strip_ev_fns(nth(4, form0))
         ]
-        if pairp(form0)
-        else form0
-    )
-    if (pairp(ri) and al_num_eq(xav_list_len(form0), 6)):
-        return "rt-air-v1 requires linked-image verification, not packed ELF binding"
-    elif al_num_eq(head(xav_elf_packed_layout(elf)), 0):
-        return "unsupported ELF layout (expected closed packed x86-64 ELF)"
-    elif (not (pairp(form0) and
-        pairp(ri) and
-        al_truthy(xav_mir_dump_len_ok_p(ri, form0)) and
-        al_equal(nth(0, ri), "x64") and
-        pairp(nth(4, form0)))):
-        return "ELF binding requires a nonempty x86-64 MIR dump"
-    elif (not (xav_mir_dump_ev_err(nth(1, ri), nth(4, form0)) is None)):
-        return str(xav_mir_dump_ev_err(nth(1, ri), nth(4, form0)))
-    else:
         ok, msg, _af, _mf, _mi = xav_verify_air_form_rt(form, xav_make_rt_tables_opts(True))
         dead = (xav_elf_dead_code_err(nth(4, form)) if al_truthy(ok) else "")
         if (not al_truthy(ok)):

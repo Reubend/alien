@@ -372,37 +372,30 @@ fun xavElfEncode(comp: String, td: String, code: List<Any?>, data: List<Any?>, o
 // !caps: (!fs !exec)
 fun xavElfBindForm(elf: String, form0: Any?, comp: String, td: String): String {
     val ri = if (pairp(form0)) xavMirDumpRootInfo(form0.first) else null
-    val form = run {
-        if (pairp(form0)) {
-            listOf(
-                "xa-air-mir-dump",
-                nth(1L, form0),
-                nth(2L, form0),
-                nth(3L, form0),
-                xavMirDumpStripEvFns(nth(4L, form0))
-            )
-        } else {
-            form0
-        }
-    }
     when {
-        (pairp(ri) && xavListLen(form0) == 6L) -> {
+        !(pairp(form0) && pairp(ri) && (xavMirDumpLenOkP(ri, form0)) != null && nth(0L, ri) == "x64") -> {
+            return "ELF binding requires a nonempty x86-64 MIR dump"
+        }
+        xavListLen(form0) == 6L -> {
             return "rt-air-v1 requires linked-image verification, not packed ELF binding"
         }
         xavElfPackedLayout(elf).first == 0L -> {
             return "unsupported ELF layout (expected closed packed x86-64 ELF)"
         }
-        !(pairp(form0) &&
-            pairp(ri) &&
-            (xavMirDumpLenOkP(ri, form0)) != null &&
-            nth(0L, ri) == "x64" &&
-            pairp(nth(4L, form0))) -> {
+        !(pairp(nth(4L, form0))) -> {
             return "ELF binding requires a nonempty x86-64 MIR dump"
         }
         (xavMirDumpEvErr(nth(1L, ri), nth(4L, form0))) != null -> {
             return (xavMirDumpEvErr(nth(1L, ri), nth(4L, form0))).toString()
         }
         else -> {
+            val form = listOf(
+                "xa-air-mir-dump",
+                nth(1L, form0),
+                nth(2L, form0),
+                nth(3L, form0),
+                xavMirDumpStripEvFns(nth(4L, form0))
+            )
             val (ok, msg, _af, _mf, _mi) = xavVerifyAirFormRt(form, xavMakeRtTablesOpts(true))
             val dead = if (ok != null) xavElfDeadCodeErr(nth(4L, form)) else ""
             when {

@@ -839,32 +839,27 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
 // effects: (!fs !exec)
 [[nodiscard]] std::string xav_elf_bind_form(std::string elf, auto form0, std::string comp, std::string td) {
   const auto ri = al_if(al_is_pair(form0), [&]() { return xav_mir_dump_root_info(al_head(form0)); }, [&]() { return nullptr; });
-  const auto form = [&]() -> AlVal {
-    if (al_is_pair(form0)) {
-      return al_list(
-        al_sym("xa-air-mir-dump"),
-        al_nth(int64_t{1}, form0),
-        al_nth(int64_t{2}, form0),
-        al_nth(int64_t{3}, form0),
-        xav_mir_dump_strip_ev_fns(al_nth(int64_t{4}, form0))
-      );
-    } else {
-      return form0;
-    }
-  }();
-  if (al_is_pair(ri) && (xav_list_len(form0) == int64_t{6})) {
+  if (!(al_is_pair(form0) &&
+    al_is_pair(ri) &&
+    al_truthy(xav_mir_dump_len_ok_p(ri, form0)) &&
+    al_equal(al_nth(int64_t{0}, ri), "x64"))) {
+    return "ELF binding requires a nonempty x86-64 MIR dump";
+  } else if (xav_list_len(form0) == int64_t{6}) {
     return "rt-air-v1 requires linked-image verification, not packed ELF binding";
   } else if (al_head(xav_elf_packed_layout(elf)) == int64_t{0}) {
     return "unsupported ELF layout (expected closed packed x86-64 ELF)";
-  } else if (!(al_is_pair(form0) &&
-    al_is_pair(ri) &&
-    al_truthy(xav_mir_dump_len_ok_p(ri, form0)) &&
-    al_equal(al_nth(int64_t{0}, ri), "x64") &&
-    al_is_pair(al_nth(int64_t{4}, form0)))) {
+  } else if (!(al_is_pair(al_nth(int64_t{4}, form0)))) {
     return "ELF binding requires a nonempty x86-64 MIR dump";
   } else if (!(al_is_null(xav_mir_dump_ev_err(al_nth(int64_t{1}, ri), al_nth(int64_t{4}, form0))))) {
     return al_str(xav_mir_dump_ev_err(al_nth(int64_t{1}, ri), al_nth(int64_t{4}, form0)));
   } else {
+    const auto form = al_list(
+      al_sym("xa-air-mir-dump"),
+      al_nth(int64_t{1}, form0),
+      al_nth(int64_t{2}, form0),
+      al_nth(int64_t{3}, form0),
+      xav_mir_dump_strip_ev_fns(al_nth(int64_t{4}, form0))
+    );
     const auto [ok, msg, _af, _mf, _mi] = xav_verify_air_form_rt(form, xav_make_rt_tables_opts(true));
     const auto dead = al_if(al_truthy(ok), [&]() { return xav_elf_dead_code_err(al_nth(int64_t{4}, form)); }, [&]() { return ""; });
     if (!al_truthy(ok)) {

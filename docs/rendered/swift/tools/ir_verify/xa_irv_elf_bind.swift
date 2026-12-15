@@ -344,32 +344,24 @@ func xavElfEncode(_ comp: String, _ td: String, _ code: [Any], _ data: [Any], _ 
 // !caps: (!fs !exec)
 func xavElfBindForm(_ elf: String, _ form0: Any?, _ comp: String, _ td: String) -> String {
     let ri = (pairp(form0) ? xavMirDumpRootInfo(form0.0) : nil)
-    let form = ({
-        if pairp(form0) {
-            return [
-                "xa-air-mir-dump",
-                nth(1, form0),
-                nth(2, form0),
-                nth(3, form0),
-                xavMirDumpStripEvFns(nth(4, form0))
-            ]
-        } else {
-            return form0
-        }
-    }())
-    if (pairp(ri) && xavListLen(form0) == 6) {
+    if !(pairp(form0) && pairp(ri) && (xavMirDumpLenOkP(ri, form0)) != nil && nth(0, ri) == "x64") {
+        return "ELF binding requires a nonempty x86-64 MIR dump"
+    } else if xavListLen(form0) == 6 {
         return "rt-air-v1 requires linked-image verification, not packed ELF binding"
     } else if xavElfPackedLayout(elf).0 == 0 {
         return "unsupported ELF layout (expected closed packed x86-64 ELF)"
-    } else if !(pairp(form0) &&
-        pairp(ri) &&
-        (xavMirDumpLenOkP(ri, form0)) != nil &&
-        nth(0, ri) == "x64" &&
-        pairp(nth(4, form0))) {
+    } else if !(pairp(nth(4, form0))) {
         return "ELF binding requires a nonempty x86-64 MIR dump"
     } else if (xavMirDumpEvErr(nth(1, ri), nth(4, form0))) != nil {
         return String(xavMirDumpEvErr(nth(1, ri), nth(4, form0)))
     } else {
+        let form = [
+            "xa-air-mir-dump",
+            nth(1, form0),
+            nth(2, form0),
+            nth(3, form0),
+            xavMirDumpStripEvFns(nth(4, form0))
+        ]
         let (ok, msg, _af, _mf, _mi) = xavVerifyAirFormRt(form, xavMakeRtTablesOpts(true))
         let dead = (ok != nil ? xavElfDeadCodeErr(nth(4, form)) : "")
         if !(ok != nil) {

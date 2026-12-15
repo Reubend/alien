@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 34 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 36 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -993,7 +993,7 @@ def xav_pol_pos_s1_nhr_slot_cases() -> list[Any]:
         [
             "s1-pos-nhr-compact-reads-own-push-slot",
             True,
-            xav_pol_dump("xfn_s1p12", 0, [[0, "xfn_s1p12"], [18, 3], [2, 0, 4, 0], [19, 3], [21]])
+            xav_pol_dump("xfn_s1p12", 0, [[0, "xfn_s1p12"], [18, 3], [2, 1, 4, 0], [4, 0, 8], [19, 3], [21]])
         ]
     ]
 
@@ -1145,7 +1145,7 @@ def xav_pol_neg_s1_nhr_dead_cases() -> list[Any]:
                     [0, 91],
                     [142, 4, 0, 8],
                     [0, 92],
-                    [2, 0, 4, 0],
+                    [2, 1, 4, 0],
                     [11, 4, 8],
                     [21]
                 ]
@@ -1168,7 +1168,7 @@ def xav_pol_neg_s1_nhr_dead_cases() -> list[Any]:
                     [0, 91],
                     [142, 4, 8, 8],
                     [0, 92],
-                    [2, 0, 4, 8],
+                    [2, 1, 4, 8],
                     [11, 4, 16],
                     [21]
                 ]
@@ -1445,7 +1445,17 @@ def xav_pol_pos_s1_nhr_dead_cases() -> list[Any]:
             xav_pol_dump(
                 "xfn_s1p13",
                 0,
-                [[0, "xfn_s1p13"], [18, 13], [19, 13], [12, 4, 8], [142, 4, 0, 8], [2, 0, 4, 0], [11, 4, 8], [21]]
+                [
+                    [0, "xfn_s1p13"],
+                    [18, 13],
+                    [19, 13],
+                    [12, 4, 8],
+                    [142, 4, 0, 8],
+                    [2, 1, 4, 0],
+                    [4, 0, 8],
+                    [11, 4, 8],
+                    [21]
+                ]
             )
         ],
         [
@@ -1466,7 +1476,8 @@ def xav_pol_pos_s1_nhr_dead_cases() -> list[Any]:
                     [0, 91],
                     [142, 4, 0, 16],
                     [0, 92],
-                    [2, 0, 4, 0],
+                    [2, 1, 4, 0],
+                    [4, 0, 8],
                     [11, 4, 8],
                     [21]
                 ]
@@ -1486,7 +1497,7 @@ def xav_pol_pos_s1_nhr_dead_cases() -> list[Any]:
                     [4, 0, 0],
                     [136, 4, 0, 0],
                     [136, 4, 4, 0],
-                    [2, 0, 4, 0],
+                    [2, 1, 4, 0],
                     [11, 4, 8],
                     [21]
                 ]
@@ -1505,7 +1516,7 @@ def xav_pol_pos_s1_nhr_dead_cases() -> list[Any]:
                     [12, 4, 8],
                     [4, 0, 0],
                     [39, 4, 0, 0],
-                    [38, 0, 4, 0],
+                    [38, 1, 4, 0],
                     [11, 4, 8],
                     [21]
                 ]
@@ -1517,13 +1528,23 @@ def xav_pol_pos_s1_nhr_dead_cases() -> list[Any]:
             xav_pol_dump(
                 "xfn_s1p17",
                 0,
-                [[0, "xfn_s1p17"], [18, 13], [19, 13], [12, 4, 16], [98, 4, 0, 0], [2, 0, 4, 8], [11, 4, 16], [21]]
+                [
+                    [0, "xfn_s1p17"],
+                    [18, 13],
+                    [19, 13],
+                    [12, 4, 16],
+                    [98, 4, 0, 0],
+                    [2, 1, 4, 8],
+                    [4, 0, 8],
+                    [11, 4, 16],
+                    [21]
+                ]
             )
         ],
         [
             "s1-pos-nhr-teardown-rewritten",
             True,
-            xav_pol_nhr_td_dump("xfn_s1p18", [[12, 4, 8], [3, 4, 0, 7], [2, 0, 4, 0], [11, 4, 8], [19, 5], [21]])
+            xav_pol_nhr_td_dump("xfn_s1p18", [[12, 4, 8], [3, 4, 0, 7], [2, 1, 4, 0], [4, 0, 8], [11, 4, 8], [19, 5], [21]])
         ],
         [
             "s1-pos-nhr-dead-slot-push-pop",
@@ -1540,7 +1561,8 @@ def xav_pol_pos_s1_nhr_dead_cases() -> list[Any]:
                     [12, 4, 8],
                     [11, 4, 8],
                     [18, 7],
-                    [19, 0],
+                    [19, 1],
+                    [4, 0, 8],
                     [21]
                 ]
             )
@@ -3514,7 +3536,10 @@ def xav_pol_neg_t2_rmv_cases() -> list[Any]:
             xav_pol_neg_t2_wrs_zgrd_cases(),
             append(
                 xav_t2_neg_r1074_loop_phi_cases(),
-                append(xav_pol_neg_bsx_nz_prespill_cases(), xav_pol_neg_fx_flag_slot_cases())
+                append(
+                    xav_pol_neg_bsx_nz_prespill_cases(),
+                    append(xav_pol_neg_fx_flag_slot_cases(), xav_pol_neg_fxret_adr_cases())
+                )
             )
         )
     ))
@@ -4853,7 +4878,10 @@ def xav_pol_pos_s1_nhr_fphdr_cases() -> list[Any]:
                 xav_pol_pos_t2_wrs_zgrd_cases(),
                 append(
                     xav_t2_pos_r1074_loop_phi_cases(),
-                    append(xav_pol_pos_bsx_nz_prespill_cases(), xav_pol_pos_fx_flag_slot_cases())
+                    append(
+                        xav_pol_pos_bsx_nz_prespill_cases(),
+                        append(xav_pol_pos_fx_flag_slot_cases(), xav_pol_pos_fxret_adr_cases())
+                    )
                 )
             )
         )
@@ -6434,6 +6462,277 @@ def xav_pol_neg_fx_flag_slot_cases() -> list[Any]:
                 ]
             ),
             "R1 violation"
+        ]
+    ]
+
+# Positive controls for `xav-fxret-step-noncall` (`op 56/57/61/27` fixnum preservation) and R2-03 SIMD lane extraction
+# (`movdqu` + unaligned high-lane `mov` + `shl 32; sar 32` clearing `cd.adr` on clean raw SIMD spill slots).
+# local
+def xav_pol_pos_fxret_adr_cases() -> list[Any]:
+    return [
+        [
+            "fxret-pos-op56-src-fixnum-and-neg-shl",
+            None,
+            xav_pol_fns_dump(
+                [
+                    [
+                        "xfn_fxrp1_cal",
+                        0,
+                        32,
+                        True,
+                        [[0, "xfn_fxrp1_cal"], [4, 7, 16], [56, 0, 7], [61, 0], [57, 0], [21]]
+                    ],
+                    [
+                        "xfn_fxrp1_drv",
+                        1,
+                        80,
+                        True,
+                        [
+                            [0, "xfn_fxrp1_drv"],
+                            [18, 5],
+                            [1, 5, 4],
+                            [20, 1],
+                            [18, 3],
+                            [12, 4, 64],
+                            [9, "xfn_fxrp1_cal"],
+                            [4, 11, 1],
+                            [26, 0, 11],
+                            [1, 3, 0],
+                            [4, 7, 0],
+                            [4, 6, 0],
+                            [9, "rt_b_cons"],
+                            [2, 3, 5, -16],
+                            [1, 4, 5],
+                            [19, 5],
+                            [21]
+                        ]
+                    ]
+                ]
+            )
+        ],
+        [
+            "r203-pos-simd-lane-shl-clears-adr",
+            None,
+            xav_pol_dump(
+                "xfn_simdl1",
+                0,
+                [
+                    [0, "xfn_simdl1"],
+                    [18, 5],
+                    [1, 5, 4],
+                    [20, 0],
+                    [12, 4, 40],
+                    [168, 0, 0],
+                    [98, 5, -40, 0],
+                    [2, 11, 5, -28],
+                    [34, 11, 32],
+                    [36, 11, 32],
+                    [28, 11, 11],
+                    [34, 11, 3],
+                    [1, 0, 11],
+                    [1, 4, 5],
+                    [19, 5],
+                    [21]
+                ]
+            )
+        ]
+    ]
+
+# Adversarial negative regressions sealing `xav-fxret` soundness bypasses (`jne`/`je` self-fallthrough spoof,
+# inverted `op 56` `mov-rr32` operand) and interprocedural R2-03 address-provenance leaks across `ret` and `call`.
+# local
+def xav_pol_neg_fxret_adr_cases() -> list[Any]:
+    return [
+        [
+            "fxret-neg-self-fallthrough-jne-spoof",
+            None,
+            xav_pol_fns_dump(
+                [
+                    [
+                        "xfn_fxrn1_cal",
+                        0,
+                        32,
+                        True,
+                        [[0, "xfn_fxrn1_cal"], [1, 0, 7], [13, 0, 7], [5, "ne", 1], [0, 1], [21]]
+                    ],
+                    [
+                        "xfn_fxrn1_drv",
+                        1,
+                        80,
+                        True,
+                        [
+                            [0, "xfn_fxrn1_drv"],
+                            [18, 5],
+                            [1, 5, 4],
+                            [20, 1],
+                            [18, 3],
+                            [12, 4, 64],
+                            [4, 7, 7],
+                            [9, "xfn_fxrn1_cal"],
+                            [4, 11, 1],
+                            [26, 0, 11],
+                            [1, 3, 0],
+                            [4, 7, 0],
+                            [4, 6, 0],
+                            [9, "rt_b_cons"],
+                            [2, 3, 5, -16],
+                            [1, 4, 5],
+                            [19, 5],
+                            [21]
+                        ]
+                    ]
+                ]
+            ),
+            "R1 violation: raw unboxed value in callee-saved GC root reg"
+        ],
+        [
+            "fxret-neg-self-fallthrough-je-spoof",
+            None,
+            xav_pol_fns_dump(
+                [
+                    [
+                        "xfn_fxrn2_cal",
+                        0,
+                        32,
+                        True,
+                        [[0, "xfn_fxrn2_cal"], [1, 0, 7], [13, 0, 7], [5, "e", 1], [0, 1], [21]]
+                    ],
+                    [
+                        "xfn_fxrn2_drv",
+                        1,
+                        80,
+                        True,
+                        [
+                            [0, "xfn_fxrn2_drv"],
+                            [18, 5],
+                            [1, 5, 4],
+                            [20, 1],
+                            [18, 3],
+                            [12, 4, 64],
+                            [4, 7, 7],
+                            [9, "xfn_fxrn2_cal"],
+                            [4, 11, 1],
+                            [26, 0, 11],
+                            [1, 3, 0],
+                            [4, 7, 0],
+                            [4, 6, 0],
+                            [9, "rt_b_cons"],
+                            [2, 3, 5, -16],
+                            [1, 4, 5],
+                            [19, 5],
+                            [21]
+                        ]
+                    ]
+                ]
+            ),
+            "R1 violation: raw unboxed value in callee-saved GC root reg"
+        ],
+        [
+            "fxret-neg-op56-movrr32-nonfix-src",
+            None,
+            xav_pol_fns_dump(
+                [
+                    ["xfn_fxrn3_cal", 0, 32, True, [[0, "xfn_fxrn3_cal"], [4, 0, 0], [56, 0, 7], [21]]],
+                    [
+                        "xfn_fxrn3_drv",
+                        1,
+                        80,
+                        True,
+                        [
+                            [0, "xfn_fxrn3_drv"],
+                            [18, 5],
+                            [1, 5, 4],
+                            [20, 1],
+                            [18, 3],
+                            [12, 4, 64],
+                            [4, 7, 7],
+                            [9, "xfn_fxrn3_cal"],
+                            [4, 11, 1],
+                            [26, 0, 11],
+                            [1, 3, 0],
+                            [4, 7, 0],
+                            [4, 6, 0],
+                            [9, "rt_b_cons"],
+                            [2, 3, 5, -16],
+                            [1, 4, 5],
+                            [19, 5],
+                            [21]
+                        ]
+                    ]
+                ]
+            ),
+            "R1 violation: raw unboxed value in callee-saved GC root reg"
+        ],
+        [
+            "r203-neg-ret-leaks-r12-alloc-ptr",
+            None,
+            xav_pol_dump("xfn_adrn1", 0, [[0, "xfn_adrn1"], [1, 0, 12], [21]]),
+            "xfn_adrn1@2: address-derived or raw allocation pointer in rax passed to <return>"
+        ],
+        [
+            "r203-neg-ret-leaks-masked-retaddr",
+            None,
+            xav_pol_dump(
+                "xfn_adrn2",
+                0,
+                [[0, "xfn_adrn2"], [18, 5], [1, 5, 4], [20, 0], [2, 0, 5, 8], [31, 0, -8], [1, 4, 5], [19, 5], [21]]
+            ),
+            "xfn_adrn2@8: address-derived or raw allocation pointer in rax passed to <return>"
+        ],
+        [
+            "r203-neg-ret-leaks-untag-hdr-ptr",
+            None,
+            xav_pol_dump("xfn_adrn3", 0, [[0, "xfn_adrn3"], [14, 0, 7, -5], [21]]),
+            "xfn_adrn3@2: address-derived or raw allocation pointer in rax passed to <return>"
+        ],
+        [
+            "r203-neg-call-passes-r12-to-user-fn",
+            None,
+            xav_pol_fns_dump(
+                [
+                    [
+                        "xfn_adrn4_sink",
+                        1,
+                        80,
+                        True,
+                        [
+                            [0, "xfn_adrn4_sink"],
+                            [18, 5],
+                            [1, 5, 4],
+                            [20, 1],
+                            [18, 3],
+                            [12, 4, 64],
+                            [1, 3, 7],
+                            [4, 7, 0],
+                            [4, 6, 0],
+                            [9, "rt_b_cons"],
+                            [2, 3, 5, -16],
+                            [1, 4, 5],
+                            [19, 5],
+                            [21]
+                        ]
+                    ],
+                    [
+                        "xfn_adrn4_drv",
+                        0,
+                        80,
+                        True,
+                        [
+                            [0, "xfn_adrn4_drv"],
+                            [18, 5],
+                            [1, 5, 4],
+                            [20, 0],
+                            [12, 4, 8],
+                            [1, 7, 12],
+                            [9, "xfn_adrn4_sink"],
+                            [1, 4, 5],
+                            [19, 5],
+                            [21]
+                        ]
+                    ]
+                ]
+            ),
+            "xfn_adrn4_drv@6: address-derived or raw allocation pointer in rdi passed to xfn_adrn4_sink"
         ]
     ]
 

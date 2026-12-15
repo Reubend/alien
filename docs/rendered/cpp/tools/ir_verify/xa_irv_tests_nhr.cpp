@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 34 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 36 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -306,6 +306,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
 [[nodiscard]] std::vector<AlVal> xav_t2_neg_r1074_loop_phi_cases();
 [[nodiscard]] std::vector<AlVal> xav_pol_pos_fx_flag_slot_cases();
 [[nodiscard]] std::vector<AlVal> xav_pol_neg_fx_flag_slot_cases();
+[[nodiscard]] std::vector<AlVal> xav_pol_pos_fxret_adr_cases();
+[[nodiscard]] std::vector<AlVal> xav_pol_neg_fxret_adr_cases();
 
 /// Negative security regressions attacking NHR r12/r13 dominance, fake mid-stream headers, trap/unwind calls while
 /// r12/r13 borrowed, offset-0 saves, indirect rsp-aliased slot overwrites, and symbol shadowing.
@@ -1613,7 +1615,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
         al_list(
           al_list(int64_t{0}, "xfn_s1p12"),
           al_list(int64_t{18}, int64_t{3}),
-          al_list(int64_t{2}, int64_t{0}, int64_t{4}, int64_t{0}),
+          al_list(int64_t{2}, int64_t{1}, int64_t{4}, int64_t{0}),
+          al_list(int64_t{4}, int64_t{0}, int64_t{8}),
           al_list(int64_t{19}, int64_t{3}),
           al_list(int64_t{21})
         )
@@ -1828,7 +1831,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
           sexp(int64_t{0}, int64_t{91}),
           sexp(int64_t{142}, int64_t{4}, int64_t{0}, int64_t{8}),
           sexp(int64_t{0}, int64_t{92}),
-          sexp(int64_t{2}, int64_t{0}, int64_t{4}, int64_t{0}),
+          sexp(int64_t{2}, int64_t{1}, int64_t{4}, int64_t{0}),
           sexp(int64_t{11}, int64_t{4}, int64_t{8}),
           sexp(int64_t{21})
         )
@@ -1851,7 +1854,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
           sexp(int64_t{0}, int64_t{91}),
           sexp(int64_t{142}, int64_t{4}, int64_t{8}, int64_t{8}),
           sexp(int64_t{0}, int64_t{92}),
-          sexp(int64_t{2}, int64_t{0}, int64_t{4}, int64_t{8}),
+          sexp(int64_t{2}, int64_t{1}, int64_t{4}, int64_t{8}),
           sexp(int64_t{11}, int64_t{4}, int64_t{16}),
           sexp(int64_t{21})
         )
@@ -2333,7 +2336,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
           sexp(int64_t{19}, int64_t{13}),
           sexp(int64_t{12}, int64_t{4}, int64_t{8}),
           sexp(int64_t{142}, int64_t{4}, int64_t{0}, int64_t{8}),
-          sexp(int64_t{2}, int64_t{0}, int64_t{4}, int64_t{0}),
+          sexp(int64_t{2}, int64_t{1}, int64_t{4}, int64_t{0}),
+          sexp(int64_t{4}, int64_t{0}, int64_t{8}),
           sexp(int64_t{11}, int64_t{4}, int64_t{8}),
           sexp(int64_t{21})
         )
@@ -2357,7 +2361,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
           sexp(int64_t{0}, int64_t{91}),
           sexp(int64_t{142}, int64_t{4}, int64_t{0}, int64_t{16}),
           sexp(int64_t{0}, int64_t{92}),
-          sexp(int64_t{2}, int64_t{0}, int64_t{4}, int64_t{0}),
+          sexp(int64_t{2}, int64_t{1}, int64_t{4}, int64_t{0}),
+          sexp(int64_t{4}, int64_t{0}, int64_t{8}),
           sexp(int64_t{11}, int64_t{4}, int64_t{8}),
           sexp(int64_t{21})
         )
@@ -2377,7 +2382,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
           sexp(int64_t{4}, int64_t{0}, int64_t{0}),
           sexp(int64_t{136}, int64_t{4}, int64_t{0}, int64_t{0}),
           sexp(int64_t{136}, int64_t{4}, int64_t{4}, int64_t{0}),
-          sexp(int64_t{2}, int64_t{0}, int64_t{4}, int64_t{0}),
+          sexp(int64_t{2}, int64_t{1}, int64_t{4}, int64_t{0}),
           sexp(int64_t{11}, int64_t{4}, int64_t{8}),
           sexp(int64_t{21})
         )
@@ -2396,7 +2401,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
           sexp(int64_t{12}, int64_t{4}, int64_t{8}),
           sexp(int64_t{4}, int64_t{0}, int64_t{0}),
           sexp(int64_t{39}, int64_t{4}, int64_t{0}, int64_t{0}),
-          sexp(int64_t{38}, int64_t{0}, int64_t{4}, int64_t{0}),
+          sexp(int64_t{38}, int64_t{1}, int64_t{4}, int64_t{0}),
           sexp(int64_t{11}, int64_t{4}, int64_t{8}),
           sexp(int64_t{21})
         )
@@ -2414,7 +2419,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
           sexp(int64_t{19}, int64_t{13}),
           sexp(int64_t{12}, int64_t{4}, int64_t{16}),
           sexp(int64_t{98}, int64_t{4}, int64_t{0}, int64_t{0}),
-          sexp(int64_t{2}, int64_t{0}, int64_t{4}, int64_t{8}),
+          sexp(int64_t{2}, int64_t{1}, int64_t{4}, int64_t{8}),
+          sexp(int64_t{4}, int64_t{0}, int64_t{8}),
           sexp(int64_t{11}, int64_t{4}, int64_t{16}),
           sexp(int64_t{21})
         )
@@ -2428,7 +2434,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
         sexp(
           sexp(int64_t{12}, int64_t{4}, int64_t{8}),
           sexp(int64_t{3}, int64_t{4}, int64_t{0}, int64_t{7}),
-          sexp(int64_t{2}, int64_t{0}, int64_t{4}, int64_t{0}),
+          sexp(int64_t{2}, int64_t{1}, int64_t{4}, int64_t{0}),
+          sexp(int64_t{4}, int64_t{0}, int64_t{8}),
           sexp(int64_t{11}, int64_t{4}, int64_t{8}),
           sexp(int64_t{19}, int64_t{5}),
           sexp(int64_t{21})
@@ -2450,7 +2457,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
           sexp(int64_t{12}, int64_t{4}, int64_t{8}),
           sexp(int64_t{11}, int64_t{4}, int64_t{8}),
           sexp(int64_t{18}, int64_t{7}),
-          sexp(int64_t{19}, int64_t{0}),
+          sexp(int64_t{19}, int64_t{1}),
+          sexp(int64_t{4}, int64_t{0}, int64_t{8}),
           sexp(int64_t{21})
         )
       )
@@ -4785,7 +4793,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
       ),
       "xfn_mv@6: raw-mv function must not write TC mv-count/mv-marker/mv-roots (216..263) through gs:[0]"
     )
-  ), al_append(xav_pol_neg_bsx_fpx_cases(), al_append(xav_pol_neg_t2_wrs_zgrd_cases(), al_append(xav_t2_neg_r1074_loop_phi_cases(), al_append(xav_pol_neg_bsx_nz_prespill_cases(), xav_pol_neg_fx_flag_slot_cases())))));
+  ), al_append(xav_pol_neg_bsx_fpx_cases(), al_append(xav_pol_neg_t2_wrs_zgrd_cases(), al_append(xav_t2_neg_r1074_loop_phi_cases(), al_append(xav_pol_neg_bsx_nz_prespill_cases(), al_append(xav_pol_neg_fx_flag_slot_cases(), xav_pol_neg_fxret_adr_cases()))))));
 }
 
 /// Negative controls for raw-mv `rt_x64_wr_slow`/`$f64` clobber seeding and `xav-zero-guard-shape` flag/cc bounds.
@@ -6312,7 +6320,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
         )
       )
     )
-  ), al_append(xav_pol_pos_bsx_fpx_cases(), al_append(xav_pol_pos_t2_wrs_zgrd_cases(), al_append(xav_t2_pos_r1074_loop_phi_cases(), al_append(xav_pol_pos_bsx_nz_prespill_cases(), xav_pol_pos_fx_flag_slot_cases())))));
+  ), al_append(xav_pol_pos_bsx_fpx_cases(), al_append(xav_pol_pos_t2_wrs_zgrd_cases(), al_append(xav_t2_pos_r1074_loop_phi_cases(), al_append(xav_pol_pos_bsx_nz_prespill_cases(), al_append(xav_pol_pos_fx_flag_slot_cases(), xav_pol_pos_fxret_adr_cases()))))));
 }
 
 /// Positive regressions for raw-mv `rt_x64_wr_slow`/`rax-only`/`cca-set`/`setcc+movzx` seeding, `rt_x64_wr_slow`
@@ -8069,6 +8077,337 @@ template <typename C> inline auto al_reverse(const C& xs) {
         )
       ),
       "R1 violation"
+    ),
+  };
+}
+
+/// Positive controls for `xav-fxret-step-noncall` (`op 56/57/61/27` fixnum preservation) and R2-03 SIMD lane extraction
+/// (`movdqu` + unaligned high-lane `mov` + `shl 32; sar 32` clearing `cd.adr` on clean raw SIMD spill slots).
+// local
+[[nodiscard]] std::vector<AlVal> xav_pol_pos_fxret_adr_cases() {
+  return std::vector<AlVal>{
+    al_list(
+      "fxret-pos-op56-src-fixnum-and-neg-shl",
+      nullptr,
+      xav_pol_fns_dump(
+        sexp(
+          sexp(
+            "xfn_fxrp1_cal",
+            int64_t{0},
+            int64_t{32},
+            true,
+            sexp(
+              sexp(int64_t{0}, "xfn_fxrp1_cal"),
+              sexp(int64_t{4}, int64_t{7}, int64_t{16}),
+              sexp(int64_t{56}, int64_t{0}, int64_t{7}),
+              sexp(int64_t{61}, int64_t{0}),
+              sexp(int64_t{57}, int64_t{0}),
+              sexp(int64_t{21})
+            )
+          ),
+          sexp(
+            "xfn_fxrp1_drv",
+            int64_t{1},
+            int64_t{80},
+            true,
+            sexp(
+              sexp(int64_t{0}, "xfn_fxrp1_drv"),
+              sexp(int64_t{18}, int64_t{5}),
+              sexp(int64_t{1}, int64_t{5}, int64_t{4}),
+              sexp(int64_t{20}, int64_t{1}),
+              sexp(int64_t{18}, int64_t{3}),
+              sexp(int64_t{12}, int64_t{4}, int64_t{64}),
+              sexp(int64_t{9}, "xfn_fxrp1_cal"),
+              sexp(int64_t{4}, int64_t{11}, int64_t{1}),
+              sexp(int64_t{26}, int64_t{0}, int64_t{11}),
+              sexp(int64_t{1}, int64_t{3}, int64_t{0}),
+              sexp(int64_t{4}, int64_t{7}, int64_t{0}),
+              sexp(int64_t{4}, int64_t{6}, int64_t{0}),
+              sexp(int64_t{9}, "rt_b_cons"),
+              sexp(int64_t{2}, int64_t{3}, int64_t{5}, int64_t{-16}),
+              sexp(int64_t{1}, int64_t{4}, int64_t{5}),
+              sexp(int64_t{19}, int64_t{5}),
+              sexp(int64_t{21})
+            )
+          )
+        )
+      )
+    ),
+    al_list(
+      "r203-pos-simd-lane-shl-clears-adr",
+      nullptr,
+      xav_pol_dump(
+        "xfn_simdl1",
+        int64_t{0},
+        sexp(
+          sexp(int64_t{0}, "xfn_simdl1"),
+          sexp(int64_t{18}, int64_t{5}),
+          sexp(int64_t{1}, int64_t{5}, int64_t{4}),
+          sexp(int64_t{20}, int64_t{0}),
+          sexp(int64_t{12}, int64_t{4}, int64_t{40}),
+          sexp(int64_t{168}, int64_t{0}, int64_t{0}),
+          sexp(int64_t{98}, int64_t{5}, int64_t{-40}, int64_t{0}),
+          sexp(int64_t{2}, int64_t{11}, int64_t{5}, int64_t{-28}),
+          sexp(int64_t{34}, int64_t{11}, int64_t{32}),
+          sexp(int64_t{36}, int64_t{11}, int64_t{32}),
+          sexp(int64_t{28}, int64_t{11}, int64_t{11}),
+          sexp(int64_t{34}, int64_t{11}, int64_t{3}),
+          sexp(int64_t{1}, int64_t{0}, int64_t{11}),
+          sexp(int64_t{1}, int64_t{4}, int64_t{5}),
+          sexp(int64_t{19}, int64_t{5}),
+          sexp(int64_t{21})
+        )
+      )
+    ),
+  };
+}
+
+/// Adversarial negative regressions sealing `xav-fxret` soundness bypasses (`jne`/`je` self-fallthrough spoof,
+/// inverted `op 56` `mov-rr32` operand) and interprocedural R2-03 address-provenance leaks across `ret` and `call`.
+// local
+[[nodiscard]] std::vector<AlVal> xav_pol_neg_fxret_adr_cases() {
+  return std::vector<AlVal>{
+    al_list(
+      "fxret-neg-self-fallthrough-jne-spoof",
+      nullptr,
+      xav_pol_fns_dump(
+        sexp(
+          sexp(
+            "xfn_fxrn1_cal",
+            int64_t{0},
+            int64_t{32},
+            true,
+            sexp(
+              sexp(int64_t{0}, "xfn_fxrn1_cal"),
+              sexp(int64_t{1}, int64_t{0}, int64_t{7}),
+              sexp(int64_t{13}, int64_t{0}, int64_t{7}),
+              sexp(int64_t{5}, "ne", int64_t{1}),
+              sexp(int64_t{0}, int64_t{1}),
+              sexp(int64_t{21})
+            )
+          ),
+          sexp(
+            "xfn_fxrn1_drv",
+            int64_t{1},
+            int64_t{80},
+            true,
+            sexp(
+              sexp(int64_t{0}, "xfn_fxrn1_drv"),
+              sexp(int64_t{18}, int64_t{5}),
+              sexp(int64_t{1}, int64_t{5}, int64_t{4}),
+              sexp(int64_t{20}, int64_t{1}),
+              sexp(int64_t{18}, int64_t{3}),
+              sexp(int64_t{12}, int64_t{4}, int64_t{64}),
+              sexp(int64_t{4}, int64_t{7}, int64_t{7}),
+              sexp(int64_t{9}, "xfn_fxrn1_cal"),
+              sexp(int64_t{4}, int64_t{11}, int64_t{1}),
+              sexp(int64_t{26}, int64_t{0}, int64_t{11}),
+              sexp(int64_t{1}, int64_t{3}, int64_t{0}),
+              sexp(int64_t{4}, int64_t{7}, int64_t{0}),
+              sexp(int64_t{4}, int64_t{6}, int64_t{0}),
+              sexp(int64_t{9}, "rt_b_cons"),
+              sexp(int64_t{2}, int64_t{3}, int64_t{5}, int64_t{-16}),
+              sexp(int64_t{1}, int64_t{4}, int64_t{5}),
+              sexp(int64_t{19}, int64_t{5}),
+              sexp(int64_t{21})
+            )
+          )
+        )
+      ),
+      "R1 violation: raw unboxed value in callee-saved GC root reg"
+    ),
+    al_list(
+      "fxret-neg-self-fallthrough-je-spoof",
+      nullptr,
+      xav_pol_fns_dump(
+        sexp(
+          sexp(
+            "xfn_fxrn2_cal",
+            int64_t{0},
+            int64_t{32},
+            true,
+            sexp(
+              sexp(int64_t{0}, "xfn_fxrn2_cal"),
+              sexp(int64_t{1}, int64_t{0}, int64_t{7}),
+              sexp(int64_t{13}, int64_t{0}, int64_t{7}),
+              sexp(int64_t{5}, "e", int64_t{1}),
+              sexp(int64_t{0}, int64_t{1}),
+              sexp(int64_t{21})
+            )
+          ),
+          sexp(
+            "xfn_fxrn2_drv",
+            int64_t{1},
+            int64_t{80},
+            true,
+            sexp(
+              sexp(int64_t{0}, "xfn_fxrn2_drv"),
+              sexp(int64_t{18}, int64_t{5}),
+              sexp(int64_t{1}, int64_t{5}, int64_t{4}),
+              sexp(int64_t{20}, int64_t{1}),
+              sexp(int64_t{18}, int64_t{3}),
+              sexp(int64_t{12}, int64_t{4}, int64_t{64}),
+              sexp(int64_t{4}, int64_t{7}, int64_t{7}),
+              sexp(int64_t{9}, "xfn_fxrn2_cal"),
+              sexp(int64_t{4}, int64_t{11}, int64_t{1}),
+              sexp(int64_t{26}, int64_t{0}, int64_t{11}),
+              sexp(int64_t{1}, int64_t{3}, int64_t{0}),
+              sexp(int64_t{4}, int64_t{7}, int64_t{0}),
+              sexp(int64_t{4}, int64_t{6}, int64_t{0}),
+              sexp(int64_t{9}, "rt_b_cons"),
+              sexp(int64_t{2}, int64_t{3}, int64_t{5}, int64_t{-16}),
+              sexp(int64_t{1}, int64_t{4}, int64_t{5}),
+              sexp(int64_t{19}, int64_t{5}),
+              sexp(int64_t{21})
+            )
+          )
+        )
+      ),
+      "R1 violation: raw unboxed value in callee-saved GC root reg"
+    ),
+    al_list(
+      "fxret-neg-op56-movrr32-nonfix-src",
+      nullptr,
+      xav_pol_fns_dump(
+        sexp(
+          sexp(
+            "xfn_fxrn3_cal",
+            int64_t{0},
+            int64_t{32},
+            true,
+            sexp(
+              sexp(int64_t{0}, "xfn_fxrn3_cal"),
+              sexp(int64_t{4}, int64_t{0}, int64_t{0}),
+              sexp(int64_t{56}, int64_t{0}, int64_t{7}),
+              sexp(int64_t{21})
+            )
+          ),
+          sexp(
+            "xfn_fxrn3_drv",
+            int64_t{1},
+            int64_t{80},
+            true,
+            sexp(
+              sexp(int64_t{0}, "xfn_fxrn3_drv"),
+              sexp(int64_t{18}, int64_t{5}),
+              sexp(int64_t{1}, int64_t{5}, int64_t{4}),
+              sexp(int64_t{20}, int64_t{1}),
+              sexp(int64_t{18}, int64_t{3}),
+              sexp(int64_t{12}, int64_t{4}, int64_t{64}),
+              sexp(int64_t{4}, int64_t{7}, int64_t{7}),
+              sexp(int64_t{9}, "xfn_fxrn3_cal"),
+              sexp(int64_t{4}, int64_t{11}, int64_t{1}),
+              sexp(int64_t{26}, int64_t{0}, int64_t{11}),
+              sexp(int64_t{1}, int64_t{3}, int64_t{0}),
+              sexp(int64_t{4}, int64_t{7}, int64_t{0}),
+              sexp(int64_t{4}, int64_t{6}, int64_t{0}),
+              sexp(int64_t{9}, "rt_b_cons"),
+              sexp(int64_t{2}, int64_t{3}, int64_t{5}, int64_t{-16}),
+              sexp(int64_t{1}, int64_t{4}, int64_t{5}),
+              sexp(int64_t{19}, int64_t{5}),
+              sexp(int64_t{21})
+            )
+          )
+        )
+      ),
+      "R1 violation: raw unboxed value in callee-saved GC root reg"
+    ),
+    al_list(
+      "r203-neg-ret-leaks-r12-alloc-ptr",
+      nullptr,
+      xav_pol_dump(
+        "xfn_adrn1",
+        int64_t{0},
+        sexp(
+          sexp(int64_t{0}, "xfn_adrn1"),
+          sexp(int64_t{1}, int64_t{0}, int64_t{12}),
+          sexp(int64_t{21})
+        )
+      ),
+      "xfn_adrn1@2: address-derived or raw allocation pointer in rax passed to <return>"
+    ),
+    al_list(
+      "r203-neg-ret-leaks-masked-retaddr",
+      nullptr,
+      xav_pol_dump(
+        "xfn_adrn2",
+        int64_t{0},
+        sexp(
+          sexp(int64_t{0}, "xfn_adrn2"),
+          sexp(int64_t{18}, int64_t{5}),
+          sexp(int64_t{1}, int64_t{5}, int64_t{4}),
+          sexp(int64_t{20}, int64_t{0}),
+          sexp(int64_t{2}, int64_t{0}, int64_t{5}, int64_t{8}),
+          sexp(int64_t{31}, int64_t{0}, int64_t{-8}),
+          sexp(int64_t{1}, int64_t{4}, int64_t{5}),
+          sexp(int64_t{19}, int64_t{5}),
+          sexp(int64_t{21})
+        )
+      ),
+      "xfn_adrn2@8: address-derived or raw allocation pointer in rax passed to <return>"
+    ),
+    al_list(
+      "r203-neg-ret-leaks-untag-hdr-ptr",
+      nullptr,
+      xav_pol_dump(
+        "xfn_adrn3",
+        int64_t{0},
+        sexp(
+          sexp(int64_t{0}, "xfn_adrn3"),
+          sexp(int64_t{14}, int64_t{0}, int64_t{7}, int64_t{-5}),
+          sexp(int64_t{21})
+        )
+      ),
+      "xfn_adrn3@2: address-derived or raw allocation pointer in rax passed to <return>"
+    ),
+    al_list(
+      "r203-neg-call-passes-r12-to-user-fn",
+      nullptr,
+      xav_pol_fns_dump(
+        sexp(
+          sexp(
+            "xfn_adrn4_sink",
+            int64_t{1},
+            int64_t{80},
+            true,
+            sexp(
+              sexp(int64_t{0}, "xfn_adrn4_sink"),
+              sexp(int64_t{18}, int64_t{5}),
+              sexp(int64_t{1}, int64_t{5}, int64_t{4}),
+              sexp(int64_t{20}, int64_t{1}),
+              sexp(int64_t{18}, int64_t{3}),
+              sexp(int64_t{12}, int64_t{4}, int64_t{64}),
+              sexp(int64_t{1}, int64_t{3}, int64_t{7}),
+              sexp(int64_t{4}, int64_t{7}, int64_t{0}),
+              sexp(int64_t{4}, int64_t{6}, int64_t{0}),
+              sexp(int64_t{9}, "rt_b_cons"),
+              sexp(int64_t{2}, int64_t{3}, int64_t{5}, int64_t{-16}),
+              sexp(int64_t{1}, int64_t{4}, int64_t{5}),
+              sexp(int64_t{19}, int64_t{5}),
+              sexp(int64_t{21})
+            )
+          ),
+          sexp(
+            "xfn_adrn4_drv",
+            int64_t{0},
+            int64_t{80},
+            true,
+            sexp(
+              sexp(int64_t{0}, "xfn_adrn4_drv"),
+              sexp(int64_t{18}, int64_t{5}),
+              sexp(int64_t{1}, int64_t{5}, int64_t{4}),
+              sexp(int64_t{20}, int64_t{0}),
+              sexp(int64_t{12}, int64_t{4}, int64_t{8}),
+              sexp(int64_t{1}, int64_t{7}, int64_t{12}),
+              sexp(int64_t{9}, "xfn_adrn4_sink"),
+              sexp(int64_t{1}, int64_t{4}, int64_t{5}),
+              sexp(int64_t{19}, int64_t{5}),
+              sexp(int64_t{21})
+            )
+          )
+        )
+      ),
+      "xfn_adrn4_drv@6: address-derived or raw allocation pointer in rdi passed to xfn_adrn4_sink"
     ),
   };
 }

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 136 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 140 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -2618,6 +2618,31 @@ def xav_amir_rt_val_arg_err(tgt: str, vk: int, fn_name: str, idx: int) -> str:
     else:
         return ""
 
+# Compute non-fpm R2-03 address-provenance bitmask of `st`: fresh allocation pointers (`amask`), untagged heap
+# pointers (`aux >> 32`), and extra address-derived registers (`cd.adr`).
+# local
+def xav_amir_transfer_adr_mask(st: XaiAmirSt) -> int:
+    return ((al_at(st, 3) & 65535) | (((al_at(st, 8) >> 32) & 65535) | xav_cd_adr(al_at(st, 13))))
+
+# Lowest GPR bit index set in nonzero 16-bit bitmask `m` starting from `r`.
+# local
+def xav_amir_low_bit_reg(m: int, r: int) -> int:
+    if (r >= 16):
+        return 0
+    elif (not al_num_eq((m & 1), 0)):
+        return r
+    else:
+        return xav_amir_low_bit_reg((m >> 1), al_wrap((r + 1)))
+
+# Reject any GPR in `mask` carrying R2-03 address provenance (`amask`, `aux.untag`, `cd.adr`) at a transfer to `tgt`.
+# local
+def xav_amir_adr_mask_err(mask: int, adr_m: int, tgt, fn_name: str, idx: int) -> str:
+    hit = (mask & adr_m)
+    if al_num_eq(hit, 0):
+        return ""
+    else:
+        return (fn_name + "@" + str(idx) + ": address-derived or raw allocation pointer in " + xav_reg_name(xav_amir_low_bit_reg(hit, 0)) + " passed to " + ("<indirect>" if (tgt is None) else str(tgt)))
+
 # Intra-procedural argument provenance check for direct `rt_*` calls/jumps, direct user calls/tail-jumps (against the
 # callee's live-on-entry mask) and indirect `call-r`/`jmp-r`. Enforces TC, local-code-label, exact-label,
 # frame-pointer, call-clobbered-dead and raw-in-val-arg rules (with audited exceptions for `rt_alloc_clo`,
@@ -3214,6 +3239,61 @@ def xav_amir_tg_clob_err(st: XaiAmirSt, imap: XaiInstVec, rt_tbls: Any, fn_name:
             return ""
         else:
             return (fn_name + "@" + str(idx) + ": call-clobbered register " + xav_reg_name(xav_first_bit_loop(bad, 0)) + " forwarded through rt_tail_guard to " + (tg_lbl if stringp(tg_lbl) else "<dynamic>"))
+
+# Reject R2-03 address-derived or raw allocation pointers (`amask`, `aux.untag`, `cd.adr`) across interprocedural
+# transfers (`ret`, direct user calls/tail-jumps, indirect `call-r`/`jmp-r`, and closure/tail-guard dispatchers).
+def xav_amir_transfer_adr_err(ins: list[Any], op: int, st: XaiAmirSt, imap: XaiInstVec, jtl: bool, rt_tbls: Any, fn_name: str, idx: int) -> str:
+    if (not (al_num_eq(op, 21) or
+        al_num_eq(op, 9) or
+        al_num_eq(op, 59) or
+        (al_num_eq(op, 60) and (not al_truthy(jtl))) or
+        ((op >= 5) and (op <= 8)))):
+        return ""
+    else:
+        adr_m = xav_amir_transfer_adr_mask(st)
+        if al_num_eq((adr_m & 4095), 0):
+            return ""
+        elif al_num_eq(op, 21):
+            mvk = (xav_cd_mv(al_at(st, 13)) & 7)
+            e0 = (
+                ""
+                if al_truthy(xav_str_ends_with_p(fn_name, "$f64"))
+                else xav_amir_adr_mask_err(1, adr_m, "<return>", fn_name, idx)
+            )
+            if ((not al_equal(e0, "")) or (mvk < 2)):
+                return e0
+            else:
+                return xav_amir_adr_mask_err(xav_amir_mv_need_mask(mvk), adr_m, "<mv-return>", fn_name, idx)
+        elif (al_num_eq(op, 59) or al_num_eq(op, 60)):
+            if al_truthy(fixnump(xav_i1(ins))):
+                treg = xav_i1(ins)
+                tb = xav_bitm(treg)
+                elbl_p = al_bool((not al_num_eq((al_map_get_or(al_at(st, 10), 37, 0) & tb), 0)))
+                am = (xav_amir_clo_arity_mask(imap, al_wrap((idx - 1)), treg) & (tb ^ -1))
+                m = (am if al_truthy(elbl_p) else (am | tb))
+                return xav_amir_adr_mask_err(m, adr_m, None, fn_name, idx)
+            else:
+                return ""
+        else:
+            tgt = (xav_i2(ins) if (al_num_eq(op, 5) or al_num_eq(op, 6)) else xav_i1(ins))
+            if (not stringp(tgt)):
+                return ""
+            elif (not al_truthy(string_eq_at(tgt, 0, "rt_"))):
+                return xav_amir_adr_mask_err(xav_amir_user_callee_mask(tgt, rt_tbls), adr_m, tgt, fn_name, idx)
+            elif al_equal(tgt, "rt_call_clo"):
+                return xav_amir_adr_mask_err((192 if al_truthy(xav_amir_staged_cnt_pos_p(st, 6)) else 196), adr_m, tgt, fn_name, idx)
+            elif al_equal(tgt, "rt_call_clo_vec"):
+                return xav_amir_adr_mask_err(1220, adr_m, tgt, fn_name, idx)
+            elif al_equal(tgt, "rt_alloc_clo"):
+                return xav_amir_adr_mask_err(198, adr_m, tgt, fn_name, idx)
+            elif al_equal(tgt, "rt_tail_guard_chk"):
+                return xav_amir_adr_mask_err(2049, adr_m, tgt, fn_name, idx)
+            elif al_equal(tgt, "rt_tail_guard"):
+                tg_lbl = xav_amir_tg_target(imap, al_wrap((idx - 1)), 12)
+                m = (193 if (al_equal(tg_lbl, "rt_b_apply") or al_equal(tg_lbl, "rt_b_funcall")) else ((1 | xav_amir_user_callee_mask(tg_lbl, rt_tbls)) if (stringp(tg_lbl) and (not al_truthy(string_eq_at(tg_lbl, 0, "rt_")))) else (1025 | xav_amir_clo_arity_mask(imap, al_wrap((idx - 1)), 11))))
+                return xav_amir_adr_mask_err((2049 | (m & 63487)), adr_m, (tg_lbl if stringp(tg_lbl) else tgt), fn_name, idx)
+            else:
+                return ""
 
 # True when bit `r` of the 16-bit mask at bit offset `sh` of the packed CFI word `w` is set.
 def xav_cfi_has_p(w: int, sh: int, r: int) -> bool:

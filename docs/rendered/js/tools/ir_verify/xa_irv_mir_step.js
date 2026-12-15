@@ -2903,10 +2903,10 @@ function xavAmirPostStepErr(ins, op, st, imap, fnName, idx, cfiP, jtl, need, rtT
     return "";
   } else {
     const se = xavAmirStackReadErr(ins, op, st, imap, idx, rtTbls, fnName);
-    if (al_equal(se, "")) {
-      return "";
-    } else {
+    if ((!(al_equal(se, "")))) {
       return (fnName + "@" + al_str(idx) + ": " + se);
+    } else {
+      return xavAmirTransferAdrErr(ins, op, st, imap, jtl, rtTbls, fnName, idx);
     }
   }
 }
@@ -4519,11 +4519,21 @@ function xavFxretStepNoncall(ins, fxm) {
       }
     }
     case 23n:
-    case 24n:
     case 25n:
     {
       if ((al_truthy(xavFxretHasP(fxm, xavI1(ins))) && al_truthy(xavFxretHasP(fxm, xavI2(ins))))) {
         return xavFxretSet(base, xavI1(ins));
+      } else {
+        return base;
+      }
+    }
+    case 24n:
+    case 27n:
+    {
+      const d = xavI1(ins);
+      const s = xavI2(ins);
+      if ((al_equal(d, s) || (al_truthy(xavFxretHasP(fxm, d)) && al_truthy(xavFxretHasP(fxm, s))))) {
+        return xavFxretSet(base, d);
       } else {
         return base;
       }
@@ -4565,6 +4575,15 @@ function xavFxretStepNoncall(ins, fxm) {
       }
     }
     case 56n:
+    {
+      if (al_truthy(xavFxretHasP(fxm, xavI2(ins)))) {
+        return xavFxretSet(base, xavI1(ins));
+      } else {
+        return base;
+      }
+    }
+    case 57n:
+    case 61n:
     {
       if (al_truthy(xavFxretHasP(fxm, xavI1(ins)))) {
         return xavFxretSet(base, xavI1(ins));
@@ -4664,7 +4683,8 @@ function xavFxretGuardEdge(imap, s, e, l2b, fall, nb) {
     } else {
       const cc = xavI1(last);
       const tgt = xavI2(last);
-      const zfBlk = (al_equal(cc, "e") ? al_map_get_or(l2b, xavLblKey(tgt), -1n) : (al_equal(cc, "ne") ? ((fall < nb) ? fall : -1n) : -1n));
+      const tb = al_map_get_or(l2b, xavLblKey(tgt), -1n);
+      const zfBlk = ((tb === fall) ? -1n : (al_equal(cc, "e") ? tb : (al_equal(cc, "ne") ? ((fall < nb) ? fall : -1n) : -1n)));
       if ((zfBlk < 0n)) {
         return [-1n, 0n];
       } else {

@@ -2924,10 +2924,10 @@ fn xav_amir_post_step_err(ins: Vec<Val>, op: i64, st: XaiAmirSt, imap: XaiInstVe
         ""
     } else {
         let se = xav_amir_stack_read_err(ins, op, st, imap, idx, rt_tbls, fn_name);
-        if (se == "") {
-            ""
-        } else {
+        if (!(se == "")) {
             concat(fn_name, "@", idx.to_string(), ": ", se)
+        } else {
+            xav_amir_transfer_adr_err(ins, op, st, imap, jtl, rt_tbls, fn_name, idx)
         }
     }
 }
@@ -4486,10 +4486,19 @@ fn xav_fxret_step_noncall(ins: Vec<Val>, fxm: i64) -> i64 {
                 base
             }
         }
-        23 | 24 | 25 => {
+        23 | 25 => {
             if (al_truthy(&(xav_fxret_has_p(fxm, xav_i1(ins)))) &&
                 al_truthy(&(xav_fxret_has_p(fxm, xav_i2(ins))))) {
                 xav_fxret_set(base, xav_i1(ins))
+            } else {
+                base
+            }
+        }
+        24 | 27 => {
+            let d = xav_i1(ins);
+            let s = xav_i2(ins);
+            if ((d == s) || (al_truthy(&(xav_fxret_has_p(fxm, d))) && al_truthy(&(xav_fxret_has_p(fxm, s))))) {
+                xav_fxret_set(base, d)
             } else {
                 base
             }
@@ -4526,6 +4535,13 @@ fn xav_fxret_step_noncall(ins: Vec<Val>, fxm: i64) -> i64 {
             }
         }
         56 => {
+            if al_truthy(&(xav_fxret_has_p(fxm, xav_i2(ins)))) {
+                xav_fxret_set(base, xav_i1(ins))
+            } else {
+                base
+            }
+        }
+        57 | 61 => {
             if al_truthy(&(xav_fxret_has_p(fxm, xav_i1(ins)))) {
                 xav_fxret_set(base, xav_i1(ins))
             } else {
@@ -4618,7 +4634,8 @@ fn xav_fxret_guard_edge(imap: XaiInstVec, s: i64, e: i64, l2b: XaiStrIntMap, fal
         } else {
             let cc = xav_i1(last);
             let tgt = xav_i2(last);
-            let zf_blk = (if (cc == "e") { al_map_get_or(l2b, xav_lbl_key(tgt), -1) } else { (if (cc == "ne") { (if (fall < nb) { fall } else { -1 }) } else { -1 }) });
+            let tb = al_map_get_or(l2b, xav_lbl_key(tgt), -1);
+            let zf_blk = (if (tb == fall) { -1 } else { (if (cc == "e") { tb } else { (if (cc == "ne") { (if (fall < nb) { fall } else { -1 }) } else { -1 }) }) });
             if (zf_blk < 0) {
                 (-1, 0)
             } else {

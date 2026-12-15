@@ -3978,9 +3978,9 @@ xav_amir_post_step_err(Ins, Op, St, Imap, FnName, Idx, CfiP, Jtl, Need, RtTbls) 
         false -> case (not ((Need band 8) =:= 0)) of
             true -> "";
             false -> Se = xav_amir_stack_read_err(Ins, Op, St, Imap, Idx, RtTbls, FnName),
-            case (Se =:= "") of
-                true -> "";
-                false -> (FnName ++ "@" ++ al_str(Idx) ++ ": " ++ Se)
+            case (not (Se =:= "")) of
+                true -> (FnName ++ "@" ++ al_str(Idx) ++ ": " ++ Se);
+                false -> xav_amir_transfer_adr_err(Ins, Op, St, Imap, Jtl, RtTbls, FnName, Idx)
             end
         end
     end.
@@ -5902,9 +5902,16 @@ xav_fxret_step_noncall(Ins, Fxm) ->
             true -> xav_fxret_set(Base, D);
             false -> Base
         end;
-        AlCase_1 when AlCase_1 =:= 23; AlCase_1 =:= 24; AlCase_1 =:= 25 -> case (al_truthy(xav_fxret_has_p(Fxm, xav_i1(Ins))) andalso
+        AlCase_1 when AlCase_1 =:= 23; AlCase_1 =:= 25 -> case (al_truthy(xav_fxret_has_p(Fxm, xav_i1(Ins))) andalso
             al_truthy(xav_fxret_has_p(Fxm, xav_i2(Ins)))) of
             true -> xav_fxret_set(Base, xav_i1(Ins));
+            false -> Base
+        end;
+        AlCase_2 when AlCase_2 =:= 24; AlCase_2 =:= 27 -> D_1 = xav_i1(Ins),
+        S_1 = xav_i2(Ins),
+        case ((D_1 =:= S_1) orelse
+            (al_truthy(xav_fxret_has_p(Fxm, D_1)) andalso al_truthy(xav_fxret_has_p(Fxm, S_1)))) of
+            true -> xav_fxret_set(Base, D_1);
             false -> Base
         end;
         26 -> case (al_truthy(xav_fxret_has_p(Fxm, xav_i1(Ins))) orelse
@@ -5912,7 +5919,7 @@ xav_fxret_step_noncall(Ins, Fxm) ->
             true -> xav_fxret_set(Base, xav_i1(Ins));
             false -> Base
         end;
-        AlCase_2 when AlCase_2 =:= 11; AlCase_2 =:= 12; AlCase_2 =:= 32; AlCase_2 =:= 33 -> case (al_truthy(xav_fxret_has_p(Fxm, xav_i1(Ins))) andalso al_truthy(xav_fxret_imm8_p(xav_i2(Ins)))) of
+        AlCase_3 when AlCase_3 =:= 11; AlCase_3 =:= 12; AlCase_3 =:= 32; AlCase_3 =:= 33 -> case (al_truthy(xav_fxret_has_p(Fxm, xav_i1(Ins))) andalso al_truthy(xav_fxret_imm8_p(xav_i2(Ins)))) of
             true -> xav_fxret_set(Base, xav_i1(Ins));
             false -> Base
         end;
@@ -5926,7 +5933,11 @@ xav_fxret_step_noncall(Ins, Fxm) ->
             true -> xav_fxret_set(Base, xav_i1(Ins));
             false -> Base
         end;
-        56 -> case al_truthy(xav_fxret_has_p(Fxm, xav_i1(Ins))) of
+        56 -> case al_truthy(xav_fxret_has_p(Fxm, xav_i2(Ins))) of
+            true -> xav_fxret_set(Base, xav_i1(Ins));
+            false -> Base
+        end;
+        AlCase_4 when AlCase_4 =:= 57; AlCase_4 =:= 61 -> case al_truthy(xav_fxret_has_p(Fxm, xav_i1(Ins))) of
             true -> xav_fxret_set(Base, xav_i1(Ins));
             false -> Base
         end;
@@ -6004,14 +6015,18 @@ xav_fxret_guard_edge(Imap, S, E, L2b, Fall, Nb) ->
                 false ->
                     Cc = xav_i1(Last),
                     Tgt = xav_i2(Last),
-                    ZfBlk = case (Cc =:= "e") of
-                        true -> al_map_get_or(L2b, xav_lbl_key(Tgt), -1);
-                        false -> case (Cc =:= "ne") of
-                            true -> case (Fall < Nb) of
-                                true -> Fall;
+                    Tb = al_map_get_or(L2b, xav_lbl_key(Tgt), -1),
+                    ZfBlk = case (Tb =:= Fall) of
+                        true -> -1;
+                        false -> case (Cc =:= "e") of
+                            true -> Tb;
+                            false -> case (Cc =:= "ne") of
+                                true -> case (Fall < Nb) of
+                                    true -> Fall;
+                                    false -> -1
+                                end;
                                 false -> -1
-                            end;
-                            false -> -1
+                            end
                         end
                     end,
                     case (ZfBlk < 0) of

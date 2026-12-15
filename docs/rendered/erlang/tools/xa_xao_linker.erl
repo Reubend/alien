@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 4 fns, 0 structs | 2 effectful]
+% [Alien pure view (erlang) | 5 fns, 0 structs | 2 effectful]
 -module(alien_mod).
 -export([xal_usage_line/0, xal_help_arg_p/1, xa_cli_main/0]).
 
@@ -19,6 +19,54 @@ xal_help_arg_p(CliArgs) ->
 xal_print_help() ->
     print(xal_usage_line()),
     print("Debug info (-g/--debug-info, --debug-prefix-map OLD=NEW): supported on x86_64-linux, aarch64-linux (ELF64 with synced PT_LOAD/.bss sh_size, including --acr/--acr-coop), aarch64-apple-darwin, aarch64-apple-ios, aarch64-apple-ios-sim (BSD .a + link plan, or macOS clang + dsymutil <out>.dSYM), and x86_64-pc-windows-msvc (COFF .lib + .win64-link.json); Apple Silicon and Win64 reject --acr/--acr-coop.").
+
+%% Reject build-only flags combined with `--self-test` (only `--compiler` is accepted with `--self-test`).
+% local
+% -spec xal_selftest_extra_flag_err(list()) -> string().
+xal_selftest_extra_flag_err(Opts) ->
+    case al_truthy(al_at(Opts, 10)) of
+        true -> "--verify-ir cannot be combined with --self-test";
+        false -> case (not (al_at(Opts, 0) =:= "")) of
+            true -> "--manifest cannot be combined with --self-test";
+            false -> case (not (al_at(Opts, 1) =:= "")) of
+                true -> "--out-elf/--out cannot be combined with --self-test";
+                false -> case (not (al_at(Opts, 3) =:= "")) of
+                    true -> "--cache-dir cannot be combined with --self-test";
+                    false -> case (not (al_at(Opts, 4) =:= 0)) of
+                        true -> "--workers cannot be combined with --self-test";
+                        false -> case (not (al_at(Opts, 5) =:= 180224)) of
+                            true -> "--bss-size cannot be combined with --self-test";
+                            false -> case al_truthy(al_at(Opts, 6)) of
+                                true -> "--json cannot be combined with --self-test";
+                                false -> case (not (al_at(Opts, 8) =:= "x86_64-linux")) of
+                                    true -> "--target cannot be combined with --self-test";
+                                    false -> case (not (al_at(Opts, 9) =:= "")) of
+                                        true -> "typecheck/debug flags cannot be combined with --self-test";
+                                        false -> case (not (al_vec_get_or(Opts, 11, "") =:= "")) of
+                                            true -> "--fp-contract cannot be combined with --self-test";
+                                            false -> case al_truthy(al_vec_get_or(Opts, 12, nil)) of
+                                                true -> "-O2 cannot be combined with --self-test";
+                                                false -> case (not (al_vec_get_or(Opts, 13, "") =:= "")) of
+                                                    true -> "--acr/--acr-coop cannot be combined with --self-test";
+                                                    false -> case (not (al_vec_get_or(Opts, 14, "") =:= "")) of
+                                                        true -> "--a64-lse/--no-a64-lse cannot be combined with --self-test";
+                                                        false -> case (not (al_vec_get_or(Opts, 15, "") =:= "")) of
+                                                            true -> "--a64-dotprod/--no-a64-dotprod cannot be combined with --self-test";
+                                                            false -> ""
+                                                        end
+                                                    end
+                                                end
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end.
 
 %% Exported standalone alien-link entrypoint: parse CLI args, run --self-test or incremental manifest build, and print stats.
 % !caps: (!io !fs !exec !actors !try)
@@ -41,8 +89,8 @@ xa_cli_main() ->
                 false -> case (Opts =:= help) of
                     true -> xal_print_help(),
                     0;
-                    false -> case (al_truthy(al_at(Opts, 7)) andalso al_truthy(al_at(Opts, 10))) of
-                        true -> print("ERROR: --verify-ir cannot be combined with --self-test"),
+                    false -> case (al_truthy(al_at(Opts, 7)) andalso (not (xal_selftest_extra_flag_err(Opts) =:= ""))) of
+                        true -> print(("ERROR: " ++ xal_selftest_extra_flag_err(Opts))),
                         1;
                         false -> case al_truthy(al_at(Opts, 7)) of
                             true -> {values, Stats, Serr} = xal_run_self_test_all(al_at(Opts, 2)),

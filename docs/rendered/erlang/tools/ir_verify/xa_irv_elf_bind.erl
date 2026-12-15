@@ -408,48 +408,46 @@ xav_elf_bind_form(Elf, Form0, Comp, Td) ->
         true -> xav_mir_dump_root_info(al_car(Form0));
         false -> nil
     end,
-    Form = case (is_list(Form0) andalso Form0 =/= []) of
-        true ->
-            [
-                'xa-air-mir-dump',
-                al_nth(1, Form0),
-                al_nth(2, Form0),
-                al_nth(3, Form0),
-                xav_mir_dump_strip_ev_fns(al_nth(4, Form0))
-            ];
-        false -> Form0
-    end,
-    case ((is_list(Ri) andalso Ri =/= []) andalso (xav_list_len(Form0) =:= 6)) of
-        true -> "rt-air-v1 requires linked-image verification, not packed ELF binding";
-        false -> case (al_car(xav_elf_packed_layout(Elf)) =:= 0) of
-            true -> "unsupported ELF layout (expected closed packed x86-64 ELF)";
-            false -> case (not ((is_list(Form0) andalso Form0 =/= []) andalso
-                (is_list(Ri) andalso Ri =/= []) andalso
-                al_truthy(xav_mir_dump_len_ok_p(Ri, Form0)) andalso
-                (al_nth(0, Ri) =:= "x64") andalso
-                al_pairp(al_nth(4, Form0)))) of
-                true -> "ELF binding requires a nonempty x86-64 MIR dump";
-                false -> case (not al_null(xav_mir_dump_ev_err(al_nth(1, Ri), al_nth(4, Form0)))) of
-                    true -> al_str(xav_mir_dump_ev_err(al_nth(1, Ri), al_nth(4, Form0)));
-                    false -> {values, Ok, Msg, _Af, _Mf, _Mi} = xav_verify_air_form_rt(Form, xav_make_rt_tables_opts(true)),
-                    Dead = case al_truthy(Ok) of
-                        true -> xav_elf_dead_code_err(al_nth(4, Form));
-                        false -> ""
-                    end,
-                    case (not al_truthy(Ok)) of
-                        true -> Msg;
-                        false -> case (not (Dead =:= "")) of
-                            true -> Dead;
-                            false -> {values, Planned, Code, Data} = xav_elf_plan(al_nth(4, Form), [[0, "_start"]], nil),
-                            case (not al_truthy(Planned)) of
-                                true -> "MIR is not in the closed packed ELF profile";
-                                false ->
-                                    Out = xav_path_join(Td, "elf-bind-expected"),
-                                    {values, Encoded, Why} = xav_elf_encode(Comp, Td, Code, Data, Out),
-                                    case al_truthy(Encoded) of
-                                        true -> xav_elf_bind_bytes(Elf, read_file(Out));
-                                        false -> Why
-                                    end
+    case (not ((is_list(Form0) andalso Form0 =/= []) andalso
+        (is_list(Ri) andalso Ri =/= []) andalso
+        al_truthy(xav_mir_dump_len_ok_p(Ri, Form0)) andalso
+        (al_nth(0, Ri) =:= "x64"))) of
+        true -> "ELF binding requires a nonempty x86-64 MIR dump";
+        false -> case (xav_list_len(Form0) =:= 6) of
+            true -> "rt-air-v1 requires linked-image verification, not packed ELF binding";
+            false -> case (al_car(xav_elf_packed_layout(Elf)) =:= 0) of
+                true -> "unsupported ELF layout (expected closed packed x86-64 ELF)";
+                false -> case (not al_pairp(al_nth(4, Form0))) of
+                    true -> "ELF binding requires a nonempty x86-64 MIR dump";
+                    false -> case (not al_null(xav_mir_dump_ev_err(al_nth(1, Ri), al_nth(4, Form0)))) of
+                        true -> al_str(xav_mir_dump_ev_err(al_nth(1, Ri), al_nth(4, Form0)));
+                        false -> Form = [
+                            'xa-air-mir-dump',
+                            al_nth(1, Form0),
+                            al_nth(2, Form0),
+                            al_nth(3, Form0),
+                            xav_mir_dump_strip_ev_fns(al_nth(4, Form0))
+                        ],
+                        {values, Ok, Msg, _Af, _Mf, _Mi} = xav_verify_air_form_rt(Form, xav_make_rt_tables_opts(true)),
+                        Dead = case al_truthy(Ok) of
+                            true -> xav_elf_dead_code_err(al_nth(4, Form));
+                            false -> ""
+                        end,
+                        case (not al_truthy(Ok)) of
+                            true -> Msg;
+                            false -> case (not (Dead =:= "")) of
+                                true -> Dead;
+                                false -> {values, Planned, Code, Data} = xav_elf_plan(al_nth(4, Form), [[0, "_start"]], nil),
+                                case (not al_truthy(Planned)) of
+                                    true -> "MIR is not in the closed packed ELF profile";
+                                    false ->
+                                        Out = xav_path_join(Td, "elf-bind-expected"),
+                                        {values, Encoded, Why} = xav_elf_encode(Comp, Td, Code, Data, Out),
+                                        case al_truthy(Encoded) of
+                                            true -> xav_elf_bind_bytes(Elf, read_file(Out));
+                                            false -> Why
+                                        end
+                                end
                             end
                         end
                     end

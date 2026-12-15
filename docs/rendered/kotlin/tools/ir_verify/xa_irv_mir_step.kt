@@ -3403,10 +3403,10 @@ private fun xavAmirPostStepErr(ins: List<Any?>, op: Long, st: XaiAmirSt, imap: X
         }
         else -> {
             val se = xavAmirStackReadErr(ins, op, st, imap, idx, rtTbls, fnName)
-            if (se == "") {
-                return ""
-            } else {
+            if (!(se == "")) {
                 return fnName + "@" + idx.toString() + ": " + se
+            } else {
+                return xavAmirTransferAdrErr(ins, op, st, imap, jtl, rtTbls, fnName, idx)
             }
         }
     }
@@ -5176,9 +5176,18 @@ private fun xavFxretStepNoncall(ins: List<Any?>, fxm: Long): Long {
                 return base
             }
         }
-        23L, 24L, 25L -> {
+        23L, 25L -> {
             if (xavFxretHasP(fxm, xavI1(ins)) && xavFxretHasP(fxm, xavI2(ins))) {
                 return xavFxretSet(base, xavI1(ins))
+            } else {
+                return base
+            }
+        }
+        24L, 27L -> {
+            val d = xavI1(ins)
+            val s = xavI2(ins)
+            if (d == s || (xavFxretHasP(fxm, d) && xavFxretHasP(fxm, s))) {
+                return xavFxretSet(base, d)
             } else {
                 return base
             }
@@ -5213,6 +5222,13 @@ private fun xavFxretStepNoncall(ins: List<Any?>, fxm: Long): Long {
             }
         }
         56L -> {
+            if (xavFxretHasP(fxm, xavI2(ins))) {
+                return xavFxretSet(base, xavI1(ins))
+            } else {
+                return base
+            }
+        }
+        57L, 61L -> {
             if (xavFxretHasP(fxm, xavI1(ins))) {
                 return xavFxretSet(base, xavI1(ins))
             } else {
@@ -5312,10 +5328,14 @@ private fun xavFxretGuardEdge(imap: XaiInstVec, s: Long, e: Long, l2b: XaiStrInt
         } else {
             val cc = xavI1(last)
             val tgt = xavI2(last)
+            val tb = l2b.getOrDefault(xavLblKey(tgt), -1L)
             val zfBlk = run {
                 when {
+                    tb == fall -> {
+                        -1L
+                    }
                     cc == "e" -> {
-                        l2b.getOrDefault(xavLblKey(tgt), -1L)
+                        tb
                     }
                     cc == "ne" -> {
                         if (fall < nb) {

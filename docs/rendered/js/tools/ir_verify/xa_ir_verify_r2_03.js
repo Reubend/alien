@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 47 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 49 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -547,6 +547,27 @@ function xavAmirAdrTaintSrcP(r, rsp, framed, amask, aux, nfx, fpm, cd) {
   );
 }
 
+/**
+ * True when any aligned 8-byte stack slot in `[o, end)` may hold an address, pointer, header word, or uninit/clob data
+ * (only slots <= -16 explicitly marked plain non-address raw `t`, `'fx`, or `'nfx-nil` are proven address-free).
+ */
+// local
+/** @param {bigint} o @param {bigint} end @param {XaiRslotsMap} rslots @returns {boolean} */
+function xavAmirAdrSpanBadP(o, end, rslots) {
+  if ((o >= end)) {
+    return null;
+  } else if ((o > -16n)) {
+    return true;
+  } else {
+    const rt = xavRsGet(rslots, o);
+    if ((al_eq(rt, true) || al_eq(rt, sym("fx")) || al_eq(rt, sym("nfx-nil")))) {
+      return xavAmirAdrSpanBadP(al_wrap((o + 8n)), end, rslots);
+    } else {
+      return true;
+    }
+  }
+}
+
 /** Update `cd.adr`/`cd.ptr60` for GPR loads (`2`/`38`/`135`/`143`) using at most 6 register arguments and one `rslots` lookup. */
 // local
 /** @param {readonly unknown[]} ins @param {bigint} op @param {XaiAmirSt} st @param {bigint} cd @param {bigint} wmask @returns {bigint} */
@@ -601,8 +622,38 @@ function xavAmirAdrCdLoad(ins, op, st, cd, wmask) {
   } else {
     const roff = al_wrap((al_wrap((be + xavI3(ins))) + 8n));
     const db = (wmask & 65487n);
-    if (((!((roff & 7n) === 0n)) || ((roff >= -8n) && (roff < 16n)))) {
+    if (((roff >= -8n) && (roff < 16n))) {
       return ((cd & (clr ^ -1n)) | al_wrap((db << 21n)));
+    } else if ((!((roff & 7n) === 0n))) {
+      const w = (() => {
+        switch (op) {
+          case 38n:
+          {
+            return 1n;
+          }
+          case 143n:
+          case 245n:
+          {
+            return 2n;
+          }
+          case 135n:
+          case 261n:
+          {
+            return 4n;
+          }
+          default:
+          {
+            return 8n;
+          }
+        }
+      })();
+      if (al_truthy(xavAmirAdrSpanBadP(xavAlignDown8(roff), al_wrap((roff + w)), rslots))) {
+        return ((cd & (clr ^ -1n)) | al_wrap((db << 21n)));
+      } else if (((cd & clr) === 0n)) {
+        return cd;
+      } else {
+        return (cd & (clr ^ -1n));
+      }
     } else {
       const rt = xavRsGet(rslots, roff);
       const badLd = (
@@ -747,6 +798,66 @@ function xavAmirAdrCdPop(ins, st, cd) {
   }
 }
 
+/**
+ * True when `shl d, cnt` (op 34) immediately after `(2 d base disp)` shifts out every byte outside address-free
+ * stack slots (the x64 `v.extract-mem` lane idiom: only bytes `[roff, roff + 8 - cnt/8)` survive in `d`).
+ */
+// local
+/** @param {bigint} d @param {bigint} cnt @param {XaiAmirSt} st @returns {boolean} */
+function xavAmirAdrLaneClearP(d, cnt, prevIns, st) {
+  return (
+    (!(prevIns === null))
+      ? (
+        (head(prevIns) === 2n)
+          ? (
+            al_equal(xavI1(prevIns), d)
+              ? (
+                (!(al_equal(xavI2(prevIns), d)))
+                  ? (
+                    al_truthy(fixnump(cnt))
+                      ? (
+                        (cnt > 0n)
+                          ? (
+                            (cnt < 64n)
+                              ? (
+                                ((cnt & 7n) === 0n)
+                                  ? (
+                                    al_truthy(xavFlagPm(al_at(st, 2n), 1n))
+                                      ? (() => {
+                                        const be = xavFpBaseEa(xavI2(prevIns), al_at(st, 0n), true, al_at(st, 10n));
+                                        return (
+                                          numberp(be)
+                                            ? (() => {
+                                              const roff = al_wrap((al_wrap((be + xavI3(prevIns))) + 8n));
+                                              const keep = al_wrap((8n - (cnt >> 3n)));
+                                              return (
+                                                al_bool((roff <= -16n)) &&
+                                                al_bool((!(al_truthy(xavAmirAdrSpanBadP(xavAlignDown8(roff), al_wrap((roff + keep)), al_at(st, 6n))))))
+                                              );
+                                            })()
+                                            : null
+                                        );
+                                      })()
+                                      : null
+                                  )
+                                  : null
+                              )
+                              : null
+                          )
+                          : null
+                      )
+                      : null
+                  )
+                  : null
+              )
+              : null
+          )
+          : null
+      )
+      : null
+  );
+}
+
 /** Update `cd.adr`/`cd.ptr60` for immediate add/sub/or/xor/shifts and `lea-rm` (`11`/`12`/`14`/`32`/`33`/`34`/`35`/`36`). */
 // local
 /** @param {readonly unknown[]} ins @param {bigint} op @param {XaiAmirSt} st @param {bigint} cd @param {XaiStrSet} codeLbls @returns {bigint} */
@@ -822,7 +933,12 @@ function xavAmirAdrCdAddLea(ins, prevIns, op, st, cd, codeLbls) {
       {
         const cnt = xavI2(ins);
         const keepP60 = ((op === 34n) ? al_bool(((cnt & 63n) === 0n)) : al_bool((cnt === 0n)));
-        const setAdr = (al_truthy(xavAmirAdrRegP(d, amask, aux, fpm, cd)) ? al_wrap((db << 21n)) : 0n);
+        const laneClr = ((op === 34n) ? xavAmirAdrLaneClearP(d, cnt, prevIns, st) : null);
+        const setAdr = (
+          ((!al_truthy(laneClr)) && al_truthy(xavAmirAdrRegP(d, amask, aux, fpm, cd)))
+            ? al_wrap((db << 21n))
+            : 0n
+        );
         const setP60 = ((al_truthy(keepP60) && (!((xavCdPtr60(cd) & db) === 0n))) ? al_wrap((db << 37n)) : 0n);
         return (baseCd | (setAdr | setP60));
       }

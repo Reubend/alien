@@ -1,5 +1,5 @@
-# [Alien pure view (python) | 50 fns, 0 structs | 13 effectful]
-# effects: sys-exec=3
+# [Alien pure view (python) | 51 fns, 0 structs | 14 effectful]
+# effects: sys-exec=6
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1384,14 +1384,14 @@ def xal_st_cap_link_verdicts(q1, q2m, q2b, q2c, q2cn, q2c2, q2k, q2ck, qself, qp
         else:
             return None
 
-# Create a mode-0700 private temporary directory for linker self-tests.
+# Create a mode-0700 private temporary directory for linker self-tests, validating absolute TMPDIR and passing `--`.
 # !caps: !exec
 def xal_mktemp_dir(pfx: str):
     ex = sys_exec(
         [
             "/bin/sh",
             "-c",
-            "PATH=/usr/bin:/bin; d=$(mktemp -d \"${TMPDIR:-/tmp}/${1}.XXXXXX\") && chmod 700 \"$d\" && printf %s \"$d\"",
+            "PATH=/usr/bin:/bin; td=${TMPDIR:-/tmp}; case \"$td\" in /*) ;; *) td=/tmp;; esac; d=$(mktemp -d -- \"${td%/}/${1}.XXXXXX\") && chmod 700 \"$d\" && printf %s \"$d\"",
             "_",
             pfx
         ],
@@ -2251,6 +2251,35 @@ def xal_st_comp_err_order() -> str | None:
         return ("comp-err-order self-test (--workers 2): expected " + want + ", got " + (err2 if al_truthy(err2) else "nil"))
     elif (not al_equal(err4, want)):
         return ("comp-err-order self-test (--workers 4): expected " + want + ", got " + (err4 if al_truthy(err4) else "nil"))
+    else:
+        return None
+
+# Verify CLI hardening: --acr/--acr-coop conflict in both orders, --self-test rejecting build-only flags, and absolute TMPDIR fallback.
+# !caps: (!io !fs !exec !try)
+def xal_st_cli_hardening() -> str | None:
+    o1, e1 = xal_parse_cli(["--acr", "--acr-coop"], xal_default_cli_opts())
+    o2, e2 = xal_parse_cli(["--acr-coop", "--acr"], xal_default_cli_opts())
+    bin = head(sys_argv())
+    r_man = sys_exec([bin, "--self-test", "--manifest", "/nonexistent"], "")
+    r_o2 = sys_exec([bin, "--self-test", "-O2"], "")
+    r_tmp = sys_exec(
+        [
+            "/bin/sh",
+            "-c",
+            "TMPDIR=rel_bad_tmpdir; export TMPDIR; PATH=/usr/bin:/bin; td=${TMPDIR:-/tmp}; case \"$td\" in /*) ;; *) td=/tmp;; esac; d=$(mktemp -d -- \"${td%/}/xal_st_tmp.XXXXXX\") && chmod 700 \"$d\" && printf %s \"$d\" && rm -rf -- \"$d\""
+        ],
+        ""
+    )
+    if ((not (o1 is None)) or (e1 is None)):
+        return "cli-hardening self-test: --acr --acr-coop was not rejected"
+    elif ((not (o2 is None)) or (e2 is None)):
+        return "cli-hardening self-test: --acr-coop --acr was not rejected"
+    elif al_num_eq(head(r_man), 0):
+        return "cli-hardening self-test: --self-test --manifest was not rejected"
+    elif al_num_eq(head(r_o2), 0):
+        return "cli-hardening self-test: --self-test -O2 was not rejected"
+    elif ((not al_num_eq(head(r_tmp), 0)) or (string_find(head(tail(r_tmp)), "/tmp/xal_st_tmp.", 0) < 0)):
+        return "cli-hardening self-test: relative TMPDIR did not fall back to /tmp"
     else:
         return None
 

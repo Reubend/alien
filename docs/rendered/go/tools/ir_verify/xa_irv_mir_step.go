@@ -3685,10 +3685,10 @@ func xavAmirPostStepErr(ins []any, op int64, st XaiAmirSt, imap XaiInstVec, fnNa
 		return ""
 	} else {
 		se := xavAmirStackReadErr(ins, op, st, imap, idx, rtTbls, fnName)
-		if alEqual(se, "") {
-			return ""
-		} else {
+		if (!(alEqual(se, ""))) {
 			return alCat(fnName, "@", alStr(idx), ": ", se)
+		} else {
+			return xavAmirTransferAdrErr(ins, op, st, imap, jtl, rtTbls, fnName, idx)
 		}
 	}
 }
@@ -5417,9 +5417,17 @@ func xavFxretStepNoncall(ins []any, fxm int64) int64 {
 		} else {
 			return base
 		}
-	case 23, 24, 25:
+	case 23, 25:
 		if (alTruthy(xavFxretHasP(fxm, xavI1(ins))) && alTruthy(xavFxretHasP(fxm, xavI2(ins)))) {
 			return xavFxretSet(base, xavI1(ins))
+		} else {
+			return base
+		}
+	case 24, 27:
+		d := xavI1(ins)
+		s := xavI2(ins)
+		if (alEqual(d, s) || (alTruthy(xavFxretHasP(fxm, d)) && alTruthy(xavFxretHasP(fxm, s)))) {
+			return xavFxretSet(base, d)
 		} else {
 			return base
 		}
@@ -5449,6 +5457,12 @@ func xavFxretStepNoncall(ins []any, fxm int64) int64 {
 			return base
 		}
 	case 56:
+		if alTruthy(xavFxretHasP(fxm, xavI2(ins))) {
+			return xavFxretSet(base, xavI1(ins))
+		} else {
+			return base
+		}
+	case 57, 61:
 		if alTruthy(xavFxretHasP(fxm, xavI1(ins))) {
 			return xavFxretSet(base, xavI1(ins))
 		} else {
@@ -5534,9 +5548,12 @@ func xavFxretGuardEdge(imap XaiInstVec, s int64, e int64, l2b XaiStrIntMap, fall
 		} else {
 			cc := xavI1(last)
 			tgt := xavI2(last)
+			tb := alMapGetOr(l2b, xavLblKey(tgt), -1)
 			zfBlk := func() any {
-				if alEqual(cc, "e") {
-					return alMapGetOr(l2b, xavLblKey(tgt), -1)
+				if (tb == fall) {
+					return -1
+				} else if alEqual(cc, "e") {
+					return tb
 				} else if alEqual(cc, "ne") {
 					if (fall < nb) {
 						return fall

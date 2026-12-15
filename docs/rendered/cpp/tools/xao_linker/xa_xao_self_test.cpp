@@ -1,5 +1,5 @@
-// [Alien pure view (cpp) | 50 fns, 0 structs | 13 effectful]
-// effects: sys-exec=3
+// [Alien pure view (cpp) | 51 fns, 0 structs | 14 effectful]
+// effects: sys-exec=6
 
 #include <any>
 #include <cstddef>
@@ -479,6 +479,7 @@ inline std::vector<AlVal> al_try_parse_lisp(const std::string&) { return {}; }
 inline std::string al_read_file(const std::string&) { return {}; }
 inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return {}; }
 inline AlVal al_sys_stat(const std::string&) { return nullptr; }
+inline std::vector<std::string> al_sys_argv() { return {}; }
 
 [[nodiscard]] std::optional<std::string> xal_st_ref_marks();
 [[nodiscard]] bool xal_st_all_valid_meta_p(XalStrlist ms);
@@ -2402,13 +2403,13 @@ inline AlVal al_sys_stat(const std::string&) { return nullptr; }
   }
 }
 
-/// Create a mode-0700 private temporary directory for linker self-tests.
+/// Create a mode-0700 private temporary directory for linker self-tests, validating absolute TMPDIR and passing `--`.
 // effects: !exec
 [[nodiscard]] std::tuple<AlVal, AlVal> xal_mktemp_dir(std::string pfx) {
   const auto ex = al_sys_exec(al_list(
     "/bin/sh",
     "-c",
-    "PATH=/usr/bin:/bin; d=$(mktemp -d \"${TMPDIR:-/tmp}/${1}.XXXXXX\") && chmod 700 \"$d\" && printf %s \"$d\"",
+    "PATH=/usr/bin:/bin; td=${TMPDIR:-/tmp}; case \"$td\" in /*) ;; *) td=/tmp;; esac; d=$(mktemp -d -- \"${td%/}/${1}.XXXXXX\") && chmod 700 \"$d\" && printf %s \"$d\"",
     "_",
     pfx
   ), "");
@@ -3529,6 +3530,35 @@ inline AlVal al_sys_stat(const std::string&) { return nullptr; }
     return al_cat("comp-err-order self-test (--workers 2): expected ", want, ", got ", al_or(err2, [&]() -> AlVal { return "nil"; }));
   } else if (!(al_equal(err4, want))) {
     return al_cat("comp-err-order self-test (--workers 4): expected ", want, ", got ", al_or(err4, [&]() -> AlVal { return "nil"; }));
+  } else {
+    return std::nullopt;
+  }
+}
+
+/// Verify CLI hardening: --acr/--acr-coop conflict in both orders, --self-test rejecting build-only flags, and absolute TMPDIR fallback.
+// effects: (!io !fs !exec !try)
+[[nodiscard]] std::optional<std::string> xal_st_cli_hardening() {
+  const auto [o1, e1] = xal_parse_cli(al_list("--acr", "--acr-coop"), xal_default_cli_opts());
+  const auto [o2, e2] = xal_parse_cli(al_list("--acr-coop", "--acr"), xal_default_cli_opts());
+  const auto bin = al_head(al_sys_argv());
+  const auto r_man = al_sys_exec(al_list(bin, "--self-test", "--manifest", "/nonexistent"), "");
+  const auto r_o2 = al_sys_exec(al_list(bin, "--self-test", "-O2"), "");
+  const auto r_tmp = al_sys_exec(al_list(
+    "/bin/sh",
+    "-c",
+    "TMPDIR=rel_bad_tmpdir; export TMPDIR; PATH=/usr/bin:/bin; td=${TMPDIR:-/tmp}; case \"$td\" in /*) ;; *) td=/tmp;; esac; d=$(mktemp -d -- \"${td%/}/xal_st_tmp.XXXXXX\") && chmod 700 \"$d\" && printf %s \"$d\" && rm -rf -- \"$d\""
+  ), "");
+  if ((!al_is_null(o1)) || al_is_null(e1)) {
+    return "cli-hardening self-test: --acr --acr-coop was not rejected";
+  } else if ((!al_is_null(o2)) || al_is_null(e2)) {
+    return "cli-hardening self-test: --acr-coop --acr was not rejected";
+  } else if (al_head(r_man) == int64_t{0}) {
+    return "cli-hardening self-test: --self-test --manifest was not rejected";
+  } else if (al_head(r_o2) == int64_t{0}) {
+    return "cli-hardening self-test: --self-test -O2 was not rejected";
+  } else if ((!(al_head(r_tmp) == int64_t{0})) ||
+    (al_string_find(al_head(al_tail(r_tmp)), "/tmp/xal_st_tmp.", int64_t{0}) < int64_t{0})) {
+    return "cli-hardening self-test: relative TMPDIR did not fall back to /tmp";
   } else {
     return std::nullopt;
   }

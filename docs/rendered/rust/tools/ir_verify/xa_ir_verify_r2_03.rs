@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 47 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 49 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -464,6 +464,24 @@ fn xav_amir_adr_taint_src_p(r: i64, rsp: i64, framed: bool, amask: i64, aux: i64
     }
 }
 
+/// True when any aligned 8-byte stack slot in `[o, end)` may hold an address, pointer, header word, or uninit/clob data
+/// (only slots <= -16 explicitly marked plain non-address raw `t`, `'fx`, or `'nfx-nil` are proven address-free).
+// local
+fn xav_amir_adr_span_bad_p(o: i64, end: i64, rslots: XaiRslotsMap) -> bool {
+    if (o >= end) {
+        None
+    } else if (o > -16) {
+        true
+    } else {
+        let rt = xav_rs_get(rslots, o);
+        if (al_eq(rt, true) || al_eq(rt, sym("fx")) || al_eq(rt, sym("nfx-nil"))) {
+            xav_amir_adr_span_bad_p(al_wrap((o + 8)), end, rslots)
+        } else {
+            true
+        }
+    }
+}
+
 /// Update `cd.adr`/`cd.ptr60` for GPR loads (`2`/`38`/`135`/`143`) using at most 6 register arguments and one `rslots` lookup.
 // local
 fn xav_amir_adr_cd_load(ins: Vec<Val>, op: i64, st: XaiAmirSt, cd: i64, wmask: i64) -> i64 {
@@ -511,8 +529,32 @@ fn xav_amir_adr_cd_load(ins: Vec<Val>, op: i64, st: XaiAmirSt, cd: i64, wmask: i
     } else {
         let roff = al_wrap((al_wrap((be + xav_i3(ins))) + 8));
         let db = (wmask & 65487);
-        if ((!((roff & 7) == 0)) || ((roff >= -8) && (roff < 16))) {
+        if ((roff >= -8) && (roff < 16)) {
             ((cd & (clr ^ -1)) | al_wrap((db << 21)))
+        } else if (!((roff & 7) == 0)) {
+            let w = {
+                match op {
+                    38 => {
+                        1
+                    }
+                    143 | 245 => {
+                        2
+                    }
+                    135 | 261 => {
+                        4
+                    }
+                    _ => {
+                        8
+                    }
+                }
+            };
+            if al_truthy(&(xav_amir_adr_span_bad_p(xav_align_down_8(roff), al_wrap((roff + w)), rslots))) {
+                ((cd & (clr ^ -1)) | al_wrap((db << 21)))
+            } else if ((cd & clr) == 0) {
+                cd
+            } else {
+                (cd & (clr ^ -1))
+            }
         } else {
             let rt = xav_rs_get(rslots, roff);
             let bad_ld = if al_eq(rt, sym("adr")) {
@@ -670,6 +712,63 @@ fn xav_amir_adr_cd_pop(ins: Vec<Val>, st: XaiAmirSt, cd: i64) -> i64 {
     }
 }
 
+/// True when `shl d, cnt` (op 34) immediately after `(2 d base disp)` shifts out every byte outside address-free
+/// stack slots (the x64 `v.extract-mem` lane idiom: only bytes `[roff, roff + 8 - cnt/8)` survive in `d`).
+// local
+fn xav_amir_adr_lane_clear_p(d: i64, cnt: i64, prev_ins: Val, st: XaiAmirSt) -> bool {
+    if (!prev_ins.is_none()) {
+        if (head(prev_ins) == 2) {
+            if (xav_i1(prev_ins) == d) {
+                if (!(xav_i2(prev_ins) == d)) {
+                    if al_truthy(&(fixnump(cnt))) {
+                        if (cnt > 0) {
+                            if (cnt < 64) {
+                                if ((cnt & 7) == 0) {
+                                    if al_truthy(&(xav_flag_pm(al_at(st, 2), 1))) {
+                                        {
+                                            let be = xav_fp_base_ea(xav_i2(prev_ins), al_at(st, 0), true, al_at(st, 10));
+                                            if numberp(be) {
+                                                {
+                                                    let roff = al_wrap((al_wrap((be + xav_i3(prev_ins))) + 8));
+                                                    let keep = al_wrap((8 - (cnt >> 3)));
+                                                    (
+                                                        (roff <= -16) &&
+                                                        (!(al_truthy(&(xav_amir_adr_span_bad_p(xav_align_down_8(roff), al_wrap((roff + keep)), al_at(st, 6))))))
+                                                    )
+                                                }
+                                            } else {
+                                                None
+                                            }
+                                        }
+                                    } else {
+                                        None
+                                    }
+                                } else {
+                                    None
+                                }
+                            } else {
+                                None
+                            }
+                        } else {
+                            None
+                        }
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
+        } else {
+            None
+        }
+    } else {
+        None
+    }
+}
+
 /// Update `cd.adr`/`cd.ptr60` for immediate add/sub/or/xor/shifts and `lea-rm` (`11`/`12`/`14`/`32`/`33`/`34`/`35`/`36`).
 // local
 fn xav_amir_adr_cd_add_lea(ins: Vec<Val>, prev_ins: Val, op: i64, st: XaiAmirSt, cd: i64, code_lbls: XaiStrSet) -> i64 {
@@ -738,7 +837,12 @@ fn xav_amir_adr_cd_add_lea(ins: Vec<Val>, prev_ins: Val, op: i64, st: XaiAmirSt,
             _ => {
                 let cnt = xav_i2(ins);
                 let keep_p60 = (if (op == 34) { ((cnt & 63) == 0) } else { (cnt == 0) });
-                let set_adr = (if al_truthy(&(xav_amir_adr_reg_p(d, amask, aux, fpm, cd))) { al_wrap((db << 21)) } else { 0 });
+                let lane_clr = (if (op == 34) { xav_amir_adr_lane_clear_p(d, cnt, prev_ins, st) } else { None });
+                let set_adr = if ((!al_truthy(&(lane_clr))) && al_truthy(&(xav_amir_adr_reg_p(d, amask, aux, fpm, cd)))) {
+                    al_wrap((db << 21))
+                } else {
+                    0
+                };
                 let set_p60 = if (al_truthy(&(keep_p60)) && (!((xav_cd_ptr60(cd) & db) == 0))) {
                     al_wrap((db << 37))
                 } else {

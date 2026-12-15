@@ -71,13 +71,18 @@
              (values nil "CLI error: --acr-coop cannot be combined with -O2"))
             (t (xal-parse-cli rem (put opts 12 t)))))
          ((equal flag "--acr")
-          (if (fx< (len opts) 14)
-            (values nil "Internal error: --acr requires a 14-slot options vector")
-            (xal-parse-cli rem (if (equal (at opts 13) "acr-coop") opts (put opts 13 "acr")))))
+          (cond
+            ((fx< (len opts) 14)
+             (values nil "Internal error: --acr requires a 14-slot options vector"))
+            ((equal (at opts 13) "acr-coop")
+             (values nil "CLI error: --acr cannot be combined with --acr-coop"))
+            (t (xal-parse-cli rem (put opts 13 "acr")))))
          ((equal flag "--acr-coop")
           (cond
             ((fx< (len opts) 14)
              (values nil "Internal error: --acr-coop requires a 14-slot options vector"))
+            ((equal (at opts 13) "acr")
+             (values nil "CLI error: --acr-coop cannot be combined with --acr"))
             ((at opts 12)
              (values nil "CLI error: --acr-coop cannot be combined with -O2"))
             (t (xal-parse-cli rem (put opts 13 "acr-coop")))))
@@ -2005,7 +2010,7 @@
 ;; Run reader parity, XAO1 escaping, cache/alias security, AArch64, and end-to-end ELF64 linker self-tests.
 (def xal-run-self-test-all ((comp str)) (!io !fs !exec !actors !try)
   (let ((rerr
-          (or (xal-st-reader-parity) (xal-st-name-escape) (xal-st-cache-checks) (xal-st-a64-tests) (xal-st-dbg-parity) (xal-st-cgroup-workers) (xal-st-comp-err-order))))
+          (or (xal-st-reader-parity) (xal-st-name-escape) (xal-st-cache-checks) (xal-st-a64-tests) (xal-st-dbg-parity) (xal-st-cgroup-workers) (xal-st-comp-err-order) (xal-st-cli-hardening))))
     (progn
       (if (null (xal-rc-corpus-path))
         (print "[SKIP] reader-corpus: tests/reader_corpus.aln not found (run from the repo root)")

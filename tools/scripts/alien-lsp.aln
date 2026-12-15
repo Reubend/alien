@@ -32,9 +32,12 @@
   (let ((res (xa-try (lambda () (write-stdout (lsp/frame-encode body))))))
     (eq (at res 0) 'ok)))
 
-;; Sends every message of a list.
+;; Sends every message of a list; returns false as soon as stdout fails.
 (def- send-all ((msgs (list str))) -> bool (!io !try)
-  (if (null msgs) t (progn (emit (car msgs)) (send-all (cdr msgs)))))
+  (cond
+    ((null msgs) t)
+    ((emit (car msgs)) (send-all (cdr msgs)))
+    (t nil)))
 
 ;; Prints a diagnostic line to stderr.
 (def- warn ((msg str)) -> bool !io
@@ -251,20 +254,23 @@
                (st (lstat-safe next)))
           (and (not (null st)) (= (ftype st) 16384) (root-ok-p next (cdr segs))))))))
 
-;; Walks rel's segments under cur with lstat: ok path, missing, or refused (symlink or a non-regular leaf);
+;; Walks rel's segments under cur with lstat: ok path, missing, or refused (dot-segments, symlink, or a non-regular leaf);
 ;; the leaf must be a regular file of at most 16 MiB.
 (def- probe-segs ((cur str) (segs (list str))) -> (pair sym str) (!fs-ro !try)
   (if (null segs)
     (cons 'missing "")
-    (let* ((next (sh/path-join cur (car segs)))
-           (st (lstat-safe next)))
-      (cond
-        ((null st) (cons 'missing ""))
-        ((= (ftype st) 40960) (cons 'refused next))
-        ((null (cdr segs))
-         (if (and (= (ftype st) 32768) (<= (nth 0 st) (max-file-bytes))) (cons 'ok next) (cons 'refused next)))
-        ((= (ftype st) 16384) (probe-segs next (cdr segs)))
-        (t (cons 'missing ""))))))
+    (let ((seg (car segs)))
+      (if (or (equal seg ".") (equal seg ".."))
+        (cons 'refused (sh/path-join cur seg))
+        (let* ((next (sh/path-join cur seg))
+               (st (lstat-safe next)))
+          (cond
+            ((null st) (cons 'missing ""))
+            ((= (ftype st) 40960) (cons 'refused next))
+            ((null (cdr segs))
+             (if (and (= (ftype st) 32768) (<= (nth 0 st) (max-file-bytes))) (cons 'ok next) (cons 'refused next)))
+            ((= (ftype st) 16384) (probe-segs next (cdr segs)))
+            (t (cons 'missing ""))))))))
 
 ;; Probes module file rel under an absolute root, mirroring the compiler's symlink-refusing module search.
 (def- probe-module ((root str) (rel str)) -> (pair sym str) (!fs-ro !try)
@@ -369,9 +375,9 @@
      (let ((run2 (process env run body)))
        (if (>= (run-code run2) 0) run2 (serve-loop env run2 fr2 mode))))
     ((lsp/FBad m fr2)
-     (progn
-       (emit (lsp/error-response (lsp/JNull) -32700 (cat "Parse error: " m)))
-       (serve-loop env run fr2 mode)))
+     (if (emit (lsp/error-response (lsp/JNull) -32700 (cat "Parse error: " m)))
+       (serve-loop env run fr2 mode)
+       (make-run (run-srv run) (run-tmp run) (eof-code) (run-seq run))))
     ((lsp/FNeed fr2)
      (let ((more (cond
                    ((equal mode "chunk") (read-chunk env (lsp/framer-wanted fr2)))
@@ -518,9 +524,13 @@ Environment: ALIEN_BIN, ALIEN_FMT (tool paths), ALIEN_LSP_REPO (repository with 
              (t4 (check t3 (not (same-on-disk link-f "(def f () 1)\n")) "same-on-disk refuses symlinked ancestor" ""))
              (bad-ex (sys-exec (list (car (sys-argv)) "--self-test" "--bogus") ""))
              (t5 (check t4 (= (car bad-ex) 2) "CLI rejects extra unknown argument with exit 2"
-                        (cat "rc=" (str (car bad-ex))))))
+                        (cat "rc=" (str (car bad-ex)))))
+             (t6 (check t5 (eq (car (probe-module real-d "../real/a.aln")) 'refused)
+                        "probe-module refuses .. path traversal" ""))
+             (t7 (check t6 (eq (car (probe-module real-d "./a.aln")) 'refused)
+                        "probe-module refuses . path segment" "")))
         (sh/rm-rf tmp)
-        t5))))
+        t7))))
 
 ;; Self-test entry: pure session, then a live stdio session (compiler diagnostics, formatting) against this binary.
 (def- self-test ((env Env)) -> i64 (!io !fs !exec !try)

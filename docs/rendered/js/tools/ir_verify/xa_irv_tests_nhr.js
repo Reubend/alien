@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 34 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 36 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1068,7 +1068,11 @@ function xavPolPosS1NhrSlotCases() {
     [
       "s1-pos-nhr-compact-reads-own-push-slot",
       true,
-      xavPolDump("xfn_s1p12", 0n, [[0n, "xfn_s1p12"], [18n, 3n], [2n, 0n, 4n, 0n], [19n, 3n], [21n]])
+      xavPolDump(
+        "xfn_s1p12",
+        0n,
+        [[0n, "xfn_s1p12"], [18n, 3n], [2n, 1n, 4n, 0n], [4n, 0n, 8n], [19n, 3n], [21n]]
+      )
     ]
   ];
 }
@@ -1272,7 +1276,7 @@ function xavPolNegS1NhrDeadCases() {
           [0n, 91n],
           [142n, 4n, 0n, 8n],
           [0n, 92n],
-          [2n, 0n, 4n, 0n],
+          [2n, 1n, 4n, 0n],
           [11n, 4n, 8n],
           [21n]
         ]
@@ -1295,7 +1299,7 @@ function xavPolNegS1NhrDeadCases() {
           [0n, 91n],
           [142n, 4n, 8n, 8n],
           [0n, 92n],
-          [2n, 0n, 4n, 8n],
+          [2n, 1n, 4n, 8n],
           [11n, 4n, 16n],
           [21n]
         ]
@@ -1620,7 +1624,8 @@ function xavPolPosS1NhrDeadCases() {
           [19n, 13n],
           [12n, 4n, 8n],
           [142n, 4n, 0n, 8n],
-          [2n, 0n, 4n, 0n],
+          [2n, 1n, 4n, 0n],
+          [4n, 0n, 8n],
           [11n, 4n, 8n],
           [21n]
         ]
@@ -1644,7 +1649,8 @@ function xavPolPosS1NhrDeadCases() {
           [0n, 91n],
           [142n, 4n, 0n, 16n],
           [0n, 92n],
-          [2n, 0n, 4n, 0n],
+          [2n, 1n, 4n, 0n],
+          [4n, 0n, 8n],
           [11n, 4n, 8n],
           [21n]
         ]
@@ -1664,7 +1670,7 @@ function xavPolPosS1NhrDeadCases() {
           [4n, 0n, 0n],
           [136n, 4n, 0n, 0n],
           [136n, 4n, 4n, 0n],
-          [2n, 0n, 4n, 0n],
+          [2n, 1n, 4n, 0n],
           [11n, 4n, 8n],
           [21n]
         ]
@@ -1683,7 +1689,7 @@ function xavPolPosS1NhrDeadCases() {
           [12n, 4n, 8n],
           [4n, 0n, 0n],
           [39n, 4n, 0n, 0n],
-          [38n, 0n, 4n, 0n],
+          [38n, 1n, 4n, 0n],
           [11n, 4n, 8n],
           [21n]
         ]
@@ -1701,7 +1707,8 @@ function xavPolPosS1NhrDeadCases() {
           [19n, 13n],
           [12n, 4n, 16n],
           [98n, 4n, 0n, 0n],
-          [2n, 0n, 4n, 8n],
+          [2n, 1n, 4n, 8n],
+          [4n, 0n, 8n],
           [11n, 4n, 16n],
           [21n]
         ]
@@ -1710,7 +1717,7 @@ function xavPolPosS1NhrDeadCases() {
     [
       "s1-pos-nhr-teardown-rewritten",
       true,
-      xavPolNhrTdDump("xfn_s1p18", [[12n, 4n, 8n], [3n, 4n, 0n, 7n], [2n, 0n, 4n, 0n], [11n, 4n, 8n], [19n, 5n], [21n]])
+      xavPolNhrTdDump("xfn_s1p18", [[12n, 4n, 8n], [3n, 4n, 0n, 7n], [2n, 1n, 4n, 0n], [4n, 0n, 8n], [11n, 4n, 8n], [19n, 5n], [21n]])
     ],
     [
       "s1-pos-nhr-dead-slot-push-pop",
@@ -1727,7 +1734,8 @@ function xavPolPosS1NhrDeadCases() {
           [12n, 4n, 8n],
           [11n, 4n, 8n],
           [18n, 7n],
-          [19n, 0n],
+          [19n, 1n],
+          [4n, 0n, 8n],
           [21n]
         ]
       )
@@ -3777,7 +3785,7 @@ function xavPolNegT2RmvCases() {
         xavPolNegT2WrsZgrdCases(),
         append(
           xavT2NegR1074LoopPhiCases(),
-          append(xavPolNegBsxNzPrespillCases(), xavPolNegFxFlagSlotCases())
+          append(xavPolNegBsxNzPrespillCases(), append(xavPolNegFxFlagSlotCases(), xavPolNegFxretAdrCases()))
         )
       )
     )
@@ -5142,7 +5150,7 @@ function xavPolPosS1NhrFphdrCases() {
         xavPolPosT2WrsZgrdCases(),
         append(
           xavT2PosR1074LoopPhiCases(),
-          append(xavPolPosBsxNzPrespillCases(), xavPolPosFxFlagSlotCases())
+          append(xavPolPosBsxNzPrespillCases(), append(xavPolPosFxFlagSlotCases(), xavPolPosFxretAdrCases()))
         )
       )
     )
@@ -6751,6 +6759,295 @@ function xavPolNegFxFlagSlotCases() {
         ]
       ),
       "R1 violation"
+    ]
+  ];
+}
+
+/**
+ * Positive controls for `xav-fxret-step-noncall` (`op 56/57/61/27` fixnum preservation) and R2-03 SIMD lane extraction
+ * (`movdqu` + unaligned high-lane `mov` + `shl 32; sar 32` clearing `cd.adr` on clean raw SIMD spill slots).
+ */
+// local
+/** @returns {readonly unknown[]} */
+function xavPolPosFxretAdrCases() {
+  return [
+    [
+      "fxret-pos-op56-src-fixnum-and-neg-shl",
+      null,
+      xavPolFnsDump(
+        [
+          [
+            "xfn_fxrp1_cal",
+            0n,
+            32n,
+            true,
+            [[0n, "xfn_fxrp1_cal"], [4n, 7n, 16n], [56n, 0n, 7n], [61n, 0n], [57n, 0n], [21n]]
+          ],
+          [
+            "xfn_fxrp1_drv",
+            1n,
+            80n,
+            true,
+            [
+              [0n, "xfn_fxrp1_drv"],
+              [18n, 5n],
+              [1n, 5n, 4n],
+              [20n, 1n],
+              [18n, 3n],
+              [12n, 4n, 64n],
+              [9n, "xfn_fxrp1_cal"],
+              [4n, 11n, 1n],
+              [26n, 0n, 11n],
+              [1n, 3n, 0n],
+              [4n, 7n, 0n],
+              [4n, 6n, 0n],
+              [9n, "rt_b_cons"],
+              [2n, 3n, 5n, -16n],
+              [1n, 4n, 5n],
+              [19n, 5n],
+              [21n]
+            ]
+          ]
+        ]
+      )
+    ],
+    [
+      "r203-pos-simd-lane-shl-clears-adr",
+      null,
+      xavPolDump(
+        "xfn_simdl1",
+        0n,
+        [
+          [0n, "xfn_simdl1"],
+          [18n, 5n],
+          [1n, 5n, 4n],
+          [20n, 0n],
+          [12n, 4n, 40n],
+          [168n, 0n, 0n],
+          [98n, 5n, -40n, 0n],
+          [2n, 11n, 5n, -28n],
+          [34n, 11n, 32n],
+          [36n, 11n, 32n],
+          [28n, 11n, 11n],
+          [34n, 11n, 3n],
+          [1n, 0n, 11n],
+          [1n, 4n, 5n],
+          [19n, 5n],
+          [21n]
+        ]
+      )
+    ]
+  ];
+}
+
+/**
+ * Adversarial negative regressions sealing `xav-fxret` soundness bypasses (`jne`/`je` self-fallthrough spoof,
+ * inverted `op 56` `mov-rr32` operand) and interprocedural R2-03 address-provenance leaks across `ret` and `call`.
+ */
+// local
+/** @returns {readonly unknown[]} */
+function xavPolNegFxretAdrCases() {
+  return [
+    [
+      "fxret-neg-self-fallthrough-jne-spoof",
+      null,
+      xavPolFnsDump(
+        [
+          [
+            "xfn_fxrn1_cal",
+            0n,
+            32n,
+            true,
+            [[0n, "xfn_fxrn1_cal"], [1n, 0n, 7n], [13n, 0n, 7n], [5n, "ne", 1n], [0n, 1n], [21n]]
+          ],
+          [
+            "xfn_fxrn1_drv",
+            1n,
+            80n,
+            true,
+            [
+              [0n, "xfn_fxrn1_drv"],
+              [18n, 5n],
+              [1n, 5n, 4n],
+              [20n, 1n],
+              [18n, 3n],
+              [12n, 4n, 64n],
+              [4n, 7n, 7n],
+              [9n, "xfn_fxrn1_cal"],
+              [4n, 11n, 1n],
+              [26n, 0n, 11n],
+              [1n, 3n, 0n],
+              [4n, 7n, 0n],
+              [4n, 6n, 0n],
+              [9n, "rt_b_cons"],
+              [2n, 3n, 5n, -16n],
+              [1n, 4n, 5n],
+              [19n, 5n],
+              [21n]
+            ]
+          ]
+        ]
+      ),
+      "R1 violation: raw unboxed value in callee-saved GC root reg"
+    ],
+    [
+      "fxret-neg-self-fallthrough-je-spoof",
+      null,
+      xavPolFnsDump(
+        [
+          [
+            "xfn_fxrn2_cal",
+            0n,
+            32n,
+            true,
+            [[0n, "xfn_fxrn2_cal"], [1n, 0n, 7n], [13n, 0n, 7n], [5n, "e", 1n], [0n, 1n], [21n]]
+          ],
+          [
+            "xfn_fxrn2_drv",
+            1n,
+            80n,
+            true,
+            [
+              [0n, "xfn_fxrn2_drv"],
+              [18n, 5n],
+              [1n, 5n, 4n],
+              [20n, 1n],
+              [18n, 3n],
+              [12n, 4n, 64n],
+              [4n, 7n, 7n],
+              [9n, "xfn_fxrn2_cal"],
+              [4n, 11n, 1n],
+              [26n, 0n, 11n],
+              [1n, 3n, 0n],
+              [4n, 7n, 0n],
+              [4n, 6n, 0n],
+              [9n, "rt_b_cons"],
+              [2n, 3n, 5n, -16n],
+              [1n, 4n, 5n],
+              [19n, 5n],
+              [21n]
+            ]
+          ]
+        ]
+      ),
+      "R1 violation: raw unboxed value in callee-saved GC root reg"
+    ],
+    [
+      "fxret-neg-op56-movrr32-nonfix-src",
+      null,
+      xavPolFnsDump(
+        [
+          ["xfn_fxrn3_cal", 0n, 32n, true, [[0n, "xfn_fxrn3_cal"], [4n, 0n, 0n], [56n, 0n, 7n], [21n]]],
+          [
+            "xfn_fxrn3_drv",
+            1n,
+            80n,
+            true,
+            [
+              [0n, "xfn_fxrn3_drv"],
+              [18n, 5n],
+              [1n, 5n, 4n],
+              [20n, 1n],
+              [18n, 3n],
+              [12n, 4n, 64n],
+              [4n, 7n, 7n],
+              [9n, "xfn_fxrn3_cal"],
+              [4n, 11n, 1n],
+              [26n, 0n, 11n],
+              [1n, 3n, 0n],
+              [4n, 7n, 0n],
+              [4n, 6n, 0n],
+              [9n, "rt_b_cons"],
+              [2n, 3n, 5n, -16n],
+              [1n, 4n, 5n],
+              [19n, 5n],
+              [21n]
+            ]
+          ]
+        ]
+      ),
+      "R1 violation: raw unboxed value in callee-saved GC root reg"
+    ],
+    [
+      "r203-neg-ret-leaks-r12-alloc-ptr",
+      null,
+      xavPolDump("xfn_adrn1", 0n, [[0n, "xfn_adrn1"], [1n, 0n, 12n], [21n]]),
+      "xfn_adrn1@2: address-derived or raw allocation pointer in rax passed to <return>"
+    ],
+    [
+      "r203-neg-ret-leaks-masked-retaddr",
+      null,
+      xavPolDump(
+        "xfn_adrn2",
+        0n,
+        [
+          [0n, "xfn_adrn2"],
+          [18n, 5n],
+          [1n, 5n, 4n],
+          [20n, 0n],
+          [2n, 0n, 5n, 8n],
+          [31n, 0n, -8n],
+          [1n, 4n, 5n],
+          [19n, 5n],
+          [21n]
+        ]
+      ),
+      "xfn_adrn2@8: address-derived or raw allocation pointer in rax passed to <return>"
+    ],
+    [
+      "r203-neg-ret-leaks-untag-hdr-ptr",
+      null,
+      xavPolDump("xfn_adrn3", 0n, [[0n, "xfn_adrn3"], [14n, 0n, 7n, -5n], [21n]]),
+      "xfn_adrn3@2: address-derived or raw allocation pointer in rax passed to <return>"
+    ],
+    [
+      "r203-neg-call-passes-r12-to-user-fn",
+      null,
+      xavPolFnsDump(
+        [
+          [
+            "xfn_adrn4_sink",
+            1n,
+            80n,
+            true,
+            [
+              [0n, "xfn_adrn4_sink"],
+              [18n, 5n],
+              [1n, 5n, 4n],
+              [20n, 1n],
+              [18n, 3n],
+              [12n, 4n, 64n],
+              [1n, 3n, 7n],
+              [4n, 7n, 0n],
+              [4n, 6n, 0n],
+              [9n, "rt_b_cons"],
+              [2n, 3n, 5n, -16n],
+              [1n, 4n, 5n],
+              [19n, 5n],
+              [21n]
+            ]
+          ],
+          [
+            "xfn_adrn4_drv",
+            0n,
+            80n,
+            true,
+            [
+              [0n, "xfn_adrn4_drv"],
+              [18n, 5n],
+              [1n, 5n, 4n],
+              [20n, 0n],
+              [12n, 4n, 8n],
+              [1n, 7n, 12n],
+              [9n, "xfn_adrn4_sink"],
+              [1n, 4n, 5n],
+              [19n, 5n],
+              [21n]
+            ]
+          ]
+        ]
+      ),
+      "xfn_adrn4_drv@6: address-derived or raw allocation pointer in rdi passed to xfn_adrn4_sink"
     ]
   ];
 }

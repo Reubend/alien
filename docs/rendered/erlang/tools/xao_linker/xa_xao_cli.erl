@@ -98,21 +98,20 @@ xal_parse_cli(Args, Opts) ->
                                 false -> case (Flag =:= "--acr") of
                                     true -> case (al_len(Opts) < 14) of
                                         true -> {values, nil, "Internal error: --acr requires a 14-slot options vector"};
-                                        false ->
-                                            xal_parse_cli(
-                                                Rem,
-                                                case (al_at(Opts, 13) =:= "acr-coop") of
-                                                    true -> Opts;
-                                                    false -> al_put(Opts, 13, "acr")
-                                                end
-                                            )
+                                        false -> case (al_at(Opts, 13) =:= "acr-coop") of
+                                            true -> {values, nil, "CLI error: --acr cannot be combined with --acr-coop"};
+                                            false -> xal_parse_cli(Rem, al_put(Opts, 13, "acr"))
+                                        end
                                     end;
                                     false -> case (Flag =:= "--acr-coop") of
                                         true -> case (al_len(Opts) < 14) of
                                             true -> {values, nil, "Internal error: --acr-coop requires a 14-slot options vector"};
-                                            false -> case al_truthy(al_at(Opts, 12)) of
-                                                true -> {values, nil, "CLI error: --acr-coop cannot be combined with -O2"};
-                                                false -> xal_parse_cli(Rem, al_put(Opts, 13, "acr-coop"))
+                                            false -> case (al_at(Opts, 13) =:= "acr") of
+                                                true -> {values, nil, "CLI error: --acr-coop cannot be combined with --acr"};
+                                                false -> case al_truthy(al_at(Opts, 12)) of
+                                                    true -> {values, nil, "CLI error: --acr-coop cannot be combined with -O2"};
+                                                    false -> xal_parse_cli(Rem, al_put(Opts, 13, "acr-coop"))
+                                                end
                                             end
                                         end;
                                         false -> case ((Flag =:= "--fp-contract=fast") orelse (Flag =:= "--fp-contract=off")) of
@@ -4003,7 +4002,11 @@ xal_run_self_test_all(Comp) ->
                                             case xal_st_cgroup_workers() of
                                                 AlOr_6 when AlOr_6 =/= nil, AlOr_6 =/= false -> AlOr_6;
                                                 _ ->
-                                                    xal_st_comp_err_order()
+                                                    case xal_st_comp_err_order() of
+                                                        AlOr_7 when AlOr_7 =/= nil, AlOr_7 =/= false -> AlOr_7;
+                                                        _ ->
+                                                            xal_st_cli_hardening()
+                                                    end
                                             end
                                     end
                             end
@@ -4033,10 +4036,10 @@ xal_run_self_test_all(Comp) ->
                     false -> Comp
                 end,
                 Err = case xal_st_verify_ir(C) of
-                    AlOr_7 when AlOr_7 =/= nil, AlOr_7 =/= false -> AlOr_7;
+                    AlOr_8 when AlOr_8 =/= nil, AlOr_8 =/= false -> AlOr_8;
                     _ ->
                         case xal_st_xif_resolution(C) of
-                            AlOr_8 when AlOr_8 =/= nil, AlOr_8 =/= false -> AlOr_8;
+                            AlOr_9 when AlOr_9 =/= nil, AlOr_9 =/= false -> AlOr_9;
                             _ ->
                                 xal_st_xif_t9c_cross_unit(C)
                         end
@@ -4057,10 +4060,10 @@ xal_run_self_test_all(Comp) ->
                                     false -> print("[PASS] XIF whole-program ADT tag bases across colliding, mutual and chained units (x86-64 AIR + aarch64-linux)")
                                 end,
                                 R16err = case xal_st_r16_xao_checks(C, Qemu) of
-                                    AlOr_9 when AlOr_9 =/= nil, AlOr_9 =/= false -> AlOr_9;
+                                    AlOr_10 when AlOr_10 =/= nil, AlOr_10 =/= false -> AlOr_10;
                                     _ ->
                                         case xal_st_xif_t14_cross_unit(C, Qemu) of
-                                            AlOr_10 when AlOr_10 =/= nil, AlOr_10 =/= false -> AlOr_10;
+                                            AlOr_11 when AlOr_11 =/= nil, AlOr_11 =/= false -> AlOr_11;
                                             _ ->
                                                 xal_st_t18c_xif(C)
                                         end

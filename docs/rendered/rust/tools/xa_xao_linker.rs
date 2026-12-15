@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 4 fns, 0 structs | 2 effectful]
+// [Alien pure view (rust) | 5 fns, 0 structs | 2 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -33,6 +33,42 @@ fn xal_print_help() -> Val {
     print("Debug info (-g/--debug-info, --debug-prefix-map OLD=NEW): supported on x86_64-linux, aarch64-linux (ELF64 with synced PT_LOAD/.bss sh_size, including --acr/--acr-coop), aarch64-apple-darwin, aarch64-apple-ios, aarch64-apple-ios-sim (BSD .a + link plan, or macOS clang + dsymutil <out>.dSYM), and x86_64-pc-windows-msvc (COFF .lib + .win64-link.json); Apple Silicon and Win64 reject --acr/--acr-coop.")
 }
 
+/// Reject build-only flags combined with `--self-test` (only `--compiler` is accepted with `--self-test`).
+// local
+fn xal_selftest_extra_flag_err(opts: Vec<Val>) -> String {
+    if al_truthy(&(al_at(opts, 10))) {
+        "--verify-ir cannot be combined with --self-test"
+    } else if (!(al_at(opts, 0) == "")) {
+        "--manifest cannot be combined with --self-test"
+    } else if (!(al_at(opts, 1) == "")) {
+        "--out-elf/--out cannot be combined with --self-test"
+    } else if (!(al_at(opts, 3) == "")) {
+        "--cache-dir cannot be combined with --self-test"
+    } else if (!(al_at(opts, 4) == 0)) {
+        "--workers cannot be combined with --self-test"
+    } else if (!(al_at(opts, 5) == 180224)) {
+        "--bss-size cannot be combined with --self-test"
+    } else if al_truthy(&(al_at(opts, 6))) {
+        "--json cannot be combined with --self-test"
+    } else if (!(al_at(opts, 8) == "x86_64-linux")) {
+        "--target cannot be combined with --self-test"
+    } else if (!(al_at(opts, 9) == "")) {
+        "typecheck/debug flags cannot be combined with --self-test"
+    } else if (!(al_vec_get_or(opts, 11, "") == "")) {
+        "--fp-contract cannot be combined with --self-test"
+    } else if al_truthy(&(al_vec_get_or(opts, 12, None))) {
+        "-O2 cannot be combined with --self-test"
+    } else if (!(al_vec_get_or(opts, 13, "") == "")) {
+        "--acr/--acr-coop cannot be combined with --self-test"
+    } else if (!(al_vec_get_or(opts, 14, "") == "")) {
+        "--a64-lse/--no-a64-lse cannot be combined with --self-test"
+    } else if (!(al_vec_get_or(opts, 15, "") == "")) {
+        "--a64-dotprod/--no-a64-dotprod cannot be combined with --self-test"
+    } else {
+        ""
+    }
+}
+
 /// Exported standalone alien-link entrypoint: parse CLI args, run --self-test or incremental manifest build, and print stats.
 // !caps: (!io !fs !exec !actors !try)
 pub fn xa_cli_main() -> i64 {
@@ -49,8 +85,8 @@ pub fn xa_cli_main() -> i64 {
         } else if al_eq(opts, sym("help")) {
             xal_print_help();
             0
-        } else if (al_truthy(&(al_at(opts, 7))) && al_truthy(&(al_at(opts, 10)))) {
-            print("ERROR: --verify-ir cannot be combined with --self-test");
+        } else if (al_truthy(&(al_at(opts, 7))) && (!(xal_selftest_extra_flag_err(opts) == ""))) {
+            print(concat("ERROR: ", xal_selftest_extra_flag_err(opts)));
             1
         } else if al_truthy(&(al_at(opts, 7))) {
             let (stats, serr) = xal_run_self_test_all(al_at(opts, 2));

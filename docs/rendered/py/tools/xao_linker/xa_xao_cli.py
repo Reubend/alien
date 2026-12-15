@@ -126,11 +126,15 @@ def xal_parse_cli(args: XalStrlist, opts: list[Any]):
         elif al_equal(flag, "--acr"):
             if (al_len(opts) < 14):
                 return (None, "Internal error: --acr requires a 14-slot options vector")
+            elif al_equal(al_at(opts, 13), "acr-coop"):
+                return (None, "CLI error: --acr cannot be combined with --acr-coop")
             else:
-                return xal_parse_cli(rem, (opts if al_equal(al_at(opts, 13), "acr-coop") else map_put(opts, 13, "acr")))
+                return xal_parse_cli(rem, map_put(opts, 13, "acr"))
         elif al_equal(flag, "--acr-coop"):
             if (al_len(opts) < 14):
                 return (None, "Internal error: --acr-coop requires a 14-slot options vector")
+            elif al_equal(al_at(opts, 13), "acr"):
+                return (None, "CLI error: --acr-coop cannot be combined with --acr")
             elif al_truthy(al_at(opts, 12)):
                 return (None, "CLI error: --acr-coop cannot be combined with -O2")
             else:
@@ -3103,7 +3107,10 @@ def xal_run_self_test_all(comp: str):
                     xal_st_a64_tests(),
                     lambda: al_or(
                         xal_st_dbg_parity(),
-                        lambda: al_or(xal_st_cgroup_workers(), lambda: xal_st_comp_err_order())
+                        lambda: al_or(
+                            xal_st_cgroup_workers(),
+                            lambda: al_or(xal_st_comp_err_order(), lambda: xal_st_cli_hardening())
+                        )
                     )
                 )
             )
