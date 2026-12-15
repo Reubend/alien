@@ -11,7 +11,7 @@
 
 (module jsonschema_format
   (export format-known? format-check ecma-to-regex
-          pow10 pow10-mod udec-len ck-cap false-msg mask-names)
+          pow10 pow10-mod udec-len ck-cap false-msg mask-names utf8-cut)
   (import result :as res)
   (import common_util :as _cu)
   (import regex :as rx)
@@ -808,4 +808,13 @@
   (def mask-names ((mask i64) (names (list str)) (bit i64) (acc (list str))) -> (list str)
     (if (null names)
       (reverse acc)
-      (mask-names mask (cdr names) (fxshl bit 1) (if (fx> (fxand mask bit) 0) (cons (car names) acc) acc)))))
+      (mask-names mask (cdr names) (fxshl bit 1) (if (fx> (fxand mask bit) 0) (cons (car names) acc) acc))))
+
+  ;; Largest UTF-8 code-point boundary in s at or below lim (never splits a multibyte sequence).
+  (def utf8-cut ((s str) (lim i64)) -> i64
+    (let ((n (len s)))
+      (cond
+        ((fx<= lim 0) 0)
+        ((fx>= lim n) n)
+        ((fx= (fxand (byte s lim) 192) 128) (utf8-cut s (fx- lim 1)))
+        (t lim)))))

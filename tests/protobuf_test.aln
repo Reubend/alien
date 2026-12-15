@@ -1535,12 +1535,22 @@ message Outer { message Mid { message In { int32 x = 1; } In in = 1; } Mid mid =
          (big4k (strbuf-to-str (strbuf-push-backref! (strbuf-push-byte! (strbuf-new 4096) 65) 1 4095)))
          (w-bomb (fxor 8 (fxor (fxshl 4096 4) (fxshl 10 31))))
          (tv-bomb (i64-vec-from-list (list w-bomb 0 w-bomb 0 w-bomb 0 w-bomb 0 w-bomb 0)))
-         (e-bomb (strbuf-len (pbf/pb-tape-emit big4k tv-bomb 0 10 (strbuf-new 64)))))
+         (e-bomb (strbuf-len (pbf/pb-tape-emit big4k tv-bomb 0 10 (strbuf-new 64))))
+         (tv-negw (i64-vec-from-list (list -15)))
+         (tv-minzz (i64-vec-from-list (list (fxor 2 (fxshl 8 4)) -1152921504606846976)))
+         (tv-negu (i64-vec-from-list (list (fxor 3 (fxshl 8 4)) -1)))
+         (tv-negpk (i64-vec-from-list (list (fxor 9 (fxor (fxshl 1 4) (fxshl 10 31))) 1 -5)))
+         (e-negw (strbuf-len (pbf/pb-tape-emit "" tv-negw 0 1 (strbuf-new 16))))
+         (e-minzz (strbuf-len (pbf/pb-tape-emit "" tv-minzz 0 2 (strbuf-new 16))))
+         (e-negu (strbuf-len (pbf/pb-tape-emit "" tv-negu 0 2 (strbuf-new 16))))
+         (e-negpk (strbuf-len (pbf/pb-tape-emit "" tv-negpk 0 3 (strbuf-new 16)))))
     (->> tl
       (ck "pb-tape-decode rejects negative and huge maxd-cap cleanly" (and r-neg r-big))
       (ck "pb-tape-decode rejects out-of-range forged mid cleanly" r-mid)
       (ck "pb-tape-emit clears strbuf on OOB tlen, OOB slice, negative packed cnt, and forged slice-amplification bomb"
           (and (fx= e-tlen 0) (fx= e-slice 0) (fx= e-cnt 0) (fx= e-bomb 0)))
+      (ck "pb-tape-emit clears strbuf on forged negative tape word, min-i61 zigzag, negative u56, and negative packed u32"
+          (and (fx= e-negw 0) (fx= e-minzz 0) (fx= e-negu 0) (fx= e-negpk 0)))
       (ck "pb-tape-find-field returns -1 on OOB tlen, negative packed cnt, and backward submessage jump"
           (and (fx= (pbf/pb-tape-find-field (i64-vec-make 1 1) 0 10 1) -1)
                (fx= (pbf/pb-tape-find-field tv-loop 0 2 1) -1)

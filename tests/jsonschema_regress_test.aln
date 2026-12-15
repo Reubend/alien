@@ -9,6 +9,7 @@
 (import jsonpatch :as jpt)
 (import jsonschema :as js)
 (import jsonschema_dfa :as jdfa)
+(import json_scan :as jscan)
 (import jmespath :as jm)
 (import result :as res)
 
@@ -1043,8 +1044,28 @@
         (ck (not (jdfa/pat-search (jdfa/PFixed 4 0 "" "") "abcd")) "forged short PFixed table fails closed")
         (ck (jdfa/pat-search-n pat8 "abcdefgh" 8) "valid pat-search-n still matches")))))
 
+;; Regression: clipping multibyte UTF-8 property names and references in error messages never splits code points.
+(def case-utf8-error-clipping () -> str
+  (let* ((a63 (strbuf-to-str (strbuf-push-backref! (strbuf-push-byte! (strbuf-new 63) 97) 1 62)))
+         (k65 (cat a63 (bytes-byte 195) (bytes-byte 169)))
+         (sch (match (js/js-compile-text (cat "{\"required\":[\"" k65 "\"]}")) ((res/Ok s) s) ((res/Err e) (error e))))
+         (req-msg (match (js/js-validate sch (jp/JObj (map)))
+                    ((res/Err errs) (js/schemaerror-message (car errs)))
+                    ((res/Ok _) "")))
+         (a127 (strbuf-to-str (strbuf-push-backref! (strbuf-push-byte! (strbuf-new 127) 97) 1 126)))
+         (bad-ref (cat "http://[bad" a127 (bytes-byte 195) (bytes-byte 169)))
+         (ref-msg (match (js/js-compile-text (cat "{\"$ref\":\"" bad-ref "\"}"))
+                    ((res/Err e) e)
+                    ((res/Ok _) ""))))
+    (verdict "utf8-error-clipping"
+      (->> nil
+        (ck (jscan/valid-utf8-p req-msg) "required property error stays valid UTF-8")
+        (ck (fx< (string-find req-msg "(value)" 0) 0) "multibyte required key is not destroyed into (value)")
+        (ck (fx>= (string-find req-msg "aaa" 0) 0) "multibyte required key prefix is preserved")
+        (ck (and (fx> (len ref-msg) 0) (jscan/valid-utf8-p ref-msg)) "clipped invalid $ref error stays valid UTF-8")))))
+
 ;; Runs every group.
 (def main () -> str
   (progn
-    (case-c1) (case-h1) (case-h2) (case-h3) (case-h4) (case-l1) (case-m1) (case-m2) (case-m3) (case-m4) (case-l2) (case-r306) (case-r361) (case-r391) (case-jmes-depth) (case-wasm-stack) (case-jmes-fusion) (case-jmes-deep-o1-stack) (case-patch-steps) (case-patch-caps-and-wasm-stack) (case-fast-plans) (case-review-r112) (case-hardening-fast-paths) (case-canonical-key-jbig) (case-swar-and-disc-fast) (case-fast-review-fixes) (case-disc-bailout-parity) (case-const-enum-unique-step-budget) (case-dfa-forged-bounds)
+    (case-c1) (case-h1) (case-h2) (case-h3) (case-h4) (case-l1) (case-m1) (case-m2) (case-m3) (case-m4) (case-l2) (case-r306) (case-r361) (case-r391) (case-jmes-depth) (case-wasm-stack) (case-jmes-fusion) (case-jmes-deep-o1-stack) (case-patch-steps) (case-patch-caps-and-wasm-stack) (case-fast-plans) (case-review-r112) (case-hardening-fast-paths) (case-canonical-key-jbig) (case-swar-and-disc-fast) (case-fast-review-fixes) (case-disc-bailout-parity) (case-const-enum-unique-step-budget) (case-dfa-forged-bounds) (case-utf8-error-clipping)
     "ALL_TESTS_PASSED"))

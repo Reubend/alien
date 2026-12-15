@@ -840,6 +840,12 @@
     (let ((mx 1152921504606846975))
       (cond ((fx<= b 0) a) ((fx> a (fx- mx b)) mx) (t (fx+ a b)))))
 
+  ;; Convert a non-negative millisecond timeout into an overflow-safe monotonic nanosecond deadline.
+  (def- ms-to-dl-ns ((now-ns i64) (ms i64)) -> i64
+    (let ((mx 1152921504606846975)
+          (cap-ms 1152921504606))
+      (cond ((fx<= ms 0) now-ns) ((fx>= ms cap-ms) mx) (t (sat-add-i61 now-ns (fx* ms 1000000))))))
+
   ;; Increment in-flight connection counter on target (saturating below 61-bit overflow).
   (def upstream-acquire-conn ((tgt UpstreamTarget)) -> UpstreamTarget
     (make-upstreamtarget (upstreamtarget-host tgt) (upstreamtarget-port tgt) (upstreamtarget-weight tgt)
@@ -1596,7 +1602,7 @@
          (if (null fd)
            (let ((el-ms (fx/ (fx- (net/acr-monotonic-ns) t0) 1000000)))
              (FwdUpstreamErr (if (fx>= el-ms ctmo) 504 502)))
-           (let* ((dl-ns (fx+ (net/acr-monotonic-ns) (fx* rtmo 1000000)))
+           (let* ((dl-ns (ms-to-dl-ns (net/acr-monotonic-ns) rtmo))
                   (wst (upstream-write-all fd wire 0 (len wire) dl-ns))
                   (out (if (fx> wst 0)
                          (FwdUpstreamErr wst)
@@ -1856,7 +1862,7 @@
     (let* ((n (len ds))
            (t0 (net/acr-monotonic-ns))
            (tmo (if (fx< timeout-ms 0) 0 timeout-ms))
-           (dl-ns (fx+ t0 (fx* tmo 1000000)))
+           (dl-ns (ms-to-dl-ns t0 tmo))
            ((me (pid DrainAck)) (self))
            (st (drain-send-all-begin ds 0 n me t0 (map) 0 t)))
       (drain-wait-all (at st 0) (at st 1) dl-ns (at st 2))))

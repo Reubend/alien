@@ -60,13 +60,24 @@
   ;; Sign-extends the high limb of a two's-complement word of the given width.
   (def signed ((x i64) (mid i64)) -> i64 (if (fx< x mid) x (fx- x (fx+ mid mid))))
 
-  ;; Validates RFC 3629 UTF-8 over s[p..p+n) for spans longer than 8 bytes (using 4x u32 SWAR for 9..16 bytes).
+  ;; Validates RFC 3629 UTF-8 over s[p..p+n) with O(1) bounds guard and SWAR short-circuit for <= 16 byte spans.
   (def valid-utf8-span? ((s str) (p i64) (n i64)) -> bool
-    (if (fx<= n 16)
-      (or (fx= (fxand (fxor (fxor (bytes-u32-at s p) (bytes-u32-at s (fx+ p 4)))
-                            (fxor (bytes-u32-at s (fx- (fx+ p n) 8)) (bytes-u32-at s (fx- (fx+ p n) 4)))) 2155905152) 0)
-          (fx= (scan/scan-utf8 s p (fx+ p n)) (fx+ p n)))
-      (scan/valid-utf8-range-p s p (fx+ p n))))
+    (let ((slen (len s)))
+      (cond
+        ((or (fx< n 0) (fx< p 0) (fx> p slen) (fx> n (fx- slen p))) nil)
+        ((fx= n 0) t)
+        ((fx<= n 8)
+         (or (cond
+               ((fx>= n 4) (fx= (fxand (fxor (bytes-u32-at s p) (bytes-u32-at s (fx- (fx+ p n) 4))) 2155905152) 0))
+               ((fx= n 2) (fx= (fxand (bytes-u16-at s p) 32896) 0))
+               ((fx= n 3) (fx= (fxand (fxor (bytes-u16-at s p) (byte s (fx+ p 2))) 32896) 0))
+               (t (fx< (byte s p) 128)))
+             (fx= (scan/scan-utf8 s p (fx+ p n)) (fx+ p n))))
+        ((fx<= n 16)
+         (or (fx= (fxand (fxor (fxor (bytes-u32-at s p) (bytes-u32-at s (fx+ p 4)))
+                               (fxor (bytes-u32-at s (fx- (fx+ p n) 8)) (bytes-u32-at s (fx- (fx+ p n) 4)))) 2155905152) 0)
+             (fx= (scan/scan-utf8 s p (fx+ p n)) (fx+ p n))))
+        (t (scan/valid-utf8-range-p s p (fx+ p n))))))
 
   ;; Validates RFC 3629 UTF-8 across a whole string, using inline SWAR for short strings and SIMD for longer ones.
   (def valid-utf8-str? ((s str)) -> bool
@@ -102,12 +113,19 @@
   ;; Orders two fixed-width tuples lexicographically.
   (def cmp2 ((a i64) (b i64) (c i64) (d i64)) -> i64 (if (fx= a c) (cmp b d) (cmp a c)))
 
-  ;; Compares unequal payloads wordwise, then handles the final short suffix.
-  (def cmp-bytes-at ((a str) (b str) (i i64) (n i64)) -> i64
+  ;; Inner wordwise byte comparator over pre-validated [i..n) prefix of a and b.
+  (def- cmp-bytes-at-go ((a str) (b str) (i i64) (n i64)) -> i64
     (cond
       ((fx>= i n) (cmp (string-length a) (string-length b)))
-      ((fx<= (fx+ i 4) n) (let ((x (bytes-u32be-at a i)) (y (bytes-u32be-at b i))) (if (fx= x y) (cmp-bytes-at a b (fx+ i 4) n) (cmp x y))))
-      (t (let ((x (byte a i)) (y (byte b i))) (if (fx= x y) (cmp-bytes-at a b (fx+ i 1) n) (cmp x y))))))
+      ((fx<= (fx+ i 4) n) (let ((x (bytes-u32be-at a i)) (y (bytes-u32be-at b i))) (if (fx= x y) (cmp-bytes-at-go a b (fx+ i 4) n) (cmp x y))))
+      (t (let ((x (byte a i)) (y (byte b i))) (if (fx= x y) (cmp-bytes-at-go a b (fx+ i 1) n) (cmp x y))))))
+
+  ;; Compares unequal payloads wordwise, then handles the final short suffix (O(1) bounds guard).
+  (def cmp-bytes-at ((a str) (b str) (i i64) (n i64)) -> i64
+    (let* ((la (string-length a)) (lb (string-length b)) (ml (if (fx< la lb) la lb))
+           (hi (cond ((fx< n 0) 0) ((fx> n ml) ml) (t n)))
+           (lo (if (fx< i 0) 0 i)))
+      (cmp-bytes-at-go a b lo hi)))
 
   ;; Finishes byte comparison after callers confirmed byte 0 matched on non-empty strings.
   (def cmp-bytes-rest ((a str) (b str) (la i64) (lb i64)) -> i64
@@ -208,7 +226,7 @@
                  (if (and (fx>= h 0) (fx<= h 4294967295) (fx>= l 0) (fx<= l 4294967295)) 'float 'invalid))
                'invalid))
           ((8 9) (let* ((n (fxand (fxshr w 4) 268435455)) (off (fxshr w 32)))
-                   (if (and (fx>= off 0) (fx<= (fx+ off n) slen) (fx= tlen 1) (fx= kc 1) (fx= dc 0)) (if (fx= k 8) 'str 'bin) 'invalid)))
+                   (if (and (fx>= off 0) (fx<= off slen) (fx<= n (fx- slen off)) (fx= tlen 1) (fx= kc 1) (fx= dc 0)) (if (fx= k 8) 'str 'bin) 'invalid)))
           (10 (let ((c (fxshr w 4)))
                 (if (and (fx>= c 0) (fx<= c 200000) (fx<= c (fx- tlen 1)) (fx>= kc (fx+ c 1)) (fx>= dc 1)
                          (or (fx> c 0) (and (fx= tlen 1) (fx= kc 1) (fx= sz 1)))) 'array 'invalid)))

@@ -505,7 +505,13 @@
          (res/err-p (mt/mp-tape-decode-raw "x" -1 (mt/make-mptapecfg 100 10 100 t t)))
          (fx= (strbuf-len sb-dcap) 0)
          (fx= (strbuf-len sb-big) 0)
-         (fx= (strbuf-len sb-tlen) 0))))
+         (fx= (strbuf-len sb-tlen) 0)
+         (mt/valid-utf8-span? "hi" 0 2)
+         (not (mt/valid-utf8-span? "hi" 0 10))
+         (not (mt/valid-utf8-span? "hi" -1 2))
+         (not (mt/valid-utf8-span? "hi" 1 1152921504606846975))
+         (fx= (mt/cmp-bytes-at "ab" "ab" 0 10) 0)
+         (fx= (mt/cmp-bytes-at "ab" "ac" -1 2) -1))))
 
 ;; Returns the success marker only after every pure conformance section passes.
 (def main () -> str
