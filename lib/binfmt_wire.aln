@@ -185,9 +185,9 @@
       ((fx= count 0) t)
       (t (fx<= count (fx/ (fx- end off) entsize)))))
 
-  ;; Round non-negative n up to a multiple of positive power-of-two a, or -1 if it would exceed cap.
+  ;; Round non-negative n up to a multiple of positive power-of-two a, or -1 if a is not a power of two or exceeds cap.
   (def align-up ((n i64) (a i64) (cap i64)) -> i64
-    (if (or (fx< n 0) (fx<= a 0) (fx> n cap))
+    (if (or (fx< n 0) (fx<= a 0) (not (fx= (fxand a (fx- a 1)) 0)) (fx> n cap))
       -1
       (let ((rem (fxand n (fx- a 1))))
         (if (fx= rem 0)

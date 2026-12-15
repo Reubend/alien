@@ -70,14 +70,22 @@
   (def- hex-val-range ((s str) (i i64) (j i64) (acc i64)) -> i64
     (if (fx>= i j) acc (hex-val-range s (fx+ i 1) j (fx+ (fxshl acc 4) (hx (byte s i))))))
 
+  ;; Returns cp when it is a valid Unicode scalar value (0..U+10FFFF excluding UTF-16 surrogates), else -1.
+  (def- valid-scalar-cp ((cp i64)) -> i64
+    (if (and (fx>= cp 0) (fx<= cp 1114111) (or (fx< cp 55296) (fx> cp 57343))) cp -1))
+
   ;; Code point of a glyph name (without the slash): the name table, then uniXXXX and uXXXX forms; -1 if unknown.
+  ;; Rejects names containing '/' or ' ' so hex-escaped PDF names cannot spoof multi-record matches in glyph-names.
   (def glyph-cp ((name str)) -> i64
-    (let ((p (string-find (glyph-names) (cat "/" name " ") 0)))
-      (cond
-        ((fx>= p 0) (hex4 (glyph-names) (fx+ (fx+ p (len name)) 2)))
-        ((and (string-eq-at name 0 "uni") (hex-run? name 3 (len name))) (hex-val-range name 3 (len name) 0))
-        ((and (string-eq-at name 0 "u") (hex-run? name 1 (len name))) (hex-val-range name 1 (len name) 0))
-        (t -1))))
+    (let ((n (len name)))
+      (if (or (fx= n 0) (fx>= (bytes-find-byte-in name 0 n 47) 0) (fx>= (bytes-find-byte-in name 0 n 32) 0))
+        -1
+        (let ((p (string-find (glyph-names) (cat "/" name " ") 0)))
+          (cond
+            ((fx>= p 0) (hex4 (glyph-names) (fx+ (fx+ p n) 2)))
+            ((and (string-eq-at name 0 "uni") (hex-run? name 3 n)) (valid-scalar-cp (hex-val-range name 3 n 0)))
+            ((and (string-eq-at name 0 "u") (hex-run? name 1 n)) (valid-scalar-cp (hex-val-range name 1 n 0)))
+            (t -1))))))
 
   ;; Appends the UTF-8 form of a code point (surrogates are written as three bytes, like Python's surrogatepass;
   ;; values outside 0..10FFFF become U+FFFD).

@@ -221,7 +221,7 @@
       (match (car ts)
         ((CHex lo) (match (car (cdr ts))
                      ((CHex hi) (let ((a (code-of lo)) (b (code-of hi)))
-                                  (if (fx> (fx- b a) 100000) (values m rem)
+                                  (if (or (fx< b a) (fx> (fx- b a) 100000)) (values m rem)
                                     (match (car (cdr (cdr ts)))
                                       ((CHex dst) (cond ((fx> (len dst) 64) (values m rem))
                                                         ((fx> (len dst) 4)
@@ -620,8 +620,8 @@
   ;; Extraction state (split into narrow structs so per-operator updates stay tiny)
   ;; ---------------------------------------------------------------------------
 
-  ;; Graphics state saved by q: CTM, font style and the stack depth with it.
-  (struct Saved (cm Mat) (font Font) (fsize f64) (tl f64) (hscale f64) (csp f64) (wsp f64) (depth i64))
+  ;; Graphics state saved by q: CTM, font style (including half-space width spw) and the stack depth with it.
+  (struct Saved (cm Mat) (font Font) (fsize f64) (spw f64) (tl f64) (hscale f64) (csp f64) (wsp f64) (depth i64))
 
   ;; Rarely changing text style fields kept off the hot TS copy path.
   (struct TStyle (font Font) (fsize f64) (spw f64) (tl f64) (hscale f64) (csp f64) (wsp f64) (pfs f64))
@@ -980,16 +980,16 @@
   (def- op-q ((st TS)) -> TS
     (let ((depth (ts-qdepth st)))
       (if (fx>= depth (q-cap)) (ts-with-qlost st (fx+ (ts-qlost st) 1))
-        (ts-with-stack st (cons (make-saved (ts-cm st) (ts-font st) (ts-fsize st) (ts-tl st) (ts-hscale st) (ts-csp st) (ts-wsp st) (fx+ depth 1))
+        (ts-with-stack st (cons (make-saved (ts-cm st) (ts-font st) (ts-fsize st) (ts-spw st) (ts-tl st) (ts-hscale st) (ts-csp st) (ts-wsp st) (fx+ depth 1))
                                 (ts-stack st))))))
 
-  ;; Q restores the saved CTM, font, size, leading, scaling and spacing in one TS + TStyle allocation.
+  ;; Q restores the saved CTM, font, size, half-space width, leading, scaling and spacing in one TS + TStyle allocation.
   (def- op-bigq ((st TS)) -> TS
     (cond
       ((fx> (ts-qlost st) 0) (ts-with-qlost st (fx- (ts-qlost st) 1)))
       ((null (ts-stack st)) (ts-with-cm st (ident)))
       (t (let* ((sv (car (ts-stack st))) (sty (ts-sty st))
-                (sty2 (make-tstyle (saved-font sv) (saved-fsize sv) (tstyle-spw sty) (saved-tl sv)
+                (sty2 (make-tstyle (saved-font sv) (saved-fsize sv) (saved-spw sv) (saved-tl sv)
                                    (saved-hscale sv) (saved-csp sv) (saved-wsp sv) (tstyle-pfs sty))))
            (make-ts (saved-cm sv) (ts-tm st) (ts-cmp st) (ts-tmp st) (ts-sw st) (ts-sh st) (ts-axis st) (ts-lo st)
                     (ts-hi st) (ts-rtl st) (ts-front st) (ts-back st) (ts-tlast st) (ts-olast st) (ts-out st)

@@ -421,7 +421,47 @@
           (chk "run-content flushes trailing text run without double-counting output budget"
                (and (match no-et ((r/Ok s) (equal s txt600)) (_ nil))
                     (match with-et ((r/Ok s) (equal s txt600)) (_ nil))
-                    (match over-cap ((r/Err msg) (equal msg "pdf: decoded content exceeds limit")) (_ nil)))))))
+                    (match over-cap ((r/Err msg) (equal msg "pdf: decoded content exceeds limit")) (_ nil))))
+          (chk "long-real preserves integer magnitude, leading zeros, and tiny decimals"
+               (and (match (po/parse-object "100000000000000000000000000000000000000000000.5")
+                      ((r/Ok (po/PReal v)) (and (f64> v 9.99e43) (f64< v 1.01e44))) (_ nil))
+                    (match (po/parse-object "00000000000000000000000000000000000000001.5")
+                      ((r/Ok (po/PReal v)) (f64= v 1.5)) (_ nil))
+                    (match (po/parse-object "0.000000000000000000000000000000000000000005")
+                      ((r/Ok (po/PReal v)) (and (f64> v 4.99e-42) (f64< v 5.01e-42))) (_ nil))
+                    (match (po/parse-object "-0.000000000000000000000000000000000000000005")
+                      ((r/Ok (po/PReal v)) (and (f64< v -4.99e-42) (f64> v -5.01e-42))) (_ nil))
+                    (match (po/parse-object "0.00000000000000000000")
+                      ((r/Ok (po/PReal v)) (f64= v 0.0)) (_ nil))
+                    (match (po/parse-object (cat "0." (rep "0" 450) "1"))
+                      ((r/Ok (po/PReal v)) (f64= v 0.0)) (_ nil))))
+          (chk "glyph-cp rejects '/' or space delimiter spoofing and non-scalar Unicode values"
+               (and (fx= (pe/glyph-cp "A 0041/AE") -1)
+                    (fx= (pe/glyph-cp "A/B") -1)
+                    (fx= (pe/glyph-cp "") -1)
+                    (fx= (pe/glyph-cp "uFFFFFF") -1)
+                    (fx= (pe/glyph-cp "uniD800") -1)
+                    (fx= (pe/glyph-cp "uniDFFF") -1)
+                    (fx= (pe/glyph-cp "u10FFFF") 1114111)))
+          (chk "inverted CMap bfrange array does not emit bogus mappings"
+               (fx= (len (tx/parse-cmap "beginbfrange <0005> <0001> [<0041>] endbfrange")) 0))
+          (chk "PDF Q restores saved font space width (spw) for subsequent TJ kerning"
+               (let* ((pdf-q (cat "%PDF-1.4\n"
+                                  "1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n"
+                                  "2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n"
+                                  "3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
+                                  "/Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >> endobj\n"
+                                  "4 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Courier >> endobj\n"
+                                  "5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica /FirstChar 32 /LastChar 66 "
+                                  "/Widths [" (rep "100 " 34) "100] >> endobj\n"
+                                  "6 0 obj << /Length 49 >>\nstream\nBT /F1 12 Tf q /F2 12 Tf Q [(A) -200 (B)] TJ ET\nendstream\nendobj\n"
+                                  "%%EOF\n")))
+                 (match (rd/open pdf-q)
+                   ((r/Ok dq)
+                    (match (rd/pages dq)
+                      ((r/Ok pq) (match (tx/page-text dq (at pq 0)) ((r/Ok tq) (equal tq "AB")) (_ nil)))
+                      (_ nil)))
+                   (_ nil)))))))
 
 ;; Entry point: every check must pass.
 (def main () -> str

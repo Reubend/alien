@@ -147,21 +147,42 @@
           (t (if (fx= dots 0) (PInt 0) (PReal 0.0)))))))
 
   ;; Parses a number token [i, j): PInt for integers, PReal for decimals. A malformed or out-of-bounds token (several
-  ;; signs or points, no digits) yields 0, as pypdf does, rather than an error. Reals keep at most 40 significant bytes.
+  ;; signs or points, no digits) yields 0, as pypdf does, rather than an error.
   (def parse-number ((s str) (i i64) (j i64)) -> Obj
     (if (or (fx< i 0) (fx>= i j) (fx> j (len s)))
       (PInt 0)
       (let* ((c (byte s i)) (neg (fx= c 45)) (k (if (or (fx= c 43) (fx= c 45)) (fx+ i 1) i)))
         (parse-num-loop s k k j neg (fx<= (fx- j k) 15) 0 0 0 0))))
 
-  ;; Long tokens keep the existing 40-byte truncation and general decimal conversion.
+  ;; Scans a validated long decimal token s[i, j) (exact 1 dot, >= 1 digit) into up to 24 significant digits in sb,
+  ;; returning (values sig-str sig-count exp10) where the value is 0.<sig> * 10^exp10 (exp10 clamped to [-400, 400]).
+  (def- long-real-scan ((s str) (i i64) (j i64) (dot bool) (sig i64) (exp i64) (sb !strbuf)) -> (values str i64 i64)
+    (if (fx>= i j)
+      (values (strbuf-to-str sb) sig exp)
+      (let ((c (byte s i)))
+        (cond
+          ((fx= c 46) (long-real-scan s (fx+ i 1) j t sig exp sb))
+          ((fx= sig 0)
+           (if (fx= c 48)
+             (long-real-scan s (fx+ i 1) j dot 0 (if (and dot (fx> exp -400)) (fx- exp 1) exp) sb)
+             (long-real-scan s (fx+ i 1) j dot 1 (if dot exp (fx+ exp 1)) (strbuf-push-byte! sb c))))
+          (t
+           (let ((e1 (if (and (not dot) (fx< exp 400)) (fx+ exp 1) exp)))
+             (if (fx< sig 24)
+               (long-real-scan s (fx+ i 1) j dot (fx+ sig 1) e1 (strbuf-push-byte! sb c))
+               (long-real-scan s (fx+ i 1) j dot sig e1 sb))))))))
+
+  ;; Converts a validated >15-byte unsigned decimal token s[k, j) to f64 without dropping integer or leading-zero digits.
   (def- long-real ((s str) (k i64) (j i64)) -> f64
-    (let* ((e (if (fx> (fx- j k) 40) (fx+ k 40) j))
-           (body (sub s k e))
-           (lead (if (fx= (byte body 0) 46) (cat "0" body) body))
-           (full (if (fx= (byte lead (fx- (len lead) 1)) 46) (cat lead "0") lead))
-           (fixed (if (fx< (string-find full "." 0) 0) (cat full ".0") full)))
-      (f64 fixed)))
+    (bind ((ds str) (sig i64) (exp i64)) (long-real-scan s k j nil 0 0 (strbuf-new 24))
+      (cond
+        ((fx= sig 0) 0.0)
+        ((fx> exp 310) (f64/ 1.0 0.0))
+        ((fx< exp -325) 0.0)
+        (t (let ((e10 (fx- exp 1)))
+             (f64 (if (fx= sig 1)
+                    (cat ds ".0e" (str e10))
+                    (cat (sub ds 0 1) "." (sub ds 1 sig) "e" (str e10)))))))))
 
   ;; ---------------------------------------------------------------------------
   ;; Names and strings
