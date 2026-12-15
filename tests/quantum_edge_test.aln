@@ -275,6 +275,26 @@
                (f64< (sv/q-f64-abs (f64- (f64-vec-ref (sv/qsv-re s-lo) 0) 0.7071067811865475)) 1.0e-14)
                (f64< (sv/q-f64-abs (f64- (f64-vec-ref (sv/qsv-re s-lo) 1) 0.7071067811865475)) 1.0e-14))))))))
 
+;; Bitwise equality of two f64 planes (signed zeros included).
+(def- planes-bits-eq? ((a f64-vec) (b f64-vec) (i i64) (n i64)) -> bool
+  (cond ((fx>= i n) t)
+        ((= (f64->bits (f64-vec-ref a i)) (f64->bits (f64-vec-ref b i))) (planes-bits-eq? a b (fx+ i 1) n))
+        (t nil)))
+
+;; Serial and 8-worker parallel runs of gates on s0 agree bit-for-bit on both planes.
+(def- par-serial-bits-eq? ((s0 sv/Statevector) (gates (vec sv/QGate))) -> bool
+  (let ((a (must (sv/qsv-run-circuit s0 gates))) (b (must (sv/qsv-run-circuit-par s0 gates 8))))
+    (and (planes-bits-eq? (sv/qsv-re a) (sv/qsv-re b) 0 (f64-vec-len (sv/qsv-re a)))
+         (planes-bits-eq? (sv/qsv-im a) (sv/qsv-im b) 0 (f64-vec-len (sv/qsv-im a))))))
+
+;; Regression: the 8-block parallel engine keeps the serial -0.0 imaginary lanes of boundary Ry gates with cos(theta/2) < 0
+;; on a real (+0.0 imaginary) state, for a single boundary Ry and for the fused 3-boundary Ry triple.
+(def- check-qsv-par-negzero ((lim sv/QuantumLimits)) -> bool
+  (let ((s0 (must (sv/qsv-zero 14 lim)))
+        (g1 (vec (sv/qgate-h 0) (sv/qgate-ry 13 4.0)))
+        (g3 (vec (sv/qgate-h 0) (sv/qgate-ry 11 4.0) (sv/qgate-ry 12 4.0) (sv/qgate-ry 13 -4.0))))
+    (and (par-serial-bits-eq? s0 g1) (par-serial-bits-eq? s0 g3))))
+
 ;; Entry helper running forged-struct checks plus n-trials randomized hostile/wide-int trials.
 (def- run-edge ((n-trials i64)) -> str
   (let* ((lim (sv/quantum-default-limits))
@@ -287,6 +307,7 @@
       ((not (check-qstab-wasm-stack lim)) "QUANTUM_EDGE_FAIL qstab-wasm-stack")
       ((not (check-dm-physical-and-scale lim)) "QUANTUM_EDGE_FAIL dm-physical-and-scale")
       ((not (check-qsv-norm-scale lim)) "QUANTUM_EDGE_FAIL qsv-norm-scale")
+      ((not (check-qsv-par-negzero lim)) "QUANTUM_EDGE_FAIL qsv-par-negzero")
       (t (fuzz-loop s0 d0 t0 lim tight 0 n-trials 20261206)))))
 
 ;; Quick 3,000-trial smoke entrypoint for AArch64 QEMU verification.
