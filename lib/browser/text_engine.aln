@@ -332,10 +332,10 @@
              (ls (wrappedline-start wl))
              (txt (wrappedline-text wl))
              (tlen (len txt))
-             (l-end (fx+ ls tlen))
+             (l-end (if (or (fx< ls 0) (fx> ls (fx- 1152921504606846975 tlen))) -1 (fx+ ls tlen)))
              (ov-lo (if (fx> lo ls) lo ls))
              (ov-hi (if (fx< hi l-end) hi l-end))
-             (acc1 (if (fx< ov-lo ov-hi)
+             (acc1 (if (and (fx>= l-end 0) (fx< ov-lo ov-hi))
                      (let* ((rel-a (_cu/clampi (fx- ov-lo ls) 0 tlen))
                             (rel-b (_cu/clampi (fx- ov-hi ls) rel-a tlen))
                             (pre-w (text-measure-unicode-q4 (sub txt 0 rel-a) sz font))
@@ -354,10 +354,12 @@
            (b (text-caret-clamp s sel-b))
            (lo (if (fx<= a b) a b))
            (hi (if (fx<= a b) b a))
-           (lh (if (fx< line-h-q4 64) 320 line-h-q4)))
+           (x0 (vs/sec-q4-clamp x0-q4))
+           (y0 (vs/sec-q4-clamp y0-q4))
+           (lh (vs/sec-q4-clamp (if (fx< line-h-q4 64) 320 line-h-q4))))
       (if (fx>= lo hi)
         nil
-        (sel-rects-go lines x0-q4 y0-q4 lh lo hi font-sz-q4 font nil))))
+        (sel-rects-go lines x0 y0 lh lo hi font-sz-q4 font nil))))
 
   ;; Convert selection highlight rectangles into fill display commands in O(1) stack.
   (def- rects-to-cmds ((rs (list lay/RectQ4)) (rgba i64) (acc (list pt/DisplayCmd))) -> (list pt/DisplayCmd)

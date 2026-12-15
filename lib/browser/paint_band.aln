@@ -37,33 +37,42 @@
     (caps-top u8-vec)
     (caps-bot u8-vec))
 
-  ;; Binary-search integer square root floor(sqrt(n)) for rounded-rect corner insets.
+  ;; Binary-search integer square root floor(sqrt(n)) for rounded-rect corner insets (overflow-free midpoint).
   (def- isqrt-go ((n i64) (lo i64) (hi i64)) -> i64
-    (if (fx> lo hi)
-      hi
-      (let* ((mid (fxshr (fx+ lo hi) 1))
-             (sq (fx* mid mid)))
-        (cond
-          ((fx= sq n) mid)
-          ((fx< sq n) (isqrt-go n (fx+ mid 1) hi))
-          (t (isqrt-go n lo (fx- mid 1)))))))
+    (if (fx>= lo hi)
+      lo
+      (let ((mid (fx+ lo (fxshr (fx+ (fx- hi lo) 1) 1))))
+        (if (fx<= (fx* mid mid) n)
+          (isqrt-go n mid hi)
+          (isqrt-go n lo (fx- mid 1))))))
 
-  ;; Integer square root for non-negative radii <= 65536.
-  (def- isqrt ((n i64)) -> i64
-    (if (fx<= n 0) 0 (isqrt-go n 0 (if (fx< n 65536) n 65536))))
+  ;; Minimal right shift keeping `(fxshr rad sh) <= 1073741823` so `rad1 * rad1` fits in signed 61-bit fixnum.
+  (def- band-rrect-shift ((rad i64) (sh i64)) -> i64
+    (if (fx<= (fxshr rad sh) 1073741823) sh (band-rrect-shift rad (fx+ sh 1))))
 
-  ;; Exact rounded-rect corner inset matching paint.aln/rrect-inset.
+  ;; Exact rounded-rect corner inset matching paint.aln/rrect-inset (overflow-safe across full 61-bit range).
   (def band-rrect-inset ((rad i64) (row i64)) -> i64
-    (let ((dy (fx- rad row)))
-      (cond
-        ((fx= rad 6)
-         (cond ((fx= row 0) 6) ((fx= row 1) 3) ((fx= row 2) 2) ((fx= row 3) 1) ((fx= row 4) 1) (t 0)))
-        ((fx= rad 4)
-         (cond ((fx= row 0) 4) ((fx= row 1) 2) ((fx= row 2) 1) (t 0)))
-        ((fx= rad 8)
-         (cond ((fx= row 0) 8) ((fx= row 1) 5) ((fx= row 2) 3) ((fx= row 3) 2)
-               ((fx= row 4) 2) ((fx= row 5) 1) ((fx= row 6) 1) (t 0)))
-        (t (fx- rad (isqrt (fx- (fx* rad rad) (fx* dy dy))))))))
+    (cond
+      ((or (fx<= rad 0) (fx< row 0) (fx>= row rad)) 0)
+      ((fx= rad 6)
+       (cond ((fx= row 0) 6) ((fx= row 1) 3) ((fx= row 2) 2) ((fx= row 3) 1) ((fx= row 4) 1) (t 0)))
+      ((fx= rad 4)
+       (cond ((fx= row 0) 4) ((fx= row 1) 2) ((fx= row 2) 1) (t 0)))
+      ((fx= rad 8)
+       (cond ((fx= row 0) 8) ((fx= row 1) 5) ((fx= row 2) 3) ((fx= row 3) 2)
+             ((fx= row 4) 2) ((fx= row 5) 1) ((fx= row 6) 1) (t 0)))
+      ((fx> rad 1073741823)
+       (let* ((sh (band-rrect-shift rad 1))
+              (rad1 (fxshr rad sh))
+              (dy1 (fx- rad1 (fxshr row sh)))
+              (sq1 (fx- (fx* rad1 rad1) (fx* dy1 dy1)))
+              (dx (if (fx<= sq1 0) 0 (fxshl (isqrt-go sq1 0 rad1) sh))))
+         (if (fx> rad dx) (fx- rad dx) 0)))
+      (t
+       (let* ((dy (fx- rad row))
+              (sq (fx- (fx* rad rad) (fx* dy dy)))
+              (dx (if (fx<= sq 0) 0 (isqrt-go sq 0 rad))))
+         (if (fx> rad dx) (fx- rad dx) 0)))))
 
   ;; Build a solid RGBA pixel span of length `npx` pixels in ONE exact-size allocation: 4 seed bytes, then a
   ;; distance-4 overlapping back-reference copy repeats the pixel (no doubling intermediates; bounded <= 65536 px).
