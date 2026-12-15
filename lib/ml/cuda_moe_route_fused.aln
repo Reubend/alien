@@ -98,9 +98,9 @@
   (def moe-eff-cap ((c MoeRouteCfg)) -> i64
     (if (fx> (moeroutecfg-cap c) 0) (moeroutecfg-cap c) (moeroutecfg-t-tok c)))
 
-  ;; Ceiling division of positive a by positive b.
+  ;; Ceiling division of positive a by positive b (0 if a <= 0 or b <= 0, overflow-safe near fixnum max).
   (def ceil-div ((a i64) (b i64)) -> i64
-    (if (fx<= a 0) 0 (fx/ (fx+ a (fx- b 1)) b)))
+    (if (or (fx<= a 0) (fx<= b 0)) 0 (fx+ (fx/ (fx- a 1) b) 1)))
 
   ;; Vector element width for 128-bit loads/stores (4 for f32, 8 for bf16/f16).
   (def dt-vec-w ((dt sym)) -> i64

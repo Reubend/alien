@@ -716,35 +716,41 @@
       (let ((sp (_cu/split-tids xs nil nil)))
         (merge-i64 (sort-i64-asc (car sp)) (sort-i64-asc (cdr sp)) nil))))
 
-  ;; Computes the 0-based nearest-rank index for permille p in [0, 1000].
+  ;; Computes the 0-based nearest-rank index for permille p in [0, 1000] without 61-bit wraparound.
   (def- quantile-idx ((n i64) (permille i64)) -> i64
-    (let ((idx (fx- (fx/ (fx+ (fx* n permille) 999) 1000) 1)))
-      (cond
-        ((fx< idx 0) 0)
-        ((fx>= idx n) (fx- n 1))
-        (t idx))))
+    (cond
+      ((or (fx<= n 1) (fx<= permille 0)) 0)
+      ((fx>= permille 1000) (fx- n 1))
+      (t
+       (let* ((q (fx/ n 1000))
+              (r (fxmod n 1000))
+              (idx (fx- (fx+ (fx* q permille) (fx/ (fx+ (fx* r permille) 999) 1000)) 1)))
+         (cond
+           ((fx< idx 0) 0)
+           ((fx>= idx n) (fx- n 1))
+           (t idx))))))
 
-  ;; Computes min, max, and sum of a non-empty list of microsecond samples.
-  (def- lat-minmax-sum ((xs (list i64)) (mn i64) (mx i64) (tot i64) (n i64)) -> (list i64)
+  ;; Computes min, max, f64 sum (overflow-free across 61-bit fixnums), and count of a non-empty sample list.
+  (def- lat-minmax-sum ((xs (list i64)) (mn i64) (mx i64) (tot f64) (n i64)) -> (values i64 i64 f64 i64)
     (if (null xs)
-      (list mn mx tot n)
+      (values mn mx tot n)
       (let ((v (car xs)))
-        (lat-minmax-sum (cdr xs) (if (fx< v mn) v mn) (if (fx> v mx) v mx) (fx+ tot v) (fx+ n 1)))))
+        (lat-minmax-sum (cdr xs) (if (fx< v mn) v mn) (if (fx> v mx) v mx) (f64+ tot (f64 v)) (fx+ n 1)))))
 
   ;; Computes exact p50/p95/p99/min/max/mean and req/s from microsecond latency samples.
   (def compute-latency-stats ((samples-us (list i64)) (total-wall-us i64)) -> LatencyStats
     (if (null samples-us)
       (make-latencystats 0 0 0 0 0 0 0.0 0.0)
-      (let* ((sorted (sort-i64-asc samples-us))
-             (mm (lat-minmax-sum (cdr samples-us) (car samples-us) (car samples-us) (car samples-us) 1))
-             (n (nth 3 mm))
-             (p50 (nth (quantile-idx n 500) sorted))
-             (p95 (nth (quantile-idx n 950) sorted))
-             (p99 (nth (quantile-idx n 990) sorted))
-             (mean (f64/ (f64 (nth 2 mm)) (f64 n)))
-             (wall-s (if (fx> total-wall-us 0) (f64/ (f64 total-wall-us) 1000000.0) 1e-6))
-             (rps (f64/ (f64 n) wall-s)))
-        (make-latencystats n (nth 0 mm) p50 p95 p99 (nth 1 mm) mean rps))))
+      (let ((sorted (sort-i64-asc samples-us)))
+        (bind ((mn i64) (mx i64) (tot f64) (n i64))
+          (lat-minmax-sum (cdr samples-us) (car samples-us) (car samples-us) (f64 (car samples-us)) 1)
+          (let* ((p50 (nth (quantile-idx n 500) sorted))
+                 (p95 (nth (quantile-idx n 950) sorted))
+                 (p99 (nth (quantile-idx n 990) sorted))
+                 (mean (f64/ tot (f64 n)))
+                 (wall-s (if (fx> total-wall-us 0) (f64/ (f64 total-wall-us) 1000000.0) 1e-6))
+                 (rps (f64/ (f64 n) wall-s)))
+            (make-latencystats n mn p50 p95 p99 mx mean rps))))))
 
   ;; Converts ChaosOutcome entries into JSON-encodable maps.
   (def- chaos-to-jvec ((xs (list ChaosOutcome)) (acc (list any))) -> (vec any)

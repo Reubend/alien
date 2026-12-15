@@ -360,11 +360,14 @@
 ;; Tests cuda_quant_w4_turbo, cuda_sampling, cuda_streams, and cuda_xform_ops wrapper fixes.
 (def- test-other-cuda-wrappers! ((sess-sock rt/RtSession) (mock-sess rt/RtSession)) -> bool (!io !fs !fs-ro !net !try)
   (let ((nl (bytes-byte 10)))
-    ;; cuda_quant_w4_turbo.aln: w4t-packed-numel on non-positive dims must return 0.
+    ;; cuda_quant_w4_turbo.aln: w4t-packed-numel on non-positive or 61-bit-overflowing dims must return 0.
     (assert-eq "w4t-packed-numel neg/neg" 0 (w4t/w4t-packed-numel -32 -256))
     (assert-eq "w4t-packed-numel neg/pos" 0 (w4t/w4t-packed-numel -32 128))
     (assert-eq "w4t-packed-numel zero" 0 (w4t/w4t-packed-numel 0 128))
     (assert-eq "w4t-packed-numel valid" 256 (w4t/w4t-packed-numel 16 128))
+    (assert-eq "w4t-packed-numel mul overflow" 0 (w4t/w4t-packed-numel 1000000000 10000000000))
+    (assert-eq "w4t-packed-numel n near FX_MAX" 0 (w4t/w4t-packed-numel 1152921504606846975 128))
+    (assert-eq "w4t-packed-numel k near FX_MAX" 0 (w4t/w4t-packed-numel 16 1152921504606846975))
     ;; cuda_sampling.aln: cs-read-step! on empty i64 buffer must return (err . ...), not crash.
     (let* ((h-empty (assert-ok "upload empty i64" (rt/rt-upload-i64 sess-sock (i64-vec-make 0 0))))
            (rs (xa-try (lambda () (csmp/cs-read-step! sess-sock h-empty)))))
