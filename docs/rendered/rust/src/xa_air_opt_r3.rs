@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 294 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 299 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -1570,10 +1570,12 @@ pub fn xa_air_opt_r2_post_fn(fn_: Val) -> Val {
     if ((!al_truthy(&(xa_air_opt_loop_enabled_p(fn_)))) || al_truthy(&(xa_air_ptw_cold_wrap_p(fn_)))) {
         fn_
     } else {
-        let f0a = xa_air_opt_r2_rec_tc_peel_fn(fn_);
+        let at = xa_air_fn_attrs(fn_);
+        let sz_p = al_or(xa_air_v_has_attr_p(at, "opt-size"), || xa_air_v_has_attr_p(at, "wasm-compact"));
+        let f0a = (if al_truthy(&(sz_p)) { fn_ } else { xa_air_opt_r2_rec_tc_peel_fn(fn_) });
         let f0b = xa_air_opt_r2_rec_leaf_fn(f0a);
-        let f0c = xa_air_opt_r2_split_dom_eq_fn(f0b);
-        let f0 = xa_air_opt_r3_split_dom_ule_fn(f0c);
+        let f0c = (if al_truthy(&(sz_p)) { f0b } else { xa_air_opt_r2_split_dom_eq_fn(f0b) });
+        let f0 = (if al_truthy(&(sz_p)) { f0c } else { xa_air_opt_r3_split_dom_ule_fn(f0c) });
         let f1 = xa_air_r2u_rounds(f0, 10);
         let f1b0 = (if al_eq(f1, f0) { f1 } else { xa_air_r2j_loop(f1, 64) });
         let f1b = xa_air_opt_r3_fix_i32_param_fn(f1b0);
@@ -1583,8 +1585,10 @@ pub fn xa_air_opt_r2_post_fn(fn_: Val) -> Val {
         let f1c = xa_air_opt_r3_win_guard_fn((if al_eq(f1b, f0) { f1d } else { xa_air_opt_bw_fn(f1d) }));
         let f2a = xa_air_opt_r3_drop_dup_bce_fn(xa_air_opt_r3_wrap_cse_fn(xa_air_opt_r3_fold_i32_cmp_fn(xa_air_opt_r2_post_dom_fn(f1c))));
         let f2m = xa_air_opt_r3_pred_st_fwd_fn(f2a);
-        let f2 = xa_air_opt_r16_f64_divsqrt_slp_fn(xa_air_opt_r3_dead_storex_fn(xa_air_opt_r2_memfwd_fn(xa_air_opt_r2_slp2_fn(f2m))));
-        let f2u = xa_air_opt_r2_unswitch_leaf_fn(f2);
+        let f2a1 = (if al_truthy(&(sz_p)) { f2m } else { xa_air_opt_r2_slp2_fn(f2m) });
+        let f2a2 = xa_air_opt_r3_dead_storex_fn(xa_air_opt_r2_memfwd_fn(f2a1));
+        let f2 = (if al_truthy(&(sz_p)) { f2a2 } else { xa_air_opt_r16_f64_divsqrt_slp_fn(f2a2) });
+        let f2u = (if al_truthy(&(sz_p)) { f2 } else { xa_air_opt_r2_unswitch_leaf_fn(f2) });
         let f2u2 = (if al_eq(f2u, f2) { f2u } else { xa_air_r2u_rounds(f2u, 4) });
         let f2j = xa_air_opt_r2_jthread_fn(f2u2);
         let f2s = xa_air_opt_r3_sink_dom_fn(f2j);
@@ -1594,7 +1598,7 @@ pub fn xa_air_opt_r2_post_fn(fn_: Val) -> Val {
         let f3u = xa_air_opt_r3_unbox_cbound_iv_fn(f3u0);
         let f4 = xa_air_opt_r2_unroll2_strided_fn(f3u);
         let f4s = (if al_eq(f4, f3u) { f4 } else { xa_air_opt_r1_sar3_fn_ex(f4, true) });
-        let f5 = xa_air_opt_r3_ml_loop_fn(f4s);
+        let f5 = (if al_truthy(&(sz_p)) { f4s } else { xa_air_opt_r3_ml_loop_fn(f4s) });
         let f5b = xa_air_opt_r4_post_fn(f5);
         let f6 = xa_air_opt_r3_order_latch_fn(f5b);
         if al_eq(f6, fn_) {
@@ -1602,6 +1606,58 @@ pub fn xa_air_opt_r2_post_fn(fn_: Val) -> Val {
         } else {
             xa_air_opt_l_cse_imm64_fn(xa_air_opt_l_hoist_imm64_fn(f6))
         }
+    }
+}
+
+/// True when any block in `blks[i..n)` carries the `loop-header` attribute.
+// local
+fn xa_air_r2_has_lh_p(blks: Vec<Val>, i: i64, n: i64) -> bool {
+    if (i >= n) {
+        None
+    } else if al_truthy(&(xa_air_v_has_attr_p(xa_air_blk_attrs(al_vec_ref(blks, i)), "loop-header"))) {
+        true
+    } else {
+        xa_air_r2_has_lh_p(blks, al_wrap((i + 1)), n)
+    }
+}
+
+/// Under `-Os` (`opt-size`), run `xa-air-opt-r2-post-fn` only on loop-header functions (skips leaf/FFI wrappers; `sz-p` inside `r2-post-fn` also gates cloning/SLP for `wasm-compact`).
+// local
+fn xa_air_r2_os_elig_p(f: Val) -> Val {
+    let bs = xa_air_fn_blocks(f);
+    if vecp(bs) {
+        (if (bs.len() >= 3) { xa_air_r2_has_lh_p(bs, 0, bs.len()) } else { None })
+    } else {
+        None
+    }
+}
+
+// local
+fn xa_air_r2_par_map_os_one(f: Val) -> Val {
+    if al_truthy(&(xa_air_r2_os_elig_p(f))) {
+        xa_air_opt_r2_post_fn(f)
+    } else {
+        f
+    }
+}
+
+// local
+fn xa_air_r2_any_os_elig_p(fns: Val) -> Val {
+    if fns.is_none() {
+        None
+    } else if al_truthy(&(xa_air_r2_os_elig_p(head(fns)))) {
+        true
+    } else {
+        xa_air_r2_any_os_elig_p(tail(fns))
+    }
+}
+
+// local
+fn xa_air_r2_os_loop(fns: Val, acc: Val) -> Val {
+    if fns.is_none() {
+        reverse(acc)
+    } else {
+        xa_air_r2_os_loop(tail(fns), cons(xa_air_r2_par_map_os_one(head(fns)), acc))
     }
 }
 
@@ -1624,7 +1680,13 @@ pub fn xa_air_opt_r2_post_mod_data(fns: Val, mod_data: Val) -> Val {
     if (!al_truthy(&(xa_air_opt_par_any_loop_opt_p(fns)))) {
         fns
     } else if (!al_truthy(&(xa_air_any_o2_non_size_p(fns)))) {
-        xa_air_opt_r10_post_mod_fns(xa_air_r2_par_map(fns), None)
+        if (!al_truthy(&(xa_air_r2_any_os_elig_p(fns)))) {
+            fns
+        } else if (xa_list_len(fns) < 8) {
+            xa_air_r2_os_loop(fns, None)
+        } else {
+            xa_be_x64_vec_to_list(pmap_vec(xa_air_r2_par_map_os_one, xa_air_list_to_vec(fns)))
+        }
     } else {
         let f1 = xa_air_opt_r3_inl_pwf_fns(fns);
         let f2 = xa_air_opt_r3_prop_len_ret_fns_data(xa_air_opt_r3_ipa_i32_pwf_fns_data(f1, mod_data), mod_data);

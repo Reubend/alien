@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 294 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 299 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xa_air_opt_r3_unbox_cbound_iv_fn/1, xa_air_r3sd_raw_blks/4, xa_air_opt_r3_order_latch_fn/1, xa_air_r3_ptw_twins_map/1, xa_air_r3ip_blks_ok/6, xa_air_opt_r3_inl_pwf_fns/1, xa_air_opt_r2_post_fn/1, xa_air_opt_r2_post_mod_data/2, xa_air_opt_r3_sink_dom_fn/1, xa_air_opt_r3_split_dom_ule_fn/1, xa_air_r3lp_fn_hdr_safe_p_ex/5, xa_air_r3lp_mark_syms/2, xa_air_opt_r3_prop_len_ret_fns_data/2, xa_air_opt_r3_dead_storex_fn/1, xa_air_r3ic_op_ok_p/2, xa_air_opt_r3_fold_i32_cmp_fn/1, xa_air_opt_r3_pred_st_fwd_fn/1, xa_air_opt_r3_dom_sar3_fn/1, xa_air_opt_r3_wrap_cse_fn/1, xa_air_r2v_f64_lim_scan/3, xa_air_r2v_build_ld_maps/7, xa_air_opt_r3_fix_i32_param_fn/1, xa_air_r1_shl_imm_add_p/3, xa_air_opt_r3_ipa_i32_pwf_fns_data/2, xa_air_opt_r3_ipa_i32_pwf_fns/1, xa_air_opt_r3_win_guard_fn/1, xa_air_opt_r3_ml_unbox_iv_fn/1, xa_air_opt_r3_state_split_fn/1, xa_air_opt_r3_ml_bce_fn/1, xa_air_opt_r3_hoist_len_sub_fn/1, xa_air_opt_r3_ml_loop_fn/1]).
 
@@ -1817,10 +1817,25 @@ xa_air_opt_r2_post_fn(Fn) ->
     case ((not al_truthy(xa_air_opt_loop_enabled_p(Fn))) orelse al_truthy(xa_air_ptw_cold_wrap_p(Fn))) of
         true -> Fn;
         false ->
-            F0a = xa_air_opt_r2_rec_tc_peel_fn(Fn),
+            At = xa_air_fn_attrs(Fn),
+            SzP = case xa_air_v_has_attr_p(At, "opt-size") of
+                AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
+                _ ->
+                    xa_air_v_has_attr_p(At, "wasm-compact")
+            end,
+            F0a = case al_truthy(SzP) of
+                true -> Fn;
+                false -> xa_air_opt_r2_rec_tc_peel_fn(Fn)
+            end,
             F0b = xa_air_opt_r2_rec_leaf_fn(F0a),
-            F0c = xa_air_opt_r2_split_dom_eq_fn(F0b),
-            F0 = xa_air_opt_r3_split_dom_ule_fn(F0c),
+            F0c = case al_truthy(SzP) of
+                true -> F0b;
+                false -> xa_air_opt_r2_split_dom_eq_fn(F0b)
+            end,
+            F0 = case al_truthy(SzP) of
+                true -> F0c;
+                false -> xa_air_opt_r3_split_dom_ule_fn(F0c)
+            end,
             F1 = xa_air_r2u_rounds(F0, 10),
             F1b0 = case (F1 =:= F0) of
                 true -> F1;
@@ -1841,8 +1856,19 @@ xa_air_opt_r2_post_fn(Fn) ->
             ),
             F2a = xa_air_opt_r3_drop_dup_bce_fn(xa_air_opt_r3_wrap_cse_fn(xa_air_opt_r3_fold_i32_cmp_fn(xa_air_opt_r2_post_dom_fn(F1c)))),
             F2m = xa_air_opt_r3_pred_st_fwd_fn(F2a),
-            F2 = xa_air_opt_r16_f64_divsqrt_slp_fn(xa_air_opt_r3_dead_storex_fn(xa_air_opt_r2_memfwd_fn(xa_air_opt_r2_slp2_fn(F2m)))),
-            F2u = xa_air_opt_r2_unswitch_leaf_fn(F2),
+            F2a1 = case al_truthy(SzP) of
+                true -> F2m;
+                false -> xa_air_opt_r2_slp2_fn(F2m)
+            end,
+            F2a2 = xa_air_opt_r3_dead_storex_fn(xa_air_opt_r2_memfwd_fn(F2a1)),
+            F2 = case al_truthy(SzP) of
+                true -> F2a2;
+                false -> xa_air_opt_r16_f64_divsqrt_slp_fn(F2a2)
+            end,
+            F2u = case al_truthy(SzP) of
+                true -> F2;
+                false -> xa_air_opt_r2_unswitch_leaf_fn(F2)
+            end,
             F2u2 = case (F2u =:= F2) of
                 true -> F2u;
                 false -> xa_air_r2u_rounds(F2u, 4)
@@ -1858,13 +1884,62 @@ xa_air_opt_r2_post_fn(Fn) ->
                 true -> F4;
                 false -> xa_air_opt_r1_sar3_fn_ex(F4, true)
             end,
-            F5 = xa_air_opt_r3_ml_loop_fn(F4s),
+            F5 = case al_truthy(SzP) of
+                true -> F4s;
+                false -> xa_air_opt_r3_ml_loop_fn(F4s)
+            end,
             F5b = xa_air_opt_r4_post_fn(F5),
             F6 = xa_air_opt_r3_order_latch_fn(F5b),
             case (F6 =:= Fn) of
                 true -> Fn;
                 false -> xa_air_opt_l_cse_imm64_fn(xa_air_opt_l_hoist_imm64_fn(F6))
             end
+    end.
+
+%% True when any block in `blks[i..n)` carries the `loop-header` attribute.
+% local
+% -spec xa_air_r2_has_lh_p(list(), integer(), integer()) -> boolean().
+xa_air_r2_has_lh_p(Blks, I, N) ->
+    case (I >= N) of
+        true -> nil;
+        false -> case al_truthy(xa_air_v_has_attr_p(xa_air_blk_attrs(al_at(Blks, I)), "loop-header")) of
+            true -> true;
+            false -> xa_air_r2_has_lh_p(Blks, al_wrap((I + 1)), N)
+        end
+    end.
+
+%% Under `-Os` (`opt-size`), run `xa-air-opt-r2-post-fn` only on loop-header functions (skips leaf/FFI wrappers; `sz-p` inside `r2-post-fn` also gates cloning/SLP for `wasm-compact`).
+% local
+xa_air_r2_os_elig_p(F) ->
+    Bs = xa_air_fn_blocks(F),
+    case (is_tuple(Bs) andalso element(1, Bs) =:= al_vec) of
+        true ->
+            case (al_len(Bs) >= 3) of true -> xa_air_r2_has_lh_p(Bs, 0, al_len(Bs)); false -> nil end;
+        false -> nil
+    end.
+
+% local
+xa_air_r2_par_map_os_one(F) ->
+    case al_truthy(xa_air_r2_os_elig_p(F)) of
+        true -> xa_air_opt_r2_post_fn(F);
+        false -> F
+    end.
+
+% local
+xa_air_r2_any_os_elig_p(Fns) ->
+    case (Fns =:= nil orelse Fns =:= []) of
+        true -> nil;
+        false -> case al_truthy(xa_air_r2_os_elig_p(al_car(Fns))) of
+            true -> true;
+            false -> xa_air_r2_any_os_elig_p(al_cdr(Fns))
+        end
+    end.
+
+% local
+xa_air_r2_os_loop(Fns, Acc) ->
+    case (Fns =:= nil orelse Fns =:= []) of
+        true -> lists:reverse(Acc);
+        false -> xa_air_r2_os_loop(al_cdr(Fns), al_cons(xa_air_r2_par_map_os_one(al_car(Fns)), Acc))
     end.
 
 %% Run R2/R3/R4/R5/R9/R10 post-splice module passes with `mod-data` escape tracking.
@@ -1883,7 +1958,14 @@ xa_air_opt_r2_post_mod_data(Fns, ModData) ->
     case (not al_truthy(xa_air_opt_par_any_loop_opt_p(Fns))) of
         true -> Fns;
         false -> case (not al_truthy(xa_air_any_o2_non_size_p(Fns))) of
-            true -> xa_air_opt_r10_post_mod_fns(xa_air_r2_par_map(Fns), nil);
+            true -> case (not al_truthy(xa_air_r2_any_os_elig_p(Fns))) of
+                true -> Fns;
+                false ->
+                    case (xa_list_len(Fns) < 8) of
+                        true -> xa_air_r2_os_loop(Fns, nil);
+                        false -> xa_be_x64_vec_to_list(pmap_vec(fun xa_air_r2_par_map_os_one/1, xa_air_list_to_vec(Fns)))
+                    end
+            end;
             false -> F1 = xa_air_opt_r3_inl_pwf_fns(Fns),
             F2 = xa_air_opt_r3_prop_len_ret_fns_data(xa_air_opt_r3_ipa_i32_pwf_fns_data(F1, ModData), ModData),
             xa_air_opt_r4_post_mod_data(xa_air_r2_par_map(F2), ModData)

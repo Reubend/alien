@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 294 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 299 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1401,10 +1401,12 @@ def xa_air_opt_r2_post_fn(fn):
     if ((not al_truthy(xa_air_opt_loop_enabled_p(fn))) or al_truthy(xa_air_ptw_cold_wrap_p(fn))):
         return fn
     else:
-        f0a = xa_air_opt_r2_rec_tc_peel_fn(fn)
+        at = xa_air_fn_attrs(fn)
+        sz_p = al_or(xa_air_v_has_attr_p(at, "opt-size"), lambda: xa_air_v_has_attr_p(at, "wasm-compact"))
+        f0a = (fn if al_truthy(sz_p) else xa_air_opt_r2_rec_tc_peel_fn(fn))
         f0b = xa_air_opt_r2_rec_leaf_fn(f0a)
-        f0c = xa_air_opt_r2_split_dom_eq_fn(f0b)
-        f0 = xa_air_opt_r3_split_dom_ule_fn(f0c)
+        f0c = (f0b if al_truthy(sz_p) else xa_air_opt_r2_split_dom_eq_fn(f0b))
+        f0 = (f0c if al_truthy(sz_p) else xa_air_opt_r3_split_dom_ule_fn(f0c))
         f1 = xa_air_r2u_rounds(f0, 10)
         f1b0 = (f1 if al_eq(f1, f0) else xa_air_r2j_loop(f1, 64))
         f1b = xa_air_opt_r3_fix_i32_param_fn(f1b0)
@@ -1414,8 +1416,10 @@ def xa_air_opt_r2_post_fn(fn):
         f1c = xa_air_opt_r3_win_guard_fn((f1d if al_eq(f1b, f0) else xa_air_opt_bw_fn(f1d)))
         f2a = xa_air_opt_r3_drop_dup_bce_fn(xa_air_opt_r3_wrap_cse_fn(xa_air_opt_r3_fold_i32_cmp_fn(xa_air_opt_r2_post_dom_fn(f1c))))
         f2m = xa_air_opt_r3_pred_st_fwd_fn(f2a)
-        f2 = xa_air_opt_r16_f64_divsqrt_slp_fn(xa_air_opt_r3_dead_storex_fn(xa_air_opt_r2_memfwd_fn(xa_air_opt_r2_slp2_fn(f2m))))
-        f2u = xa_air_opt_r2_unswitch_leaf_fn(f2)
+        f2a1 = (f2m if al_truthy(sz_p) else xa_air_opt_r2_slp2_fn(f2m))
+        f2a2 = xa_air_opt_r3_dead_storex_fn(xa_air_opt_r2_memfwd_fn(f2a1))
+        f2 = (f2a2 if al_truthy(sz_p) else xa_air_opt_r16_f64_divsqrt_slp_fn(f2a2))
+        f2u = (f2 if al_truthy(sz_p) else xa_air_opt_r2_unswitch_leaf_fn(f2))
         f2u2 = (f2u if al_eq(f2u, f2) else xa_air_r2u_rounds(f2u, 4))
         f2j = xa_air_opt_r2_jthread_fn(f2u2)
         f2s = xa_air_opt_r3_sink_dom_fn(f2j)
@@ -1425,13 +1429,52 @@ def xa_air_opt_r2_post_fn(fn):
         f3u = xa_air_opt_r3_unbox_cbound_iv_fn(f3u0)
         f4 = xa_air_opt_r2_unroll2_strided_fn(f3u)
         f4s = (f4 if al_eq(f4, f3u) else xa_air_opt_r1_sar3_fn_ex(f4, True))
-        f5 = xa_air_opt_r3_ml_loop_fn(f4s)
+        f5 = (f4s if al_truthy(sz_p) else xa_air_opt_r3_ml_loop_fn(f4s))
         f5b = xa_air_opt_r4_post_fn(f5)
         f6 = xa_air_opt_r3_order_latch_fn(f5b)
         if al_eq(f6, fn):
             return fn
         else:
             return xa_air_opt_l_cse_imm64_fn(xa_air_opt_l_hoist_imm64_fn(f6))
+
+# True when any block in `blks[i..n)` carries the `loop-header` attribute.
+# local
+def xa_air_r2_has_lh_p(blks: list[Any], i: int, n: int) -> bool:
+    if (i >= n):
+        return None
+    elif al_truthy(xa_air_v_has_attr_p(xa_air_blk_attrs(al_vec_ref(blks, i)), "loop-header")):
+        return True
+    else:
+        return xa_air_r2_has_lh_p(blks, al_wrap((i + 1)), n)
+
+# Under `-Os` (`opt-size`), run `xa-air-opt-r2-post-fn` only on loop-header functions (skips leaf/FFI wrappers; `sz-p` inside `r2-post-fn` also gates cloning/SLP for `wasm-compact`).
+# local
+def xa_air_r2_os_elig_p(f):
+    bs = xa_air_fn_blocks(f)
+    return ((xa_air_r2_has_lh_p(bs, 0, al_len(bs)) if (al_len(bs) >= 3) else None) if vecp(bs) else None)
+
+# local
+def xa_air_r2_par_map_os_one(f):
+    if al_truthy(xa_air_r2_os_elig_p(f)):
+        return xa_air_opt_r2_post_fn(f)
+    else:
+        return f
+
+# local
+def xa_air_r2_any_os_elig_p(fns):
+    if (fns is None):
+        return None
+    elif al_truthy(xa_air_r2_os_elig_p(head(fns))):
+        return True
+    else:
+        return xa_air_r2_any_os_elig_p(tail(fns))
+
+# local
+def xa_air_r2_os_loop(fns, acc):
+    if (fns is None):
+        return reverse(acc)
+    else:
+        return xa_air_r2_os_loop(tail(fns), cons(xa_air_r2_par_map_os_one(head(fns)), acc))
 
 # Run R2/R3/R4/R5/R9/R10 post-splice module passes with `mod-data` escape tracking.
 # local
@@ -1449,7 +1492,12 @@ def xa_air_opt_r2_post_mod_data(fns, mod_data):
     if (not al_truthy(xa_air_opt_par_any_loop_opt_p(fns))):
         return fns
     elif (not al_truthy(xa_air_any_o2_non_size_p(fns))):
-        return xa_air_opt_r10_post_mod_fns(xa_air_r2_par_map(fns), None)
+        if (not al_truthy(xa_air_r2_any_os_elig_p(fns))):
+            return fns
+        elif (xa_list_len(fns) < 8):
+            return xa_air_r2_os_loop(fns, None)
+        else:
+            return xa_be_x64_vec_to_list(pmap_vec(xa_air_r2_par_map_os_one, xa_air_list_to_vec(fns)))
     else:
         f1 = xa_air_opt_r3_inl_pwf_fns(fns)
         f2 = xa_air_opt_r3_prop_len_ret_fns_data(xa_air_opt_r3_ipa_i32_pwf_fns_data(f1, mod_data), mod_data)

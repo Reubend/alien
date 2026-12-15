@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 294 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 299 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1934,10 +1934,12 @@ func xaAirOptR2PostFn(fn any) any {
 	if ((!alTruthy(xaAirOptLoopEnabledP(fn))) || alTruthy(xaAirPtwColdWrapP(fn))) {
 		return fn
 	} else {
-		f0a := xaAirOptR2RecTcPeelFn(fn)
+		at := xaAirFnAttrs(fn)
+		szP := alOr(xaAirVHasAttrP(at, "opt-size"), func() any { return xaAirVHasAttrP(at, "wasm-compact") })
+		f0a := func() any { if alTruthy(szP) { return fn }; return xaAirOptR2RecTcPeelFn(fn) }()
 		f0b := xaAirOptR2RecLeafFn(f0a)
-		f0c := xaAirOptR2SplitDomEqFn(f0b)
-		f0 := xaAirOptR3SplitDomUleFn(f0c)
+		f0c := func() any { if alTruthy(szP) { return f0b }; return xaAirOptR2SplitDomEqFn(f0b) }()
+		f0 := func() any { if alTruthy(szP) { return f0c }; return xaAirOptR3SplitDomUleFn(f0c) }()
 		f1 := xaAirR2uRounds(f0, 10)
 		f1b0 := func() any { if alEq(f1, f0) { return f1 }; return xaAirR2jLoop(f1, 64) }()
 		f1b := xaAirOptR3FixI32ParamFn(f1b0)
@@ -1947,8 +1949,10 @@ func xaAirOptR2PostFn(fn any) any {
 		f1c := xaAirOptR3WinGuardFn(func() any { if alEq(f1b, f0) { return f1d }; return xaAirOptBwFn(f1d) }())
 		f2a := xaAirOptR3DropDupBceFn(xaAirOptR3WrapCseFn(xaAirOptR3FoldI32CmpFn(xaAirOptR2PostDomFn(f1c))))
 		f2m := xaAirOptR3PredStFwdFn(f2a)
-		f2 := xaAirOptR16F64DivsqrtSlpFn(xaAirOptR3DeadStorexFn(xaAirOptR2MemfwdFn(xaAirOptR2Slp2Fn(f2m))))
-		f2u := xaAirOptR2UnswitchLeafFn(f2)
+		f2a1 := func() any { if alTruthy(szP) { return f2m }; return xaAirOptR2Slp2Fn(f2m) }()
+		f2a2 := xaAirOptR3DeadStorexFn(xaAirOptR2MemfwdFn(f2a1))
+		f2 := func() any { if alTruthy(szP) { return f2a2 }; return xaAirOptR16F64DivsqrtSlpFn(f2a2) }()
+		f2u := func() any { if alTruthy(szP) { return f2 }; return xaAirOptR2UnswitchLeafFn(f2) }()
 		f2u2 := func() any { if alEq(f2u, f2) { return f2u }; return xaAirR2uRounds(f2u, 4) }()
 		f2j := xaAirOptR2JthreadFn(f2u2)
 		f2s := xaAirOptR3SinkDomFn(f2j)
@@ -1958,7 +1962,7 @@ func xaAirOptR2PostFn(fn any) any {
 		f3u := xaAirOptR3UnboxCboundIvFn(f3u0)
 		f4 := xaAirOptR2Unroll2StridedFn(f3u)
 		f4s := func() any { if alEq(f4, f3u) { return f4 }; return xaAirOptR1Sar3FnEx(f4, true) }()
-		f5 := xaAirOptR3MlLoopFn(f4s)
+		f5 := func() any { if alTruthy(szP) { return f4s }; return xaAirOptR3MlLoopFn(f4s) }()
 		f5b := xaAirOptR4PostFn(f5)
 		f6 := xaAirOptR3OrderLatchFn(f5b)
 		if alEq(f6, fn) {
@@ -1966,6 +1970,59 @@ func xaAirOptR2PostFn(fn any) any {
 		} else {
 			return xaAirOptLCseImm64Fn(xaAirOptLHoistImm64Fn(f6))
 		}
+	}
+}
+
+// True when any block in `blks[i..n)` carries the `loop-header` attribute.
+// local
+func xaAirR2HasLhP(blks []any, i int64, n int64) bool {
+	if (i >= n) {
+		return nil
+	} else if alTruthy(xaAirVHasAttrP(xaAirBlkAttrs(alVecRef(blks, i)), "loop-header")) {
+		return true
+	} else {
+		return xaAirR2HasLhP(blks, alWrap((i + 1)), n)
+	}
+}
+
+// Under `-Os` (`opt-size`), run `xa-air-opt-r2-post-fn` only on loop-header functions (skips leaf/FFI wrappers; `sz-p` inside `r2-post-fn` also gates cloning/SLP for `wasm-compact`).
+// local
+func xaAirR2OsEligP(f any) any {
+	bs := xaAirFnBlocks(f)
+	return alAnd(
+		vecp(bs),
+		func() any {
+			return alAnd((alLen(bs) >= 3), func() any { return xaAirR2HasLhP(bs, 0, alLen(bs)) })
+		},
+	)
+}
+
+// local
+func xaAirR2ParMapOsOne(f any) any {
+	if alTruthy(xaAirR2OsEligP(f)) {
+		return xaAirOptR2PostFn(f)
+	} else {
+		return f
+	}
+}
+
+// local
+func xaAirR2AnyOsEligP(fns any) any {
+	if (fns == nil) {
+		return nil
+	} else if alTruthy(xaAirR2OsEligP(alHead(fns))) {
+		return true
+	} else {
+		return xaAirR2AnyOsEligP(alTail(fns))
+	}
+}
+
+// local
+func xaAirR2OsLoop(fns any, acc any) any {
+	if (fns == nil) {
+		return reverse(acc)
+	} else {
+		return xaAirR2OsLoop(alTail(fns), alCons(xaAirR2ParMapOsOne(alHead(fns)), acc))
 	}
 }
 
@@ -1988,7 +2045,13 @@ func xaAirOptR2PostModData(fns any, modData any) any {
 	if (!alTruthy(xaAirOptParAnyLoopOptP(fns))) {
 		return fns
 	} else if (!alTruthy(xaAirAnyO2NonSizeP(fns))) {
-		return xaAirOptR10PostModFns(xaAirR2ParMap(fns), nil)
+		if (!alTruthy(xaAirR2AnyOsEligP(fns))) {
+			return fns
+		} else if (xaListLen(fns) < 8) {
+			return xaAirR2OsLoop(fns, nil)
+		} else {
+			return xaBeX64VecToList(pmapVec(xaAirR2ParMapOsOne, xaAirListToVec(fns)))
+		}
 	} else {
 		f1 := xaAirOptR3InlPwfFns(fns)
 		f2 := xaAirOptR3PropLenRetFnsData(xaAirOptR3IpaI32PwfFnsData(f1, modData), modData)

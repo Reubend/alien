@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 294 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 299 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1590,10 +1590,12 @@ function xaAirOptR2PostFn(fn) {
   if (((!al_truthy(xaAirOptLoopEnabledP(fn))) || al_truthy(xaAirPtwColdWrapP(fn)))) {
     return fn;
   } else {
-    const f0a = xaAirOptR2RecTcPeelFn(fn);
+    const at = xaAirFnAttrs(fn);
+    const szP = al_or(xaAirVHasAttrP(at, "opt-size"), () => xaAirVHasAttrP(at, "wasm-compact"));
+    const f0a = (al_truthy(szP) ? fn : xaAirOptR2RecTcPeelFn(fn));
     const f0b = xaAirOptR2RecLeafFn(f0a);
-    const f0c = xaAirOptR2SplitDomEqFn(f0b);
-    const f0 = xaAirOptR3SplitDomUleFn(f0c);
+    const f0c = (al_truthy(szP) ? f0b : xaAirOptR2SplitDomEqFn(f0b));
+    const f0 = (al_truthy(szP) ? f0c : xaAirOptR3SplitDomUleFn(f0c));
     const f1 = xaAirR2uRounds(f0, 10n);
     const f1b0 = (al_eq(f1, f0) ? f1 : xaAirR2jLoop(f1, 64n));
     const f1b = xaAirOptR3FixI32ParamFn(f1b0);
@@ -1603,8 +1605,10 @@ function xaAirOptR2PostFn(fn) {
     const f1c = xaAirOptR3WinGuardFn((al_eq(f1b, f0) ? f1d : xaAirOptBwFn(f1d)));
     const f2a = xaAirOptR3DropDupBceFn(xaAirOptR3WrapCseFn(xaAirOptR3FoldI32CmpFn(xaAirOptR2PostDomFn(f1c))));
     const f2m = xaAirOptR3PredStFwdFn(f2a);
-    const f2 = xaAirOptR16F64DivsqrtSlpFn(xaAirOptR3DeadStorexFn(xaAirOptR2MemfwdFn(xaAirOptR2Slp2Fn(f2m))));
-    const f2u = xaAirOptR2UnswitchLeafFn(f2);
+    const f2a1 = (al_truthy(szP) ? f2m : xaAirOptR2Slp2Fn(f2m));
+    const f2a2 = xaAirOptR3DeadStorexFn(xaAirOptR2MemfwdFn(f2a1));
+    const f2 = (al_truthy(szP) ? f2a2 : xaAirOptR16F64DivsqrtSlpFn(f2a2));
+    const f2u = (al_truthy(szP) ? f2 : xaAirOptR2UnswitchLeafFn(f2));
     const f2u2 = (al_eq(f2u, f2) ? f2u : xaAirR2uRounds(f2u, 4n));
     const f2j = xaAirOptR2JthreadFn(f2u2);
     const f2s = xaAirOptR3SinkDomFn(f2j);
@@ -1614,7 +1618,7 @@ function xaAirOptR2PostFn(fn) {
     const f3u = xaAirOptR3UnboxCboundIvFn(f3u0);
     const f4 = xaAirOptR2Unroll2StridedFn(f3u);
     const f4s = (al_eq(f4, f3u) ? f4 : xaAirOptR1Sar3FnEx(f4, true));
-    const f5 = xaAirOptR3MlLoopFn(f4s);
+    const f5 = (al_truthy(szP) ? f4s : xaAirOptR3MlLoopFn(f4s));
     const f5b = xaAirOptR4PostFn(f5);
     const f6 = xaAirOptR3OrderLatchFn(f5b);
     if (al_eq(f6, fn)) {
@@ -1622,6 +1626,55 @@ function xaAirOptR2PostFn(fn) {
     } else {
       return xaAirOptLCseImm64Fn(xaAirOptLHoistImm64Fn(f6));
     }
+  }
+}
+
+/** True when any block in `blks[i..n)` carries the `loop-header` attribute. */
+// local
+/** @param {readonly unknown[]} blks @param {bigint} i @param {bigint} n @returns {boolean} */
+function xaAirR2HasLhP(blks, i, n) {
+  if ((i >= n)) {
+    return null;
+  } else if (al_truthy(xaAirVHasAttrP(xaAirBlkAttrs(al_vec_ref(blks, i)), "loop-header"))) {
+    return true;
+  } else {
+    return xaAirR2HasLhP(blks, al_wrap((i + 1n)), n);
+  }
+}
+
+/** Under `-Os` (`opt-size`), run `xa-air-opt-r2-post-fn` only on loop-header functions (skips leaf/FFI wrappers; `sz-p` inside `r2-post-fn` also gates cloning/SLP for `wasm-compact`). */
+// local
+function xaAirR2OsEligP(f) {
+  const bs = xaAirFnBlocks(f);
+  return (vecp(bs) ? ((al_len(bs) >= 3n) ? xaAirR2HasLhP(bs, 0n, al_len(bs)) : null) : null);
+}
+
+// local
+function xaAirR2ParMapOsOne(f) {
+  if (al_truthy(xaAirR2OsEligP(f))) {
+    return xaAirOptR2PostFn(f);
+  } else {
+    return f;
+  }
+}
+
+// local
+function xaAirR2AnyOsEligP(fns) {
+  if ((fns === null)) {
+    return null;
+  } else if (al_truthy(xaAirR2OsEligP(head(fns)))) {
+    return true;
+  } else {
+    return xaAirR2AnyOsEligP(tail(fns));
+  }
+}
+
+// local
+function xaAirR2OsLoop(fns, acc) {
+  if ((fns === null)) {
+    return reverse(acc);
+  } else {
+    return xaAirR2OsLoop(tail(fns), cons(xaAirR2ParMapOsOne(head(fns)), acc));
   }
 }
 
@@ -1644,7 +1697,13 @@ function xaAirOptR2PostModData(fns, modData) {
   if ((!al_truthy(xaAirOptParAnyLoopOptP(fns)))) {
     return fns;
   } else if ((!al_truthy(xaAirAnyO2NonSizeP(fns)))) {
-    return xaAirOptR10PostModFns(xaAirR2ParMap(fns), null);
+    if ((!al_truthy(xaAirR2AnyOsEligP(fns)))) {
+      return fns;
+    } else if ((xaListLen(fns) < 8n)) {
+      return xaAirR2OsLoop(fns, null);
+    } else {
+      return xaBeX64VecToList(pmapVec(xaAirR2ParMapOsOne, xaAirListToVec(fns)));
+    }
   } else {
     const f1 = xaAirOptR3InlPwfFns(fns);
     const f2 = xaAirOptR3PropLenRetFnsData(xaAirOptR3IpaI32PwfFnsData(f1, modData), modData);
