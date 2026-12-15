@@ -3717,16 +3717,48 @@
          (p-s (sens/make-sensorpermit 2 1 1 1 1 1 1 5000))
          (enc-s (match (sens/sensor-permit-encode p-s) ((res/Ok bs) bs) ((res/Err _) "")))
          (sl-odd (sens/sensor-permit-begin-write (sens/make-permitpageslot 1 enc-s nil nil)))
-         (sl-evu (sens/make-permitpageslot 2 enc-s nil t)))
+         (sl-evu (sens/make-permitpageslot 2 enc-s nil t))
+         (sl-max (sens/make-permitpageslot (fx+ (sens/AOSCP1-SEQ-MAX) 1) enc-s nil t))
+         (s-k0 (sens/sensor-kernel-init 1 10 1 100 (sens/LED-SOFTWARE) (sens/SENSOR-FLAG-CAPTURE-CUT)))
+         (env-neg (sens/make-sensorlaneenv 10 1 1 1 5 (sens/LANE-BODY-ACK) 1 0 -100))
+         (retx-ov (sens/sensor-lane-retransmit (list env-neg) 0 1152921504606846975))
+         ;; xHCI forged tick underflow, malformed seg1, malformed link-traversed, negative op-base
+         (rec-neg (xhci/make-xhcirecstate 1 t 1 nil nil nil nil nil 0 0 1 -1000))
+         (rec-ticked (xhci/xhci-rec-tick rec-neg 1152921504606846975))
+         (trb1 (xhci/xhci-trb-make (xhci/TRB-EV-TRANSFER) 1 0 1 1 0 0 (fxshl (xhci/CC-SUCCESS) 24)))
+         (ev-bad-s1 (xhci/make-xhcieventring 4096 16 -64 16 0 15 1 (vec-make 16 trb1) (vec)))
+         (r-xinit-neg (xhci/xhci-init-step (ht/make-drvstate 1 (vec 0 0 0 0 0 -4 0 0 0 32 0 0 0 0 0 0 0 0 0 0 0 0 0) "") (ht/EvRead 7 0 0)))
+         ;; inputd detached resync, monotonic cut-us, watermark overflow-safety, seq-reset clears retired loss-pending
+         (id0 (inpd/inputdres-state (inpd/inputd-attach (inpd/inputd-init 1 t 14 20 4 t 7) 1 (inpd/INPUT-CLASS-KBD) t 4 0 5000)))
+         (id-det (inpd/inputdres-state (inpd/inputd-detach id0 1 5100)))
+         (rs-det (inpd/inputd-resync-request id-det 1 1 1 1 7 1 5200))
+         (rs-rew (inpd/inputd-resync-request id0 1 1 1 1 8 1 2000))
+         (att-rew (get-or (inpd/inputdstate-attachments (inpd/inputdres-state rs-rew)) 1
+                          (inpd/make-inputattach 0 0 0 nil nil nil 0 0 0 0 nil 0 nil 0 nil 0 nil 0 0 0 0 0 nil 0 nil 0 0 0)))
+         (wm-neg (inpd/inputd-emit-watermark id0 -5))
+         (id-wm-neg (inpd/make-inputdstate 1 t 14 20 4 t 7 1 1 0 1 nil 0 0 nil 0 0 0 1 0 nil nil 0 nil -100 (map) (map) nil 0 nil))
+         (id-lp (inpd/inputd-handle-seq-reset
+                  (inpd/make-inputdstate 1 t 14 20 4 t 7 1 2 5000 1 nil 0 0 nil 0 0 0 1 0 nil nil 0 nil 0
+                    (put (map) 1 (inpd/make-inputattach 1 1 1 t nil t 4 4 0 5000 t 2 nil 0 nil 0 nil 5000 0 0 5000 5000 nil 0 t 100 200 2))
+                    (map) (list 1) 0 nil)
+                  1 1 50 2 6000))
+         (wm-after-sr (inpd/inputd-emit-watermark (inpd/inputdres-state id-lp) 6100))
+         ;; NVMe forged shutdown/reset tmo=0 and out-of-range erase seg-idx guarded
+         (r-nvme-tmo0 (nvme/nvme-shutdown-step (ht/make-drvstate 0 (vec 0 0) "") (ht/EvStart)))
+         (r-nvme-rst0 (nvme/nvme-reset-step (ht/make-drvstate 0 (vec 0 0) "") (ht/EvStart))))
     (list
       (ck "xhci-forged-prodring-size1-no-div0-no-oob"
           (and (res/err-p rc) (equal (res/err-err rc) "ERR_ARG")
                (fx= (xhci/xhci-prod-ring-free-slots bad-ring) 0)
-               (not (xhci/xhcitdenqres-ok re))))
+               (not (xhci/xhcitdenqres-ok re))
+               (res/err-p (xhci/xhci-prod-ring-link-traversed (xhci/make-xhciprodring 0 1 0 0 0 1 t 0 (vec))))
+               (xhci/xhcirecstate-quarantined rec-ticked)
+               (ht/drvstep-done r-xinit-neg) (equal (ht/dev-outcome-token (ht/drvstep-out r-xinit-neg)) "ERR_STATE")))
       (ck "xhci-forged-evring-empty-vec-no-oob"
           (and (fx= (xhci/xhci-evring-erdp bad-ev) -1)
                (not (xhci/xhcievpollres-has-ev rp))
-               (equal (xhci/xhcievpollres-code rp) "ERR_STATE")))
+               (equal (xhci/xhcievpollres-code rp) "ERR_STATE")
+               (fx= (xhci/xhci-evring-erdp ev-bad-s1) -1)))
       (ck "nvme-forged-identify-neg-and-61bit-wrap-refused"
           (and (not (nvme/nvmequal-writable q-neg))
                (res/err-p (nvme/nvme-plan-erase-pass q-neg 0))
@@ -3735,11 +3767,24 @@
           (and (not (nvme/nvme-cmd-atomic-ok-p q-b0 0 1))
                (res/err-p (nvme/nvme-plan-erase-pass q-b0 0))
                (res/err-p (nvme/nvme-plan-erase-pass q-64 0))
-               (ht/drvstep-done r-nwin) (equal (ht/dev-outcome-token (ht/drvstep-out r-nwin)) "ERR_STATE")))
+               (ht/drvstep-done r-nwin) (equal (ht/dev-outcome-token (ht/drvstep-out r-nwin)) "ERR_STATE")
+               (ht/drvstep-done r-nvme-tmo0) (equal (ht/dev-outcome-token (ht/drvstep-out r-nvme-tmo0)) "ERR_STATE")
+               (ht/drvstep-done r-nvme-rst0) (equal (ht/dev-outcome-token (ht/drvstep-out r-nvme-rst0)) "ERR_STATE")))
       (ck "sensor-seqlock-forged-parity-and-in-update-torn-read-refused"
           (and (fx= (sens/permitpageslot-seq sl-odd) 1) (not (sens/permitpageslot-in-update sl-odd))
                (res/err-p (sens/sensor-permit-read-once sl-evu sl-evu))
-               (res/err-p (sens/sensor-permit-finish-write sl-evu p-s))))
+               (res/err-p (sens/sensor-permit-finish-write sl-evu p-s))
+               (res/err-p (sens/sensor-permit-finish-write sl-max p-s))
+               (res/err-p (sens/sensor-permit-read-with-trace (list (cons (sens/sensorkernelstate-permit-slot s-k0)
+                                                                          (sens/sensorkernelstate-permit-slot s-k0))) -5))
+               (fx= (length (car retx-ov)) 1)))
+      (ck "inputd-detached-resync-monotonic-cut-wm-wrap-and-epoch-loss-clear"
+          (and (not (inpd/inputdres-ok rs-det)) (equal (inpd/inputdres-code rs-det) "ERR_STALE")
+               (inpd/inputdres-ok rs-rew) (fx= (inpd/inputattach-cut-us att-rew) 5000)
+               (not (inpd/inputdres-ok wm-neg))
+               (inpd/inputd-watermark-due-p id-wm-neg 1152921504606846975)
+               (inpd/inputdres-ok wm-after-sr) (fx= (length (inpd/inputdres-records wm-after-sr)) 1)
+               (fx= (inpd/inputrecord-kind (car (inpd/inputdres-records wm-after-sr))) (inpd/REC-WATERMARK))))
       (ck "hid-i8-decode-masks-byte-and-coalesce-saturates-61bit-deltas"
           (let* ((mx 1152921504606846975)
                  (m1 (hid/make-hidevent (hid/HID-EV-PTR-MOVE) 0 mx -1152921504606846976 0 0 100 110 nil))

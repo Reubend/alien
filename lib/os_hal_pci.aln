@@ -1020,12 +1020,12 @@
         (if (fx= sz 0)
           (saved-bars-match-func-p bars saved (fx+ i 1))
           (let* ((base (pcibar-base b))
-                 (slo (if (fx< idx (len saved)) (at saved idx) -1))
+                 (slo (if (and (fx>= idx 0) (fx< idx (len saved))) (at saved idx) -1))
                  (lo-ok (if (pcibar-is-io b)
                           (fx= (fxand slo 4294967292) (fxand base 4294967292))
                           (fx= (fxand slo 4294967280) (fxand base 4294967280))))
                  (hi-ok (if (pcibar-is-64 b)
-                          (and (fx< (fx+ idx 1) (len saved))
+                          (and (fx>= idx 0) (fx< (fx+ idx 1) (len saved))
                                (fx= (fxand (at saved (fx+ idx 1)) 4294967295)
                                     (fxand (fxshr base 32) 4294967295)))
                           t)))
@@ -1068,7 +1068,7 @@
                        (bcnt (if (fx= (pcifunc-hdr-type f) (PCI-HDR-TYPE-1)) 2 6))
                        (gid (get (pciisogroups-func-to-group groups) target-bdf))
                        (fgen (hc/halgroup-gen (hc/hal-group reg gid))))
-                  (if (or (not (fx= (len saved-bars) bcnt))
+                  (if (or (not (inr max-polls 0 4096)) (not (fx= (len saved-bars) bcnt))
                           (not (saved-bars-match-func-p (pcifunc-bars f) saved-bars 0)))
                     (res/Err "ERR_ARG")
                     (let ((b0 (at saved-bars 0)) (b1 (at saved-bars 1))
@@ -1079,12 +1079,10 @@
                                      target-bdf gid fgen) ""))))))))))))))
   ;; Update polls counter (index 4) or saved-devctl (index 13) of the 17-word FLR state vector.
   (def- flr-upd-words ((w (vec i64)) (new-polls i64) (new-devctl i64)) -> (vec i64)
-    (vec (at w 0) (at w 1) (at w 2) (at w 3) new-polls (at w 5) (at w 6) (at w 7)
-         (at w 8) (at w 9) (at w 10) (at w 11) (at w 12) new-devctl (at w 14) (at w 15) (at w 16)))
+    (put (put w 4 new-polls) 13 new-devctl))
   ;; Emit BAR restore writes for indices 0..(bcnt-1) only (2 for Type-1 bridges, 6 for Type-0 endpoints).
   (def- flr-bar-wr-ops ((ew i64) (fo i64) (w (vec i64)) (i i64) (bcnt i64)) -> (list ht/BusOp)
-    (if (fx>= i bcnt)
-      nil
+    (if (fx>= i bcnt) nil
       (cons (ht/MmioWr ew (fx+ fo (fx+ 16 (fx* i 4))) 4 (at w (fx+ 6 i)) 0)
             (flr-bar-wr-ops ew fo w (fx+ i 1) bcnt))))
   ;; Pure FLR transducer: wait Transactions Pending == 0 -> RMW DevCtl|FLR (preserving DevCtl bits) + 100 ms
@@ -1093,22 +1091,23 @@
   ;; restore Command and verify readback.
   (def pci-flr-step ((st ht/DrvState) (ev ht/DevEvent)) -> ht/DrvStep
     (let ((ph (ht/drvstate-phase st)) (w (ht/drvstate-words st)))
-      (if (fx< (len w) 17) (ht/drv-finish st (hc/hal-err 1 "ERR_STATE" 0))
+      (if (or (fx< (len w) 17) (not (inr (at w 0) 0 5)) (fx< (at w 1) 0) (not (fx= (fxand (at w 1) 4095) 0))
+              (fx> (at w 1) 4503599627366400) (not (inr (at w 2) 64 4084)) (not (fx= (fxand (at w 2) 3) 0))
+              (not (inr (at w 3) 0 65535)) (fx< (at w 4) 0) (not (inr (at w 5) 0 4096))
+              (not (or (fx= (at w 12) 2) (fx= (at w 12) 6))) (not (inr (at w 13) 0 65535)))
+        (ht/drv-finish st (hc/hal-err 1 "ERR_STATE" 0))
         (let ((ew (at w 0)) (fo (at w 1)) (po (at w 2)) (scmd (at w 3)) (polls (at w 4)) (mp (at w 5)) (bcnt (at w 12)) (sdevctl (at w 13)))
           (cond
             ((match ev ((ht/EvFault _) t) (_ nil)) (ht/drv-finish st (hc/hal-err 3 "ERR_DEV_FAULT" 0)))
             ((match ev ((ht/EvTimeout _) t) (_ nil)) (ht/drv-finish st (hc/hal-err 3 "ERR_DEV_TIMEOUT" 0)))
-            ((fx= ph 0)
-             (ht/drv-continue (ht/drvstate-with-phase st 1)
-                              (list (ht/MmioRd ew (fx+ fo (fx+ po 10)) 2 20))))
+            ((fx= ph 0) (ht/drv-continue (ht/drvstate-with-phase st 1) (list (ht/MmioRd ew (fx+ fo (fx+ po 10)) 2 20))))
             ((fx= ph 1)
              (match ev
                ((ht/EvRead tg lo _)
                 (cond
                   ((not (fx= tg 20)) (ht/drv-finish st (hc/hal-err 3 "ERR_STATE" 0)))
                   ((fx= (fxand lo (PCI-PCIE-DEVSTS-TP)) 0)
-                   (ht/drv-continue (ht/drvstate-with-phase st 11)
-                                    (list (ht/MmioRd ew (fx+ fo (fx+ po 8)) 2 19))))
+                   (ht/drv-continue (ht/drvstate-with-phase st 11) (list (ht/MmioRd ew (fx+ fo (fx+ po 8)) 2 19))))
                   ((fx>= polls mp) (ht/drv-finish st (hc/hal-err 3 "ERR_DEV_TIMEOUT" 0)))
                   (t (ht/drv-continue (ht/drvstate-with-words st (flr-upd-words w (fx+ polls 1) sdevctl))
                                       (list (ht/DelayUs 1000) (ht/MmioRd ew (fx+ fo (fx+ po 10)) 2 20))))))
@@ -1116,23 +1115,19 @@
             ((fx= ph 11)
              (match ev
                ((ht/EvRead tg lo _)
-                (if (not (fx= tg 19))
-                  (ht/drv-finish st (hc/hal-err 3 "ERR_STATE" 0))
+                (if (not (fx= tg 19)) (ht/drv-finish st (hc/hal-err 3 "ERR_STATE" 0))
                   (let ((clean-dc (fxand lo 32767)))
-                    (ht/drv-continue (ht/drvstate-with-words (ht/drvstate-with-phase st 2)
-                                                             (flr-upd-words w polls clean-dc))
+                    (ht/drv-continue (ht/drvstate-with-words (ht/drvstate-with-phase st 2) (flr-upd-words w polls clean-dc))
                                      (list (ht/MmioWr ew (fx+ fo (fx+ po 8)) 2 (fxor clean-dc (PCI-PCIE-DEVCTL-FLR)) 0)
                                            (ht/DelayUs (PCI-FLR-DELAY-US)))))))
                (_ (ht/drv-finish st (hc/hal-err 3 "ERR_STATE" 0)))))
             ((fx= ph 2)
              (match ev
                ((ht/EvComplete _ st0)
-                (if (fx= st0 0)
-                  (ht/drv-continue (ht/drvstate-with-phase st 3) (list (ht/MmioRd ew fo 2 21)))
+                (if (fx= st0 0) (ht/drv-continue (ht/drvstate-with-phase st 3) (list (ht/MmioRd ew fo 2 21)))
                   (ht/drv-finish st (hc/hal-err 3 "ERR_DEV_FAULT" 0))))
                (_ (ht/drv-finish st (hc/hal-err 3 "ERR_STATE" 0)))))
-            ((fx= ph 3)
-             (flr-post-ready-step st ev ew fo po scmd polls mp bcnt sdevctl w))
+            ((fx= ph 3) (flr-post-ready-step st ev ew fo po scmd polls mp bcnt sdevctl w))
             ((fx= ph 12)
              ;; Verify Command decode (IO/MEM/BME) actually cleared BEFORE writing any BARs!
              (match ev
@@ -1228,7 +1223,9 @@
   ;; verify EvComplete -> finish.
   (def pci-sbr-step ((st ht/DrvState) (ev ht/DevEvent)) -> ht/DrvStep
     (let ((ph (ht/drvstate-phase st)) (w (ht/drvstate-words st)))
-      (if (fx< (len w) 3) (ht/drv-finish st (hc/hal-err 1 "ERR_STATE" 0))
+      (if (or (fx< (len w) 3) (not (inr (at w 0) 0 5)) (fx< (at w 1) 0) (not (fx= (fxand (at w 1) 4095) 0))
+              (fx> (at w 1) 4503599627366400) (not (inr (at w 2) 0 65535)))
+        (ht/drv-finish st (hc/hal-err 1 "ERR_STATE" 0))
         (let ((ew (at w 0)) (bo (at w 1)) (bctl (at w 2)))
           (cond
             ((match ev ((ht/EvFault _) t) (_ nil)) (ht/drv-finish st (hc/hal-err 3 "ERR_DEV_FAULT" 0)))
@@ -1289,7 +1286,8 @@
     (let ((w (ht/drvstate-words (ht/drvstep-state rs))))
       (cond
         ((fx= (len w) 17) (and (fx= (at w 14) (func-bdf f)) (fx= (at w 15) gid) (fx= (at w 16) lgen)))
-        ((and (fx>= (len w) 9) (fx= (at w 7) (PCI-RESET-SBR)) (fx= (len w) (fx+ 9 (fx* 3 (at w 8))))
+        ((and (fx>= (len w) 9) (fx= (at w 7) (PCI-RESET-SBR)) (inr (at w 8) 0 65535)
+              (fx= (len w) (fx+ 9 (fx* 3 (at w 8))))
               (fx= (at w 4) (pcifunc-seg f)) (inr (pcifunc-bus f) (at w 5) (at w 6)))
          (sbr-has-triple-p w 9 (len w) (func-bdf f) gid lgen))
         (t nil))))

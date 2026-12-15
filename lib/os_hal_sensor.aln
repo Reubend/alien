@@ -182,15 +182,15 @@
       (cond ((or (permitpageslot-retired sl) (permitpageslot-in-update sl) (fx< sq 0) (not (fx= (fxand sq 1) 0))) sl)
             ((fx>= sq (AOSCP1-SEQ-MAX)) (make-permitpageslot sq "" t nil))
             (t (make-permitpageslot (fx+ sq 1) (permitpageslot-bytes sl) nil t)))))
-  ;; Finish a single-writer seqlock update, encoding permit p at the new even seq (requires in-update and odd seq >= 1).
+  ;; Finish a single-writer seqlock update, encoding permit p at the new even seq (requires in-update and odd seq in [1, SEQ-MAX)).
   (def sensor-permit-finish-write ((sl PermitPageSlot) (p SensorPermit)) -> (res/Result PermitPageSlot str)
     (let ((sq (permitpageslot-seq sl)))
-      (if (or (permitpageslot-retired sl) (not (permitpageslot-in-update sl)) (fx< sq 1) (not (fx= (fxand sq 1) 1)))
+      (if (or (permitpageslot-retired sl) (not (permitpageslot-in-update sl)) (fx< sq 1)
+              (fx>= sq (AOSCP1-SEQ-MAX)) (not (fx= (fxand sq 1) 1)))
         (res/Err "ERR_STATE")
         (let ((even-seq (fx+ sq 1)))
           (match (sensor-permit-encode (sensorpermit-with-seq p even-seq))
-            ((res/Ok bs) (res/Ok (make-permitpageslot even-seq bs nil nil)))
-            ((res/Err e) (res/Err e)))))))
+            ((res/Ok bs) (res/Ok (make-permitpageslot even-seq bs nil nil))) ((res/Err e) (res/Err e)))))))
   ;; Atomically publish permit p into slot sl under PermitLock (odd -> write -> even).
   (def sensor-permit-publish ((sl PermitPageSlot) (p SensorPermit)) -> (res/Result PermitPageSlot str)
     (let ((sl1 (sensor-permit-begin-write sl)))
@@ -217,12 +217,10 @@
                  ((res/Ok p) (if (fx= (sensorpermit-seq p) sq1) (res/Ok p) (res/Err "ERR_CORRUPT")))
                  ((res/Err e) (res/Err e)))))))
   ;; Retry seqlock reads over a trace of (before . after) snapshots (at most 64 retries, fails closed).
-  (def sensor-permit-read-with-trace ((trace (list (pair PermitPageSlot PermitPageSlot))) (tries i64))
-      -> (res/Result SensorPermit str)
-    (cond ((or (null trace) (fx>= tries (AOSCP1-MAX-RETRIES))) (res/Err "ERR_STALE"))
-          (t (match (sensor-permit-read-once (car (car trace)) (cdr (car trace)))
-               ((res/Ok p) (res/Ok p))
-               ((res/Err _) (sensor-permit-read-with-trace (cdr trace) (fx+ tries 1)))))))
+  (def sensor-permit-read-with-trace ((trace (list (pair PermitPageSlot PermitPageSlot))) (tries i64)) -> (res/Result SensorPermit str)
+    (if (or (null trace) (fx< tries 0) (fx>= tries (AOSCP1-MAX-RETRIES))) (res/Err "ERR_STALE")
+      (match (sensor-permit-read-once (car (car trace)) (cdr (car trace)))
+        ((res/Ok p) (res/Ok p)) ((res/Err _) (sensor-permit-read-with-trace (cdr trace) (fx+ tries 1))))))
 
   ;; 3. Sensor kernel state, Root 27, power commands, PowerLost & lane resync
   ;; Kernel PowerLost notification emitted to dom=16 once per power_epoch change.
@@ -395,9 +393,9 @@
   ;; Dead-man switch: revokes delivery and issues forced off (cause 1) into PWR-STOPPING; keeps led-lit = t.
   (def sensor-channel-died ((st SensorKernelState) (now-us i64)) -> SensorStepRes
     (force-autonomous-off (sensorkernelstate-with-channel-alive st nil) (POWER-OFF-DEADMAN)))
-  ;; Expiry check: on now-ms >= expires_ms, revokes permit (fencing old tickets) and drives PWR-STOPPING (cause 2).
+  ;; Expiry check: on now-ms < 0 or now-ms >= expires_ms, revokes permit (fencing old tickets) and drives PWR-STOPPING (cause 2).
   (def sensor-check-expiry ((st SensorKernelState) (now-ms i64)) -> SensorStepRes
-    (if (fx< now-ms (sensorpermit-expires-ms (sensorkernelstate-permit st)))
+    (if (and (fx>= now-ms 0) (fx< now-ms (sensorpermit-expires-ms (sensorkernelstate-permit st))))
       (make-sensorstepres st t "" nil) (force-autonomous-off st (POWER-OFF-EXPIRED))))
   ;; Evaluate Root 27 at the capture-admission cut, returning a CaptureTicket bound to (power-epoch, permit-gen).
   (def sensor-admit-capture ((st SensorKernelState) (now-ms i64)) -> (res/Result CaptureTicket str)
@@ -417,12 +415,13 @@
       (match (sensor-permit-read-once (sensorkernelstate-permit-slot st) (sensorkernelstate-permit-slot st))
         ((res/Ok p) (if (sensor-check-root27 st p now-ms) (res/Ok t) (res/Err "ERR_REVOKED")))
         ((res/Err _) (res/Err "ERR_REVOKED")))))
-  ;; Tail-recursive O(1)-stack loop behind sensor-lane-retransmit.
+  ;; Tail-recursive O(1)-stack loop behind sensor-lane-retransmit (overflow-safe elapsed check).
   (def- retx-loop ((q (list SensorLaneEnv)) (cum-ack i64) (now-us i64)
                    (due-rev (list SensorLaneEnv)) (keep-rev (list SensorLaneEnv))) -> (pair (list SensorLaneEnv) (list SensorLaneEnv))
     (if (null q) (cons (reverse due-rev) (reverse keep-rev))
-      (let* ((e (car q)) (unacked (fx> (sensorlaneenv-lane-seq e) cum-ack))
-             (due (and unacked (fx>= (fx- now-us (sensorlaneenv-last-tx-us e)) (SENSOR-RETX-US)))))
+      (let* ((e (car q)) (ltx (sensorlaneenv-last-tx-us e)) (unacked (fx> (sensorlaneenv-lane-seq e) cum-ack))
+             (due (and unacked (fx>= now-us ltx)
+                       (if (and (fx< ltx 0) (fx>= now-us (SENSOR-RETX-US))) t (fx>= (fx- now-us ltx) (SENSOR-RETX-US))))))
         (cond (due (let ((e1 (sensorlaneenv-with-last-tx-us e now-us)))
                      (retx-loop (cdr q) cum-ack now-us (cons e1 due-rev) (cons e1 keep-rev))))
               (unacked (retx-loop (cdr q) cum-ack now-us due-rev (cons e keep-rev)))
