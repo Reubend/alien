@@ -16,7 +16,8 @@
           radau-z-start radau-z-err radau-z-factor-re! radau-z-factor-co! radau-z-unpack-piv!
           radau-z-k1-auto! radau-z-k1! radau-z-stage! radau-z-kn!
           radau-z-yn! radau-z-est1! radau-z-est2! radau-z-step-next radau-z-constraints?
-          radau-z-fd-delta radau-z-fd-col! radau-z-finite? radau-z-finite-range? radau-z-finish radau-z-copy! radau-z-add-y!)
+          radau-z-fd-delta radau-z-fd-col! radau-z-fd-lost? radau-z-fd-quots-ok? radau-z-fd-widen-probe
+          radau-z-finite? radau-z-finite-range? radau-z-finish radau-z-copy! radau-z-add-y!)
 
   ;; A cubic collocation interval, stored as endpoint states and two interior stage increments.
   (struct RadauStep (start f64) (end f64) (initial f64-vec) (final f64-vec) (z1 f64-vec) (z2 f64-vec))
@@ -77,19 +78,6 @@
   (defmacro put3 (w i a j b k c)
     `(let* ((a# ,a) (b# ,b) (c# ,c) ((w1# !f64-vec) (f64-vec-set ,w ,i a#)) ((w2# !f64-vec) (f64-vec-set w1# ,j b#)))
        (f64-vec-set w2# ,k c#)))
-
-  ;; Compile-time specialized swap of one real lane (lanes=1) or one complex pair (lanes=2) inside fwd2,
-  ;; keeping PWF writable proofs active across all outer columns without a call barrier.
-  (defmacro swap-inline (ws u q lanes)
-    (if (= lanes 1)
-      `(let ((u# ,u) (q# ,q))
-         (if (fx= u# q#) ,ws
-           (let ((a# (f64-vec-ref ,ws u#)) (b# (f64-vec-ref ,ws q#))) (put2 ,ws u# b# q# a#))))
-      `(let ((u# ,u) (q# ,q))
-         (if (fx= u# q#) ,ws
-           (let ((a# (f64-vec-ref ,ws u#)) (b# (f64-vec-ref ,ws q#))
-                 (c# (f64-vec-ref ,ws (fx+ u# 1))) (d# (f64-vec-ref ,ws (fx+ q# 1))))
-             (put2 (put2 ,ws u# b# q# a#) (fx+ u# 1) d# (fx+ q# 1) c#))))))
 
   ;; Newton workspace layout: W1 [0,n), W2+iW3 [n,3n), real corr/ez [3n,4n), complex corr [4n,6n) (mz [4n,5n),
   ;; err [5n,6n) after convergence), size/err-norm at 6n, finiteness sum at 6n+1, iter count at 6n+2.
@@ -356,7 +344,8 @@
              (pq (fx+ (fx* p n) k)) (br (f64-vec-ref a pq)))
         (if (or (f64= br 0.0) (not (fin? br))) (f64-vec-set a (fx+ nn (fxshl n 1)) 0.0)
           (let* (((a1 !f64-vec) (if (fx= k p) a (swap-rows a (fx* k n) (fx* p n) (fx- n 1))))
-                 (invb (if (fx> n 1) (f64/ 1.0 br) 0.0)) (fok (and (fx> n 1) (fin? invb) (not (f64= invb 0.0))))
+                 (abr (absf br)) (fok (and (fx> n 1) (f64> abr 1.0e-300) (f64< abr 1.0e300)))
+                 (invb (if fok (f64/ 1.0 br) 0.0))
                  ((a2 !f64-vec) (put2 a1 (fx+ nn k) (if fok invb 0.0) (fx+ (fx+ nn n) k) (f64 p)))
                  (k1 (fx+ k 1)) (cnt (fx- n k1)))
             (lu-re-small
@@ -518,14 +507,14 @@
                (sw (f64> (absf a10) (absf a00)))
                (u00 (if sw a10 a00)) (u01 (if sw a11 a01))
                (r10 (if sw a00 a10)) (r11 (if sw a01 a11))
-               (inv0 (f64/ 1.0 u00)))
-          (if (or (f64= u00 0.0) (not (fin? u00)) (not (fin? inv0)) (f64= inv0 0.0))
+               (au0 (absf u00)))
+          (if (not (and (f64> au0 1.0e-300) (f64< au0 1.0e300)))
             (lu-re-small (matrix-re-into j mass h 2 4 ar) 0 2 4 t)
-            (let* ((l10 (f64* r10 inv0)) (u11 (f64- r11 (f64* l10 u01))) (inv1 (f64/ 1.0 u11)))
-              (if (or (f64= u11 0.0) (not (fin? u11)) (not (fin? inv1)) (f64= inv1 0.0)
+            (let* ((inv0 (f64/ 1.0 u00)) (l10 (f64* r10 inv0)) (u11 (f64- r11 (f64* l10 u01))) (au1 (absf u11)))
+              (if (or (not (and (f64> au1 1.0e-300) (f64< au1 1.0e300)))
                       (not (and (fin? u01) (fin? l10))))
                 (lu-re-small (matrix-re-into j mass h 2 4 ar) 0 2 4 t)
-                (put3 (put3 (put3 ar 0 u00 1 u01 2 l10) 3 u11 4 inv0 5 inv1)
+                (put3 (put3 (put3 ar 0 u00 1 u01 2 l10) 3 u11 4 inv0 5 (f64/ 1.0 u11))
                   6 (if sw 1.0 0.0) 7 1.0 8 2.0))))))))
 
   ;; Direct register-only 2x2 complex fill + LU for identity/diagonal mass (zero loops, zero calls).
@@ -1298,19 +1287,22 @@
       (t (rfwd-ws ar piv ws -1 n n nn base 0.0))))
 
   ;; Compact PWF k=1 W write + invs cache into ws[9n+3..10n+3) (computes 1/(atol+rtol*|y|) once per step!).
+  ;; Falls back to exact f64/ update-ref-in and poisons ws[9n+3]=-1.0 if any lane scale sc >= 1e300.
   (def- update-k1-loop! ((ws !f64-vec) (y &f64-vec) (i i64) (n i64) (rtol f64) (atol f64) (sqn f64)
                          (s1 f64) (s2 f64) (s3 f64) (ok f64)) -> !f64-vec
     (if (fx>= i 0)
-      (let* ((i2 (fx+ i i)) (j (fx+ n i2)) (c (fx+ (fxshl n 2) i2))
-             (p (f64-vec-ref ws (fx+ (fx* 3 n) i))) (q (f64-vec-ref ws c)) (r (f64-vec-ref ws (fx+ c 1)))
-             (sc (f64+ atol (f64* (absf (f64-vec-ref y i)) rtol)))
-             (invs (f64/ 1.0 sc))
-             (q1 (f64* (mix 0.09443876248897524 p -0.1412552950209542 q 0.03002919410514742 r) invs))
-             (q2 (f64* (mix 0.2502131229653333 p 0.20412935229379994 q -0.3829421127572619 r) invs))
-             (q3 (f64* (mix 1.0 p 1.0 q 0.0 r) invs)))
-        (update-k1-loop! (f64-vec-set (put3 ws i p j q (fx+ j 1) r) (fx+ (fx+ (fx* 9 n) 3) i) invs)
-          y (fx- i 1) n rtol atol sqn (f64+ s1 (f64* q1 q1)) (f64+ s2 (f64* q2 q2)) (f64+ s3 (f64* q3 q3))
-          (f64+ (f64+ (f64+ ok (f64- p p)) (f64- q q)) (f64- r r))))
+      (let ((sc (f64+ atol (f64* (absf (f64-vec-ref y i)) rtol))))
+        (if (not (f64< sc 1.0e300))
+          (f64-vec-set (update-ref-in ws y (fx- n 1) t rtol atol sqn 0.0 0.0 0.0 0.0) (fx+ (fx* 9 n) 3) -1.0)
+          (let* ((i2 (fx+ i i)) (j (fx+ n i2)) (c (fx+ (fxshl n 2) i2))
+                 (p (f64-vec-ref ws (fx+ (fx* 3 n) i))) (q (f64-vec-ref ws c)) (r (f64-vec-ref ws (fx+ c 1)))
+                 (invs (f64/ 1.0 sc))
+                 (q1 (f64* (mix 0.09443876248897524 p -0.1412552950209542 q 0.03002919410514742 r) invs))
+                 (q2 (f64* (mix 0.2502131229653333 p 0.20412935229379994 q -0.3829421127572619 r) invs))
+                 (q3 (f64* (mix 1.0 p 1.0 q 0.0 r) invs)))
+            (update-k1-loop! (f64-vec-set (put3 ws i p j q (fx+ j 1) r) (fx+ (fx+ (fx* 9 n) 3) i) invs)
+              y (fx- i 1) n rtol atol sqn (f64+ s1 (f64* q1 q1)) (f64+ s2 (f64* q2 q2)) (f64+ s3 (f64* q3 q3))
+              (f64+ (f64+ (f64+ ok (f64- p p)) (f64- q q)) (f64- r r))))))
       (put2 ws (fx* 6 n)
         (cond ((and (rms-direct? s1) (rms-direct? s2) (rms-direct? s3)) (f64/ (f64sqrt (maxf s1 (maxf s2 s3))) sqn))
               ((f64= ok 0.0) (update-ref-rescaled ws y rtol atol n sqn)) (t -1.0))
@@ -1335,12 +1327,14 @@
               ((f64= ok 0.0) (update-ref-rescaled ws y rtol atol n sqn)) (t -1.0))
         (fx+ (fx* 6 n) 1) ok)))
 
-  ;; Dispatches cached-invs PWF loop (tiny L1I footprint, 0 divsd on k>=2!) or subnormal-atol fallback.
+  ;; Dispatches cached-invs PWF loop (tiny L1I footprint, 0 divsd on k>=2!) or extreme-scale fallback.
   (def- update-ref-dispatch! ((ws !f64-vec) (y &f64-vec) (n i64) (k1 bool) (rtol f64) (atol f64) (sqn f64)) -> !f64-vec
     (cond
-      ((not (f64> atol 1.0e-300))
+      ((or (not (f64> atol 1.0e-300)) (not (f64< atol 1.0e300)))
        (update-ref-in ws y (fx- n 1) k1 rtol atol sqn 0.0 0.0 0.0 0.0))
       (k1 (update-k1-loop! ws y (fx- n 1) n rtol atol sqn 0.0 0.0 0.0 0.0))
+      ((f64< (f64-vec-ref ws (fx+ (fx* 9 n) 3)) 0.0)
+       (update-ref-in ws y (fx- n 1) nil rtol atol sqn 0.0 0.0 0.0 0.0))
       (t (update-kn-loop! ws y (fx- n 1) n rtol atol sqn 0.0 0.0 0.0 0.0))))
 
   ;; Rescaled fallback for Newton stage-update RMS norm when direct sum of squares overflows/underflows.
@@ -1419,41 +1413,6 @@
         (err-rhs-ref f foff mass h (if dense (put2 ws (fx+ n4 i) mz (fx+ n5 i) rhs) (f64-vec-set ws (fx+ n5 i) rhs))
           (fx- i 1) n n3 n4 n5 dense))))
 
-  ;; Register-only n=2 identity-mass first pass of Hairer-Wanner embedded error estimator (exact bit-for-bit match to prep-err-ref).
-  (def- est2-step1! ((ar &f64-vec) (piv &i32-vec) (y &f64-vec) (f0 &f64-vec) (yn &f64-vec)
-                     (h f64) (rtol f64) (atol f64) (sqn f64) (ws !f64-vec)) -> !f64-vec
-    (let* ((w0 (f64-vec-ref ws 0)) (w1 (f64-vec-ref ws 1))
-           (w2 (f64-vec-ref ws 2)) (w3 (f64-vec-ref ws 3))
-           (w4 (f64-vec-ref ws 4)) (w5 (f64-vec-ref ws 5))
-           (z10 (mix 0.09443876248897524 w0 -0.1412552950209542 w2 0.03002919410514742 w3))
-           (z20 (mix 0.2502131229653333 w0 0.20412935229379994 w2 -0.3829421127572619 w3))
-           (z30 (mix 1.0 w0 1.0 w2 0.0 w3))
-           (mz0 (mix -10.048809399827414 z10 1.382142733160748 z20 -0.3333333333333333 z30))
-           (z11 (mix 0.09443876248897524 w1 -0.1412552950209542 w4 0.03002919410514742 w5))
-           (z21 (mix 0.2502131229653333 w1 0.20412935229379994 w4 -0.3829421127572619 w5))
-           (z31 (mix 1.0 w1 1.0 w4 0.0 w5))
-           (mz1 (mix -10.048809399827414 z11 1.382142733160748 z21 -0.3333333333333333 z31))
-           (b0 (f64+ (f64* h (f64-vec-ref f0 0)) mz0)) (b1 (f64+ (f64* h (f64-vec-ref f0 1)) mz1))
-           (p0 (i32-vec-ref piv 0))
-           (r0 (if (fx= p0 0) b0 b1)) (r1 (if (fx= p0 0) b1 b0))
-           (r1a (f64- r1 (f64* (f64-vec-ref ar 2) r0)))
-           (ir1 (f64-vec-ref ar 5)) (ir0 (f64-vec-ref ar 4))
-           (x1 (if (f64= ir1 0.0) (f64/ r1a (f64-vec-ref ar 3)) (f64* r1a ir1)))
-           (r0a (f64- r0 (f64* (f64-vec-ref ar 1) x1)))
-           (x0 (if (f64= ir0 0.0) (f64/ r0a (f64-vec-ref ar 0)) (f64* r0a ir0)))
-           (okv (f64= (f64+ (f64- x0 x0) (f64- x1 x1)) 0.0))
-           (s0 (f64+ atol (f64* (maxf (absf (f64-vec-ref y 0)) (absf (f64-vec-ref yn 0))) rtol)))
-           (s1 (f64+ atol (f64* (maxf (absf (f64-vec-ref y 1)) (absf (f64-vec-ref yn 1))) rtol)))
-           (q0 (f64/ x0 s0)) (q1 (f64/ x1 s1))
-           (ss (if okv (f64+ (f64* q0 q0) (f64* q1 q1)) (oc/inf-f64)))
-           ((w1 !f64-vec) (put2 (put2 ws 8 mz0 9 mz1) 10 x0 11 x1)))
-      (cond
-        ((not okv) (put2 w1 12 (oc/inf-f64) 13 0.0))
-        ((rms-direct? ss) (put2 w1 12 (f64/ (f64sqrt ss) sqn) 13 1.0))
-        (t (put2 w1 12 (oc/err-norm (slice-fresh w1 10 (f64-vec-make 2 0.0) 1)
-                         (slice-fresh y 0 (f64-vec-make 2 0.0) 1)
-                         (slice-fresh yn 0 (f64-vec-make 2 0.0) 1) rtol atol) 13 1.0)))))
-
   ;; First pass of Hairer-Wanner embedded error estimator in place (stores norm at ws[6n] and finite flag at ws[6n+1]).
   (def- est-step1! ((mass f64-vec) (ar &f64-vec) (piv &i32-vec) (y &f64-vec) (f0 &f64-vec) (yn &f64-vec)
                     (h f64) (rtol f64) (atol f64) (n i64) (nn i64) (sqn f64) (ws !f64-vec)) -> !f64-vec
@@ -1520,15 +1479,17 @@
         (row-tol-ref j y off invs rtol atol (fx- k 1)
           (f64+ acc (f64* w (f64+ atol (f64* rtol (absf (f64-vec-ref y k))))))))))
 
-  ;; Borrowed-j/y algebraic consistency check matching stiff_core/consistent-row?.
+  ;; Borrowed-j/y algebraic consistency check matching stiff_core/consistent-row? (including 8-epsilon floor).
   (def- consistent-row-ref? ((j &f64-vec) (y &f64-vec) (row i64) (res f64) (rtol f64) (atol f64) (n i64)) -> bool
     (if (f64= res 0.0) t
       (let* ((off (fx* row n)) (scale (row-max-ref j off (fx- n 1) 0.0)))
         (if (or (not (fin? scale)) (f64-le scale 0.0)) nil
-          (let* ((invs (f64/ 1.0 scale))
-                 (err (if (fin? invs) (f64* (absf res) invs) (f64/ (absf res) scale)))
-                 (tol (if (fin? invs) (row-tol-ref j y off invs rtol atol (fx- n 1) 0.0)
-                        (row-tol-slow j y off scale rtol atol (fx- n 1) 0.0))))
+          (let* ((rt (maxf rtol 1.7763568394002505e-15))
+                 (fast (and (f64> scale 1.0e-300) (f64< scale 1.0e300)))
+                 (invs (if fast (f64/ 1.0 scale) 0.0))
+                 (err (if fast (f64* (absf res) invs) (f64/ (absf res) scale)))
+                 (tol (if fast (row-tol-ref j y off invs rt atol (fx- n 1) 0.0)
+                        (row-tol-slow j y off scale rt atol (fx- n 1) 0.0))))
             (and (fin? err) (fin? tol) (f64-le err tol)))))))
 
   ;; Exact division fallback for row-tol when 1/scale overflows on tiny subnormal Jacobians.
@@ -1584,8 +1545,7 @@
       (copy-cd! src soff (f64-vec-set dst (fx+ doff i) (f64-vec-ref src (fx+ soff i))) doff (fx- i 1))))
 
   ;; Public zero-alloc copy of n lanes from src[soff..] into dst[doff..].
-  (def radau-z-copy! ((src &f64-vec) (soff i64) (dst !f64-vec) (doff i64) (n i64)) -> !f64-vec
-    (copy-cd! src soff dst doff (fx- n 1)))
+  (def radau-z-copy! ((src &f64-vec) (soff i64) (dst !f64-vec) (doff i64) (n i64)) -> !f64-vec (copy-cd! src soff dst doff (fx- n 1)))
 
   ;; Count-down dst[i] = y[i] + ws[off+i] for estimator retry without allocation.
   (def- add-y-cd! ((y &f64-vec) (ws &f64-vec) (off i64) (dst !f64-vec) (i i64)) -> !f64-vec
@@ -1593,8 +1553,7 @@
       (add-y-cd! y ws off (f64-vec-set dst i (f64+ (f64-vec-ref y i) (f64-vec-ref ws (fx+ off i)))) (fx- i 1))))
 
   ;; Public zero-alloc estimator retry point dst[0..n) = y + ws[off..off+n).
-  (def radau-z-add-y! ((y &f64-vec) (ws &f64-vec) (off i64) (dst !f64-vec) (n i64)) -> !f64-vec
-    (add-y-cd! y ws off dst (fx- n 1)))
+  (def radau-z-add-y! ((y &f64-vec) (ws &f64-vec) (off i64) (dst !f64-vec) (n i64)) -> !f64-vec (add-y-cd! y ws off dst (fx- n 1)))
 
   ;; Count-down endpoint state out[i] = y[i] + W1[i] + W2[i] into pre-allocated !f64-vec out.
   (def- yn-cd! ((y &f64-vec) (ws &f64-vec) (out !f64-vec) (i i64) (n i64)) -> !f64-vec
@@ -1604,30 +1563,26 @@
         (yn-cd! y ws (f64-vec-set out i x) (fx- i 1) n))))
 
   ;; Public zero-alloc endpoint state writer out[0..n).
-  (def radau-z-yn! ((y &f64-vec) (ws &f64-vec) (out !f64-vec) (n i64)) -> !f64-vec
-    (yn-cd! y ws out (fx- n 1) n))
+  (def radau-z-yn! ((y &f64-vec) (ws &f64-vec) (out !f64-vec) (n i64)) -> !f64-vec (yn-cd! y ws out (fx- n 1) n))
 
   ;; Public real LU factorization into reusable ar.
-  (def radau-z-factor-re! ((j &f64-vec) (mass f64-vec) (z f64) (n i64) (nn i64) (ar !f64-vec)) -> !f64-vec
-    (factor-re! j mass z n nn ar))
+  (def radau-z-factor-re! ((j &f64-vec) (mass f64-vec) (z f64) (n i64) (nn i64) (ar !f64-vec)) -> !f64-vec (factor-re! j mass z n nn ar))
 
   ;; Public complex LU factorization into reusable ac.
-  (def radau-z-factor-co! ((j &f64-vec) (mass f64-vec) (z f64) (n i64) (nn i64) (ac !f64-vec)) -> !f64-vec
-    (factor-co! j mass z n nn ac))
+  (def radau-z-factor-co! ((j &f64-vec) (mass f64-vec) (z f64) (n i64) (nn i64) (ac !f64-vec)) -> !f64-vec (factor-co! j mass z n nn ac))
 
   ;; Public pivot unpacker from ar/ac into reusable piv[0..2n).
-  (def radau-z-unpack-piv! ((ar &f64-vec) (ac &f64-vec) (piv !i32-vec) (n i64) (nn i64)) -> !i32-vec
-    (unpack-piv-both! ar ac piv n nn))
+  (def radau-z-unpack-piv! ((ar &f64-vec) (ac &f64-vec) (piv !i32-vec) (n i64) (nn i64)) -> !i32-vec (unpack-piv-both! ar ac piv n nn))
 
   ;; Public algebraic constraint checker over borrowed f, y, j.
-  (def radau-z-constraints? ((mass f64-vec) (f &f64-vec) (y &f64-vec) (j &f64-vec) (rtol f64) (atol f64) (n i64)) -> bool
-    (constraints-off? mass f y j rtol atol 0 n))
+  (def radau-z-constraints? ((mass f64-vec) (f &f64-vec) (y &f64-vec) (j &f64-vec) (rtol f64) (atol f64) (n i64)) -> bool (constraints-off? mass f y j rtol atol 0 n))
 
   ;; Returns finite-difference perturbed value p matching stiff_core/perturb.
   (def radau-z-fd-delta ((v f64) (atol f64)) -> f64
     (let* ((av (absf v)) (sc (if (f64> av atol) av atol))
-           (d1 (f64* 1.4901161193847656e-8 sc)) (d (if (f64> d1 5.0e-324) d1 5.0e-324)))
-      (if (f64> v 1.0) (f64- v d) (f64+ v d))))
+           (d1 (f64* 1.4901161193847656e-8 sc)) (d (if (f64> d1 5.0e-324) d1 5.0e-324))
+           (a (if (f64> v 1.0) (f64- v d) (f64+ v d))))
+      (if (fin? a) a (f64- v d))))
 
   ;; Count-down FD Jacobian column scatter from ws[foff..foff+n) and baseline f0 into j.
   (def- fd-col-cd! ((ws &f64-vec) (foff i64) (f0 &f64-vec) (d0 f64) (col i64) (i i64) (n i64) (j !f64-vec)) -> !f64-vec
@@ -1638,6 +1593,39 @@
   ;; Public zero-alloc FD column scatter into j.
   (def radau-z-fd-col! ((ws &f64-vec) (foff i64) (f0 &f64-vec) (d0 f64) (col i64) (n i64) (j !f64-vec)) -> !f64-vec
     (fd-col-cd! ws foff f0 d0 col (fx- n 1) n j))
+
+  ;; True when every row changed by at most 4 ulps of its magnitude, indicating a rounding-lost FD probe.
+  (def- fd-lost-cd? ((ws &f64-vec) (foff i64) (f0 &f64-vec) (i i64)) -> bool
+    (or (fx< i 0)
+      (let ((a (f64-vec-ref f0 i)) (b (f64-vec-ref ws (fx+ foff i))))
+        (and (f64-le (absf (f64- b a)) (f64* 8.881784197001252e-16 (maxf (absf a) (absf b))))
+             (fd-lost-cd? ws foff f0 (fx- i 1))))))
+
+  ;; Public check for a rounding-lost FD column probe in ws[foff..foff+n).
+  (def radau-z-fd-lost? ((ws &f64-vec) (foff i64) (f0 &f64-vec) (n i64)) -> bool (fd-lost-cd? ws foff f0 (fx- n 1)))
+
+  ;; True when every difference quotient (ft[i] - f0[i]) / d0 for a widened column probe is finite.
+  (def- fd-quots-cd? ((ft &f64-vec) (f0 &f64-vec) (d0 f64) (i i64)) -> bool
+    (or (fx< i 0)
+      (and (fin? (f64/ (f64- (f64-vec-ref ft i) (f64-vec-ref f0 i)) d0)) (fd-quots-cd? ft f0 d0 (fx- i 1)))))
+
+  ;; Public check that a widened FD probe yields finite quotients on all n rows.
+  (def radau-z-fd-quots-ok? ((ft &f64-vec) (f0 &f64-vec) (d0 f64) (n i64)) -> bool (fd-quots-cd? ft f0 d0 (fx- n 1)))
+
+  ;; Widest allowed FD column probe sqrt(eps) * max(||y||_inf, 1), matching stiff_core/widen-cap.
+  (def- fd-cap-cd ((y &f64-vec) (i i64) (best f64)) -> f64
+    (if (fx< i 0) (f64* 1.4901161193847656e-8 (maxf best 1.0))
+      (fd-cap-cd y (fx- i 1) (maxf best (absf (f64-vec-ref y i))))))
+
+  ;; Returns the widened FD probe p for scale factor m, or v when widening is exhausted.
+  (def radau-z-fd-widen-probe ((y &f64-vec) (n i64) (v f64) (atol f64) (m f64)) -> f64
+    (let* ((av (absf v)) (sc (if (f64> av atol) av atol))
+           (d1 (f64* 1.4901161193847656e-8 sc)) (base (if (f64> d1 5.0e-324) d1 5.0e-324))
+           (cap (fd-cap-cd y (fx- n 1) 0.0)))
+      (if (or (f64> m 3.0e14) (not (f64< (f64* base (f64* m 1.52587890625e-5)) cap))) v
+        (let* ((d (minf cap (f64* base m))) (a (if (f64< v 0.0) (f64- v d) (f64+ v d)))
+               (p (cond ((fin? a) a) ((f64< v 0.0) (f64+ v d)) (t (f64- v d)))))
+          (if (fin? p) p v)))))
 
   ;; Count-down writer of all 3 stage arguments into sy[0..3n), storing finiteness ok sum at sy[3n].
   (def- stage-in-cd! ((y &f64-vec) (ws &f64-vec) (sy !f64-vec) (i i64) (n i64) (n2 i64) (ok f64)) -> !f64-vec
@@ -1751,7 +1739,7 @@
     (s/stiff-run t1 y (i32-vec-ref ct 0) (i32-vec-ref ct 1) (i32-vec-ref ct 2) (i32-vec-ref ct 3)))
 
   ;; Emits the self-tail-recursive zero-alloc step/Newton/FD loop for define-radau-core (keeps macro <= 150 LOC).
-  (defmacro define-radau-loop (fn-lp fn-rhs fn-jac exact? auto?)
+  (defmacro define-radau-loop (fn-lp fn-rhs fn-aux exact? auto?)
     `(def- ,fn-lp ((__c stiff_radau/DirectZCfg) (__t0 f64) (__h f64) (__ph f64) (__pe f64) (__fh f64) (__pr f64)
                    (__ag i64) (__fo bool) (__rj bool) (__k i64) (__ct !i32-vec) (__pv !i32-vec) (__y !f64-vec)
                    (__f0 !f64-vec) (__yn !f64-vec) (__fn !f64-vec) (__sy !f64-vec) (__j !f64-vec) (__ws !f64-vec)
@@ -1767,7 +1755,7 @@
             (let* ((__n2 (fx+ __n __n))
                    ((__s1 !f64-vec) (if (fx= __k 1) __sy (stiff_radau/radau-z-stage! __y __ws __sy __n))))
               (if (and (fx> __k 1) (not (f64= (f64-vec-ref __s1 (fx+ __n __n2)) 0.0)))
-                (stiff_radau/radau-z-err "stiff: invalid RHS output")
+                (stiff_radau/radau-z-err "stiff: unrepresentable stage")
                 (let* (((__w1 !f64-vec)
                         ,(if auto?
                            `(if (fx= __k 1)
@@ -1800,26 +1788,27 @@
                          (i32-vec-set __ct 1 (fx+ (i32-vec-ref __ct 1) 1)) __pv __y __f0 __yn __fn __s1 __j __w1 __ar __ac)))
                     ((not __dn) (,fn-lp __c __t0 __h __ph __pe __fh __sz __ag __fo __rj (fx+ __k 1) __ct __pv __y __f0 __yn __fn __s1 __j __w1 __ar __ac))
                     (t
-                     (let* (((__yn1 !f64-vec) (stiff_radau/radau-z-yn! __y __w1 __yn __n))
-                            ((__fn1 !f64-vec) (,fn-rhs __t1 __yn1 0 __fn 0)))
-                       (cond
-                         ((not (stiff_radau/radau-z-finite? __fn1 __n)) (stiff_radau/radau-z-err "stiff: invalid RHS output"))
-                         ((not (stiff_radau/radau-z-constraints? __m __fn1 __yn1 __j __rt __at __n))
-                          (if (fx> __ag 0)
-                            (,fn-lp __c __t0 __h __ph __pe 0.0 0.0 -1 nil __rj 0 __ct __pv __y __f0 __yn1 __fn1 __s1 __j __w1 __ar __ac)
-                            (,fn-lp __c __t0 (f64* __ah 0.5) __ph __pe 0.0 0.0 __ag nil t 0
-                              (i32-vec-set __ct 1 (fx+ (i32-vec-ref __ct 1) 1)) __pv __y __f0 __yn1 __fn1 __s1 __j __w1 __ar __ac)))
-                         (t
-                          (let* ((__ac0 (i32-vec-ref __ct 0)) (__ret (or __rj (fx= __ac0 0)))
-                                 ((__we1 !f64-vec) (stiff_radau/radau-z-est1! __m __ar __pv __y __f0 __yn1 __z __rt __at __n __nn __sq __w1))
-                                 (__e1 (f64-vec-ref __we1 __n6)) (__okv (f64> (f64-vec-ref __we1 (fx+ __n6 1)) 0.5))
-                                 (__tr2 (and __ret __okv (f64> __e1 1.0)))
-                                 ((__s2 !f64-vec) (if __tr2 (stiff_radau/radau-z-add-y! __y __we1 (fx* 5 __n) __s1 __n) __s1))
-                                 (__d2 (and __tr2 (stiff_radau/radau-z-finite? __s2 __n)))
-                                 ((__we2 !f64-vec) (if __d2 (,fn-rhs __t0 __s2 0 __we1 __f1o) __we1)))
-                            (if (and __d2 (not (stiff_radau/radau-z-finite-range? __we2 __f1o (fx+ __f1o __n))))
-                              (stiff_radau/radau-z-err "stiff: invalid RHS output")
-                              (let* (((__we3 !f64-vec) (if __d2 (stiff_radau/radau-z-est2! __ar __pv __y __yn1 __z __rt __at __n __nn __sq __we2) __we2))
+                     (let (((__yn1 !f64-vec) (stiff_radau/radau-z-yn! __y __w1 __yn __n)))
+                       (if (not (stiff_radau/radau-z-finite? __yn1 __n))
+                         (stiff_radau/radau-z-err "stiff: unrepresentable stage")
+                         (let (((__fn1 !f64-vec) (,fn-rhs __t1 __yn1 0 __fn 0)))
+                           (cond
+                             ((not (stiff_radau/radau-z-finite? __fn1 __n)) (stiff_radau/radau-z-err "stiff: invalid RHS output"))
+                             ((not (stiff_radau/radau-z-constraints? __m __fn1 __yn1 __j __rt __at __n))
+                              (if (fx> __ag 0)
+                                (,fn-lp __c __t0 __h __ph __pe 0.0 0.0 -1 nil __rj 0 __ct __pv __y __f0 __yn1 __fn1 __s1 __j __w1 __ar __ac)
+                                (,fn-lp __c __t0 (f64* __ah 0.5) __ph __pe 0.0 0.0 __ag nil t 0
+                                  (i32-vec-set __ct 1 (fx+ (i32-vec-ref __ct 1) 1)) __pv __y __f0 __yn1 __fn1 __s1 __j __w1 __ar __ac)))
+                             (t
+                              (let* ((__ac0 (i32-vec-ref __ct 0)) (__ret (or __rj (fx= __ac0 0)))
+                                     ((__we1 !f64-vec) (stiff_radau/radau-z-est1! __m __ar __pv __y __f0 __yn1 __z __rt __at __n __nn __sq __w1))
+                                     (__e1 (f64-vec-ref __we1 __n6)) (__okv (f64> (f64-vec-ref __we1 (fx+ __n6 1)) 0.5))
+                                     (__tr2 (and __ret __okv (f64> __e1 1.0)))
+                                     ((__s2 !f64-vec) (if __tr2 (stiff_radau/radau-z-add-y! __y __we1 (fx* 5 __n) __s1 __n) __s1))
+                                     (__d2 (and __tr2 (stiff_radau/radau-z-finite? __s2 __n)))
+                                     ((__we2 !f64-vec) (if __d2 (,fn-rhs __t0 __s2 0 __we1 __f1o) __we1))
+                                     (__d2ok (and __d2 (stiff_radau/radau-z-finite-range? __we2 __f1o (fx+ __f1o __n))))
+                                     ((__we3 !f64-vec) (if __d2ok (stiff_radau/radau-z-est2! __ar __pv __y __yn1 __z __rt __at __n __nn __sq __we2) __we2))
                                      (__er (f64-vec-ref __we3 __n6)))
                                 (if (and (f64= (f64- __er __er) 0.0) (not (f64> __er 1.0)))
                                   (let* (((__ct2 !i32-vec) (i32-vec-set __ct 0 (fx+ __ac0 1)))
@@ -1846,14 +1835,18 @@
                                  ((__w1 !f64-vec) (,fn-rhs __t0 __s1 0 __ws __f1o)))
                             (if (not (stiff_radau/radau-z-finite-range? __w1 __f1o (fx+ __f1o __n))) (stiff_radau/radau-z-err "stiff: invalid RHS output")
                               (let* (((__j1 !f64-vec) (stiff_radau/radau-z-fd-col! __w1 __f1o __f0 __d0 __col __n __j))
+                                     ((__j2 !f64-vec)
+                                      (if (stiff_radau/radau-z-fd-lost? __w1 __f1o __f0 __n)
+                                        (,fn-aux __t0 __y __f0 __col __n __at __v 65536.0
+                                          (stiff_radau/radau-z-copy! __y 0 (f64-vec-make __n 0.0) 0 __n) (f64-vec-make __n 0.0) __j1) __j1))
                                      ((__s2 !f64-vec) (f64-vec-set __s1 __col __v)))
                                 (,fn-lp __c __t0 __h __ph __pe __fh 0.0 __ag nil __rj (fx- __k 1) __ct __pv __y __f0 __yn __fn
-                                  __s2 __j1 __w1 __ar __ac)))))))))))
+                                  __s2 __j2 __w1 __ar __ac)))))))))))
            ((fx>= (fx+ (i32-vec-ref __ct 0) (i32-vec-ref __ct 1)) (stiff_radau/directzcfg-steps __c)) (stiff_radau/radau-z-err "radau: step limit reached"))
            ((stiff_core/underflow? __t0 __t1 __te __h (at __o 3) (i32-vec-ref __ct 0)) (stiff_radau/radau-z-err "radau: step underflow"))
            ((fx< __ag 0)
             ,(if exact?
-               `(let (((__j1 !f64-vec) (,fn-jac __t0 __y __j)))
+               `(let (((__j1 !f64-vec) (,fn-aux __t0 __y __j)))
                   (if (not (and (fx= (f64-vec-len __j1) __nn) (stiff_radau/radau-z-finite? __j1 __nn)))
                     (stiff_radau/radau-z-err "stiff: invalid Jacobian output")
                     (,fn-lp __c __t0 __h __ph __pe 0.0 0.0 0 nil __rj 0 (i32-vec-set __ct 2 (fx+ (i32-vec-ref __ct 2) 1))
@@ -1881,7 +1874,7 @@
   ;; is taken only when every y read indexes through yo and every dst write through do; other bodies use the checked path.
   (defmacro define-radau-core (name exact? rhs-args rhs-body jac-args jac-body)
     (let* ((fn-rhs (sym (cat (str name) "-rhs!"))) (fn-jac (sym (cat (str name) "-jac!")))
-           (fn-lp (sym (cat (str name) "-lp")))
+           (fn-wid (sym (cat (str name) "-wid!"))) (fn-lp (sym (cat (str name) "-lp")))
            (t-v (nth 0 rhs-args)) (y-v (nth 1 rhs-args)) (yo-v (nth 2 rhs-args))
            (d-v (nth 3 rhs-args)) (do-v (nth 4 rhs-args))
            (jt (if exact? (nth 0 jac-args) '_jt)) (jy (if exact? (nth 1 jac-args) '_jy))
@@ -1890,15 +1883,16 @@
                      (or (eq h 'f64+) (eq h 'f64-) (eq h 'f64*) (eq h 'f64/) (eq h 'f64sqrt)
                          (eq h 'f64-vec-set) (eq h 'fx+) (eq h 'fx-) (eq h 'fx*) (eq h 'f64<) (eq h 'f64>)
                          (eq h 'f64=) (eq h 'if) (eq h 'and) (eq h 'or) (eq h 'not))))
-           (walk-l (lambda (ws wl wb xs yv tv dv at)
-                     (if (null xs) t (and (ws ws wl wb (car xs) yv tv dv at) (wl ws wl wb (cdr xs) yv tv dv at)))))
-           (walk-b (lambda (ws wl wb bs yv tv dv at)
+           (walk-l (lambda (ws wl wb xs yv tv dv yov dov at)
+                     (if (null xs) t (and (ws ws wl wb (car xs) yv tv dv yov dov at) (wl ws wl wb (cdr xs) yv tv dv yov dov at)))))
+           (walk-b (lambda (ws wl wb bs yv tv dv yov dov at)
                      (if (null bs) t
                        (let ((b (car bs)))
                          (and (pairp b) (pairp (cdr b)) (null (cdr (cdr b))) (symbolp (car b))
                               (not (eq (car b) yv)) (not (eq (car b) tv)) (not (eq (car b) dv))
-                              (ws ws wl wb (car (cdr b)) yv tv dv at) (wb ws wl wb (cdr bs) yv tv dv at))))))
-           (walk (lambda (ws wl wb e yv tv dv at)
+                              (not (and yov (eq (car b) yov))) (not (and dov (eq (car b) dov)))
+                              (ws ws wl wb (car (cdr b)) yv tv dv yov dov at) (wb ws wl wb (cdr bs) yv tv dv yov dov at))))))
+           (walk (lambda (ws wl wb e yv tv dv yov dov at)
                    (cond
                      ((null e) t) ((or (f64p e) (numberp e)) t)
                      ((symbolp e) (and (not (eq e yv)) (or at (not (eq e tv))))) ((not (pairp e)) t)
@@ -1906,12 +1900,13 @@
                            (or (f64p (car (cdr e))) (numberp (car (cdr e))))) t)
                      ((eq (car e) 'f64-vec-ref)
                       (and (pairp (cdr e)) (pairp (cdr (cdr e))) (null (cdr (cdr (cdr e))))
-                           (or (eq (car (cdr e)) yv) (ws ws wl wb (car (cdr e)) yv tv dv at))
-                           (ws ws wl wb (car (cdr (cdr e))) yv tv dv at)))
+                           (not (eq (car (cdr e)) dv))
+                           (or (eq (car (cdr e)) yv) (ws ws wl wb (car (cdr e)) yv tv dv yov dov at))
+                           (ws ws wl wb (car (cdr (cdr e))) yv tv dv yov dov at)))
                      ((or (eq (car e) 'let) (eq (car e) 'let*))
                       (and (pairp (cdr e)) (pairp (cdr (cdr e))) (null (cdr (cdr (cdr e))))
-                           (wb ws wl wb (car (cdr e)) yv tv dv at) (ws ws wl wb (car (cdr (cdr e))) yv tv dv at)))
-                     ((pure-h (car e)) (wl ws wl wb (cdr e) yv tv dv at)) (t nil))))
+                           (wb ws wl wb (car (cdr e)) yv tv dv yov dov at) (ws ws wl wb (car (cdr (cdr e))) yv tv dv yov dov at)))
+                     ((pure-h (car e)) (wl ws wl wb (cdr e) yv tv dv yov dov at)) (t nil))))
            (mentions (lambda (m e v) (cond ((eq e v) t) ((pairp e) (or (m m (car e) v) (m m (cdr e) v))) (t nil))))
            (offsets (lambda (o e)
                       (cond ((not (pairp e)) t)
@@ -1920,9 +1915,9 @@
                             ((and (eq (car e) 'f64-vec-set) (pairp (cdr e)) (pairp (cdr (cdr e))))
                              (and (mentions mentions (car (cdr (cdr e))) do-v) (o o (cdr e))))
                             (t (and (o o (car e)) (o o (cdr e)))))))
-           (fast? (and (walk walk walk-l walk-b rhs-body y-v t-v d-v t) (offsets offsets rhs-body)
-                       (or (not exact?) (walk walk walk-l walk-b jac-body jy jt jd t))))
-           (auto? (and fast? (walk walk walk-l walk-b rhs-body y-v t-v d-v nil))))
+           (fast? (and (walk walk walk-l walk-b rhs-body y-v t-v d-v yo-v do-v t) (offsets offsets rhs-body)
+                       (or (not exact?) (walk walk walk-l walk-b jac-body jy jt jd nil nil t))))
+           (auto? (and fast? (walk walk walk-l walk-b rhs-body y-v t-v d-v yo-v do-v nil))))
       (if (not fast?)
         (if exact?
           `(progn
@@ -1939,8 +1934,22 @@
                -> (result/Result stiff_core/StiffRun str) (stiff_radau/stiff-radau-direct ,fn-rhs __t0 __t1 __y0 __m __o __l))))
         `(progn
            (def- ,fn-rhs ((,t-v f64) (,y-v &f64-vec) (,yo-v i64) (,d-v !f64-vec) (,do-v i64)) -> !f64-vec ,rhs-body)
-           ,@(if exact? `((def- ,fn-jac ((,jt f64) (,jy &f64-vec) (,jd !f64-vec)) -> !f64-vec ,jac-body)) nil)
-           (stiff_radau/define-radau-loop ,fn-lp ,fn-rhs ,fn-jac ,exact? ,auto?)
+           ,@(if exact?
+               `((def- ,fn-jac ((,jt f64) (,jy &f64-vec) (,jd !f64-vec)) -> !f64-vec ,jac-body))
+               `((def- ,fn-wid ((__t0 f64) (__y &f64-vec) (__f0 &f64-vec) (__col i64) (__n i64) (__at f64) (__v f64)
+                                (__m f64) (__sy !f64-vec) (__ft !f64-vec) (__j !f64-vec)) -> !f64-vec
+                   (let* ((__p (stiff_radau/radau-z-fd-widen-probe __y __n __v __at __m)) (__d0 (f64- __p __v)))
+                     (if (f64= __d0 0.0) __j
+                       (let* (((__s1 !f64-vec) (f64-vec-set __sy __col __p))
+                              ((__f1 !f64-vec) (,fn-rhs __t0 __s1 0 __ft 0)))
+                         (if (or (not (stiff_radau/radau-z-finite? __f1 __n))
+                                 (not (stiff_radau/radau-z-fd-quots-ok? __f1 __f0 __d0 __n)))
+                           __j
+                           (let (((__j1 !f64-vec) (stiff_radau/radau-z-fd-col! __f1 0 __f0 __d0 __col __n __j)))
+                             (if (stiff_radau/radau-z-fd-lost? __f1 0 __f0 __n)
+                               (,fn-wid __t0 __y __f0 __col __n __at __v (f64* __m 65536.0) (f64-vec-set __s1 __col __v) __f1 __j1)
+                               __j1)))))))))
+           (stiff_radau/define-radau-loop ,fn-lp ,fn-rhs ,(if exact? fn-jac fn-wid) ,exact? ,auto?)
            (def- ,name ((__t0 f64) (__t1 f64) (__y0 f64-vec) (__m f64-vec) (__o stiff_core/StiffOpts) (__l stiff_core/StiffLimits))
              -> (result/Result stiff_core/StiffRun str)
              (let* ((__c (stiff_radau/radau-z-start __t0 __t1 __y0 __m __o __l))

@@ -213,7 +213,7 @@
          (adj (i32-vec-from-list (list 0 0 999999 2 1 999999)))
          (mates (i32-vec-from-list (list 1 0 0 4 3 12345)))
          (w (f64-vec-make 0 0.0))
-         (forged (forged-graph (vec '__struct_graph_comm/analyticsgraph 3 off adj w t nil mates (g/graph-default-limits)))))
+         (forged (forged-graph (vec '__struct_graph_comm/analyticsgraph 3 off adj w t nil (g/graph-default-limits) mates))))
     (and (check (not (g/graph-valid? forged)) "forged negative-bal CSR rejected by graph-valid?")
          (check (r/err-p (g/graph-louvain forged 10 50 nil)) "forged negative-bal CSR rejected by graph-louvain"))))
 
