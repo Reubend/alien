@@ -448,9 +448,9 @@
   '(
     ;; rt_alloc_slow hook: bumping to end address `need` overflowed the young space. While a with-arena frame is open
     ;; outside the sandbox and this thread's nursery is the base of the reservation (heap limit == nursery-end), record
-    ;; the pre-growth nursery-end at TC+73768 (on first growth) and raise nursery-end and the heap limit (doubling the
-    ;; active soft prefix up to nursery-size, then in nursery-size steps), capped at rt_nur_rsv_end. Returns 1 when
-    ;; `need` now fits, else 0 (the caller collects, which shrinks the young space back).
+    ;; the pre-growth nursery-end at TC+73768 (on first growth) and raise nursery-end and the heap limit (reusing any
+    ;; prefaulted hwm prefix, doubling up to 8 MiB then jumping to nursery-size, and stepping by nursery-size), capped
+    ;; at rt_nur_rsv_end. Returns 1 when `need` now fits, else 0 (the caller collects, shrinking young space back).
     (routine "rt_w1s_arena_grow" ((need i64)) -> (i64)
       (attrs noguard)
       (if (or (== (tc-load arena-depth) 0) (== (tc-load sandbox) 2))
@@ -464,22 +464,22 @@
              (re i64 (if (and (> mcap 0) (u> (- re0 ns) mcap)) (+ ns mcap) re0)))
         (if (or (== rb 0) (!= ns rb) (!= (hl-get) ne) (<= step 0) (u<= need ne) (u> need re))
           (ret 0))
-        (let ((tcb i64 (tc-load base))
-              (cur i64 (- ne ns))
-              (nne i64 ne))
+        (let* ((tcb i64 (tc-load base))
+               (hwm i64 (load i64 (i64->ptr (+ tcb 73760)) 0))
+               (cur i64 (- ne ns))
+               (nne i64 ne))
           (if (== (load i64 (i64->ptr (+ tcb 73768)) 0) 0)
             (store i64 (i64->ptr (+ tcb 73768)) 0 ne))
           (if (and (u< cur step) (> cur 0))
-            (let ((tgt i64 cur))
+            (let* ((warm i64 (if (and (u> hwm ne) (u<= hwm re)) (- hwm ns) cur))
+                   (tgt i64 (if (or (u>= cur 8388608) (u> (- need ns) 8388608)) step warm)))
               (while (and (u< tgt step) (u< (+ ns tgt) need))
                 (set! tgt (shl tgt 1)))
-              (if (u> tgt step)
-                (set! tgt step))
+              (if (u> tgt step) (set! tgt step))
               (set! nne (+ ns tgt))))
           (while (u< nne need)
             (set! nne (+ nne step)))
-          (if (u> nne re)
-            (set! nne re))
+          (if (u> nne re) (set! nne re))
           (tc-store nursery-end nne)
           (hl-set nne)
           (if (and (u>= (- nne ne) 4194304)
@@ -489,8 +489,7 @@
                    (== (load i64 (i64->ptr (+ tcb 122888)) 0) 0)
                    (== (load i64 (i64->ptr (+ tcb 123000)) 0) 0)
                    (== (call "rt_w1s_env_flag1" (data "rt_d_w1s_env_noprefault") 18) 0))
-            (let* ((hwm i64 (load i64 (i64->ptr (+ tcb 73760)) 0))
-                   (pf_lo0 i64 (+ need 262144))
+            (let* ((pf_lo0 i64 (+ need 262144))
                    (pf_lo i64 (if (u> hwm pf_lo0) hwm pf_lo0))
                    (pf_hi i64 (if (u< (+ pf_lo 67108864) nne) (+ pf_lo 67108864) nne)))
               (if (and (u> pf_lo0 need) (u< pf_lo pf_hi))
@@ -545,7 +544,9 @@
           (progn
             (store-rel i64 rbp_a 0 0)
             (store-rel i64 rep_a 0 0)
-            (store i64 (i64->ptr (+ (tc-load base) 73768)) 0 0)
+            (let ((tc i64 (tc-load base)))
+              (store i64 (i64->ptr (+ tc 73760)) 0 0)
+              (store i64 (i64->ptr (+ tc 73768)) 0 0))
             (sys-void munmap rb (- re rb)))
           (sys-void munmap ns (- ne ns)))))
     (routine "rt_w1s_arena_do_reset" ((tc i64) (saved_hp i64)) -> ()

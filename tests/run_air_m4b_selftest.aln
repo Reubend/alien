@@ -3416,8 +3416,9 @@ send_wire_file \"done.bin\" 0
            (r (check-arena-grow-fn ctx label cmd-prefix (nth 0 sp) (nth 1 sp) (nth 2 sp))))
       (if (car r) (check-arena-grow-specs ctx label cmd-prefix (cdr specs)) r))))
 
-;; Runs the soft-nursery repeated with-arena evacuation probe on default 32 MiB nursery: growth from the 1 MiB soft
-;; prefix must restore the soft limit on outermost exit so outer allocations still collect (>0 GCs).
+;; Runs the soft-nursery repeated with-arena probes on default 32 MiB nursery: both small soft-crossing evacuations
+;; (grow-soft-evac) and multi-MiB hwm-reusing arenas (>8 MiB direct jump to nursery-size, grow-soft-reuse) must restore
+;; the 1 MiB soft limit on outermost exit so outer allocations still collect (>0 GCs).
 (def- check-arena-grow-soft (ctx label cmd-prefix) !exec
   (let* ((r (run-with-opt-timeout ctx "60" (append cmd-prefix (list "--gc-stats" "--call" "grow-soft-evac"))))
          (out (s/rstrip-nl (at r 1)))
@@ -3428,7 +3429,17 @@ send_wire_file \"done.bin\" 0
                       " gc=" (str gc) "), got '" out "': " (at r 2))))
       ((not (fx> gc 0))
        (cons nil (cat "FAIL: arena growth " label " grow-soft-evac leaked soft nursery limit (0 GCs)")))
-      (t (cons t nil)))))
+      (t
+       (let* ((r2 (run-with-opt-timeout ctx "60" (append cmd-prefix (list "--gc-stats" "--call" "grow-soft-reuse"))))
+              (o2 (s/rstrip-nl (at r2 1)))
+              (g2 (gc-collections-of (at r2 2))))
+         (cond
+           ((or (not (fx= (at r2 0) 0)) (not (equal o2 "33")) (fx< g2 0))
+            (cons nil (cat "FAIL: arena growth " label " grow-soft-reuse expected '33' (rc=" (str (at r2 0))
+                           " gc=" (str g2) "), got '" o2 "': " (at r2 2))))
+           ((not (fx> g2 0))
+            (cons nil (cat "FAIL: arena growth " label " grow-soft-reuse leaked soft nursery after >8 MiB hwm (0 GCs)")))
+           (t (cons t nil))))))))
 
 ;; Runs the GC64K arena-growth probes, the default-heap main, the soft-nursery repeated evac check and the finite-RLIMIT_AS
 ;; fallback (no reservation, so the same scope collects) for one architecture's command prefix.
@@ -3521,6 +3532,12 @@ send_wire_file \"done.bin\" 0
       (soft-evac-loop (fx- k 1) (fx+ acc (car p))))))
 (def grow-soft-evac ()
   (soft-evac-loop 200 0))
+(def- soft-big-loop ((k i64) (acc i64)) -> i64
+  (if (fx<= k 0) acc
+    (let ((v (with-arena (car (mklist 400000 nil)))))
+      (soft-big-loop (fx- k 1) (fx+ acc v)))))
+(def grow-soft-reuse ()
+  (fx+ (soft-big-loop 3 0) (soft-evac-loop 30 0)))
 (def main ()
   (!actors)
   (list (grow-keep) (grow-nested) (grow-exhaust) (grow-escape) (grow-unwind) (grow-pmap)))
