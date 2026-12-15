@@ -104,7 +104,8 @@
 (def- rss-compiles () -> (list str)
   (list "deltablue_o2_x64" "pc_lib_os" "media_os_a64" "stage2_self"))
 
-;; Runtime programs whose GC statistics (ALIEN_GC_STATS) are budgeted as mem.<id>.alloc_bytes and .gc_count.
+;; Runtime programs whose GC statistics (ALIEN_GC_STATS) are budgeted as mem.<id>.alloc_bytes, .gc_count and
+;; .peak_live_bytes (the runtime's peak live heap after collections).
 (def- gc-runs () -> (list str)
   (list "awfy_deltablue" "hot_json" "dom_png" "dom_jpeg"))
 
@@ -347,8 +348,12 @@
 ;; Comparison verdict for one metric: "FAIL", "WARN", "IMPROVED" or "PASS". Wall regressions fail only without perf and
 ;; on a median of n >= 3 samples.
 (def- verdict ((cat-name str) (value i64) (budget i64) (tol-bp i64) (floor-bp i64) (perf-ok bool) (n i64)) -> str
+  (verdict-at cat-name value budget (limit-of budget tol-bp) floor-bp perf-ok n))
+
+;; verdict against an explicit limit (row-limit can widen a tolerance limit for small counts).
+(def- verdict-at ((cat-name str) (value i64) (budget i64) (lim i64) (floor-bp i64) (perf-ok bool) (n i64)) -> str
   (cond
-    ((fx> value (limit-of budget tol-bp))
+    ((fx> value lim)
      (if (and (equal cat-name "wall") (or perf-ok (fx< n 3))) "WARN" "FAIL"))
     ((fx< value (tighten-below budget floor-bp)) "IMPROVED")
     (t "PASS")))
@@ -581,7 +586,8 @@
 ;; Structural errors in a decoded budgets map: every budget a non-negative integer under a known metric prefix,
 ;; every tolerance and floor an integer in 0..5000 basis points, every profile a host string plus a metrics object.
 (def- validate-budgets ((b any)) -> (list str)
-  (let* ((e1 (check-int-map (get b "sizes") "sizes" (all-size-ids) 0 1000000000000000 nil))
+  (let* ((e0 (check-invariant-zero (get b "sizes")))
+         (e1 (check-int-map (get b "sizes") "sizes" (all-size-ids) 0 1000000000000000 e0))
          (e2 (check-int-map (get b "tolerance_bp") "tolerance_bp" (category-names) 0 5000 e1))
          (e3 (check-int-map (get b "ratchet_floor_bp") "ratchet_floor_bp" (category-names) 0 5000 e2))
          (e4 (check-int-map (get b "goals") "goals" (append (all-size-ids) (all-host-ids)) 0 1000000000000000 e3))
@@ -611,6 +617,18 @@
                                            (expect-pairs (list "leaf_cabi") "runtime." ".ps_per_call" t
                                                          (append (rss-ids (rss-compiles) nil)
                                                                  (suffix-ids (gz-outputs) ".gz9" nil)))))))
+
+;; Errors for invariant budgets other than 0 (an invariant allows no violation; a budget cannot make one acceptable).
+(def- check-invariant-zero ((m any)) -> (list str)
+  (if (not (mapp m)) nil (inv-zero-loop (map-keys m) m nil)))
+
+;; Loop of check-invariant-zero.
+(def- inv-zero-loop ((ks (list any)) (m any) (acc (list str))) -> (list str)
+  (cond
+    ((null ks) acc)
+    ((and (s/starts-with (str (car ks)) "invariant.") (not (equal (get m (car ks)) 0)))
+     (inv-zero-loop (cdr ks) m (cons (cat "sizes." (str (car ks)) " must be 0 (invariants allow no violation)") acc)))
+    (t (inv-zero-loop (cdr ks) m acc))))
 
 ;; The budget categories (keys of tolerance_bp and ratchet_floor_bp).
 (def- category-names () -> (list str)
@@ -837,13 +855,28 @@
   (and (not (equal (at b 4) "")) (member-str (at b 4) (get cfg "reuse-ids"))))
 
 ;; Path of the executable for binary key k: the reused compile output or the runtime build output.
+;; argv[0] of the program for binary key k: a fixed relative name inside the work directory, where runtime tasks run.
+;; The runtime processes argv[0] at startup (about 4 instructions per byte), so an absolute path under $TMPDIR or the
+;; checkout would make startup counts follow the caller's directory layout. Tools are reached through a symlink that
+;; make-cfg places in the work directory.
 (def- run-bin ((cfg any) (k str)) -> str
   (if (s/starts-with k "tool:")
-    (cat (get cfg "root") "/build/" (sub k 5 (len k)))
+    (cat "./tool_" (sub k 5 (len k)))
     (let ((b (find-build (runtime-builds) k)))
       (if (reuse-p cfg b)
-        (out-path (get cfg "work") (at b 4) "elf" "x86-64-linux")
-        (cat (get cfg "work") "/rt_" k ".elf")))))
+        (cat "./" (sh/basename (out-path (get cfg "work") (at b 4) "elf" "x86-64-linux")))
+        (cat "./rt_" k ".elf")))))
+
+;; Links every tool used by a selected runtime entry into the work directory as tool_<name> (see run-bin).
+(def- link-tools ((cfg any) (rs (list any))) -> bool (!io !fs-ro !exec !try)
+  (cond
+    ((null rs) t)
+    ((s/starts-with (at (car rs) 2) "tool:")
+     (let* ((name (sub (at (car rs) 2) 5 (len (at (car rs) 2))))
+            (dst (cat (get cfg "work") "/tool_" name)))
+       (progn (if (sh/exists-p dst) nil (sh/exec-cmd (list "ln" "-s" (cat (get cfg "root") "/build/" name) dst) ""))
+              (link-tools cfg (cdr rs)))))
+    (t (link-tools cfg (cdr rs)))))
 
 ;; Wraps a task's argv for CPU cpu (nil = unpinned): taskset, then for measured tasks perf stat when perf works, else a
 ;; /bin/sh shim that writes the command's elapsed nanoseconds to the task's .ns file (the same fork-to-exit window perf
@@ -910,13 +943,15 @@
 (def- c-locale ((env (list any))) -> (list any)
   (append env (list (cons "LC_ALL" "C") (cons "LANG" "C") (cons "LC_NUMERIC" "C"))))
 
-;; Builds one wave's run-parallel specs, pinning the i-th task to the i-th CPU.
+;; Builds one wave's run-parallel specs, pinning the i-th task to the i-th CPU. Runtime tasks run inside the work
+;; directory with a short relative program name (see run-argv0), compiles and builds in the repository root.
 (def- wave-specs ((cfg any) (tasks (list any)) (cpus (list any)) (acc (list any))) -> (list any)
   (if (null tasks)
     (reverse acc)
     (let ((cpu (if (pairp cpus) (car cpus) nil)))
       (wave-specs cfg (cdr tasks) (if (pairp cpus) (cdr cpus) nil)
-                  (cons (vec (at (car tasks) 1) (wrap-argv cfg (car tasks) cpu) (c-locale (at (car tasks) 3)) (get cfg "root") 1800)
+                  (cons (vec (at (car tasks) 1) (wrap-argv cfg (car tasks) cpu) (c-locale (at (car tasks) 3))
+                             (if (s/starts-with (at (car tasks) 1) "r:") (get cfg "work") (get cfg "root")) 1800)
                         acc)))))
 
 ;; Runs tasks longest-first in waves of at most one task per selected CPU; returns map id -> #(id rc out err ms).
@@ -996,11 +1031,13 @@
     (let* ((lines (gc-lines (s/split-lines out) nil))
            (ln (if (fx= (len lines) 1) (car lines) ""))
            (a (gc-field ln "ALLOC_BYTES"))
-           (g (gc-field ln "GC_COLLECTIONS")))
-      (if (or (fx< a 0) (fx< g 0))
+           (g (gc-field ln "GC_COLLECTIONS"))
+           (p (gc-field ln "PEAK_LIVE")))
+      (if (or (fx< a 0) (fx< g 0) (fx< p 0))
         (add-err st (cat "mem." id ": expected exactly one well-formed GC statistics line, found " (str (len lines))))
-        (put st "samples" (add-sample (add-sample (get st "samples") (cat "mem." id ".alloc_bytes") a)
-                                      (cat "mem." id ".gc_count") g))))))
+        (put st "samples" (add-sample (add-sample (add-sample (get st "samples") (cat "mem." id ".alloc_bytes") a)
+                                                  (cat "mem." id ".gc_count") g)
+                                      (cat "mem." id ".peak_live_bytes") p))))))
 
 ;; Lines starting with "GC_COLLECTIONS=" (the runtime's ALIEN_GC_STATS record).
 (def- gc-lines ((ls (list str)) (acc (list str))) -> (list str)
@@ -1207,12 +1244,13 @@
         (let ((segs (phdr-loop b phoff phent phnum 0 nil)))
           (if (segs-valid-p segs (len b)) segs nil))))))
 
-;; True when every program header field fit and every segment's file bytes lie inside the file.
+;; True when every program header field fit, every segment's file bytes lie inside the file, and no PT_LOAD has more
+;; file bytes than memory bytes.
 (def- segs-valid-p ((segs (list any)) (n i64)) -> bool
   (cond
     ((null segs) t)
     ((let ((sg (car segs))) (or (fx< (at sg 2) 0) (fx< (at sg 3) 0) (fx< (at sg 4) 0) (fx< (at sg 5) 0)
-                                (fx> (fx+ (at sg 4) (at sg 2)) n)))
+                                (fx> (fx+ (at sg 4) (at sg 2)) n) (and (fx= (at sg 0) 1) (fx> (at sg 2) (at sg 3)))))
      nil)
     (t (segs-valid-p (cdr segs) n))))
 
@@ -1262,13 +1300,14 @@
 
 ;; Adds the invariant samples (each a violation count whose budget is 0) and the info metrics.
 (def- absorb-invariants ((cfg any) (st any)) -> any (!io !fs-ro !exec !try)
-  (let* ((files (cons (get cfg "compiler") (map-out1 cfg (elf-ids (get cfg "compiles") nil))))
+  (let* ((files (cons (get cfg "compiler") (append (map-out1 cfg (elf-ids (get cfg "compiles") nil)) (rt-elfs cfg (get cfg "builds") nil))))
          (segl (map-segs files))
          (sm (get st "samples"))
          (sm1 (add-sample sm "invariant.elf_wx_segments" (sum-viol segl 1 0)))
          (sm2 (add-sample sm1 "invariant.elf_exec_stack" (sum-viol segl 2 0)))
          (sm3 (add-sample sm2 "invariant.elf_dynamic" (sum-viol segl 3 0)))
-         (sm4 (add-sample sm3 "invariant.elf_unreadable" (count-nil segl 0)))
+         (sm4 (add-sample (add-sample sm3 "invariant.elf_unreadable" (count-nil segl 0))
+                          "info.elf_missing_gnu_stack" (count-no-gnu-stack segl 0)))
          (srcs (src-file-locs (get cfg "root")))
          (sm5 (add-sample sm4 "invariant.src_files_over_cap" (count-over srcs (src-file-cap) 0)))
          (sm6 (add-sample sm5 "info.src.max_file_loc" (max-loc srcs 0)))
@@ -1288,6 +1327,13 @@
     ((equal (at (car cs) 5) "elf") (elf-ids (cdr cs) (cons (at (car cs) 0) acc)))
     (t (elf-ids (cdr cs) acc))))
 
+;; Paths of the unmeasured runtime builds that produce ELF executables (also checked by the hygiene invariants).
+(def- rt-elfs ((cfg any) (bs (list any)) (acc (list str))) -> (list str)
+  (cond
+    ((null bs) (reverse acc))
+    ((equal (at (car bs) 3) "elf") (rt-elfs cfg (cdr bs) (cons (out-path (get cfg "work") (cat "rt_" (at (car bs) 0)) "elf" "x86-64-linux") acc)))
+    (t (rt-elfs cfg (cdr bs) acc))))
+
 ;; Repetition-1 output paths of ids.
 (def- map-out1 ((cfg any) (ids (list str))) -> (list str)
   (if (null ids) nil (cons (out1 cfg (car ids)) (map-out1 cfg (cdr ids)))))
@@ -1299,6 +1345,18 @@
 ;; Sum of seg-violations of kind over every file.
 (def- sum-viol ((segl (list any)) (kind i64) (acc i64)) -> i64
   (if (null segl) acc (sum-viol (cdr segl) kind (fx+ acc (seg-violations (car segl) kind 0)))))
+
+;; Number of readable files without a PT_GNU_STACK header (tracked as info: 64-bit Linux 5.8+ and AArch64 kernels
+;; give such a binary a non-executable stack, but older x86-64 kernels make it executable).
+(def- count-no-gnu-stack ((segl (list any)) (acc i64)) -> i64
+  (cond
+    ((null segl) acc)
+    ((and (pairp (car segl)) (not (has-seg-type (car segl) 1685382481))) (count-no-gnu-stack (cdr segl) (fx+ acc 1)))
+    (t (count-no-gnu-stack (cdr segl) acc))))
+
+;; True when some program header has type ty.
+(def- has-seg-type ((segs (list any)) (ty i64)) -> bool
+  (cond ((null segs) nil) ((fx= (at (car segs) 0) ty) t) (t (has-seg-type (cdr segs) ty))))
 
 ;; Number of files whose program headers could not be read.
 (def- count-nil ((xs (list any)) (acc i64)) -> i64
@@ -1508,6 +1566,7 @@
                                (append (compile-ids (get cfg0 "compiles"))
                                        (if (get cfg0 "stage2") (list "stage2_self") nil)) 1))
          (lk (link-leaf cfg0 st1))
+         (_t (link-tools cfg0 (get cfg0 "runs")))
          (cfg (put cfg0 "leaf-bin" (at lk 0)))
          (res2 (run-waves cfg (run-tasks cfg 1)))
          (st2 (absorb-leaf cfg (absorb-runs cfg (at lk 1) res2 (run-ids (get cfg "runs")) 1) res2 1))
@@ -1539,7 +1598,7 @@
            (a1 (cons (cat base (if (equal (run-mode (car rs)) "plain") ".wall_us" ".median_us")) acc))
            (a2 (if perf (cons (cat base ".insns") a1) a1))
            (a3 (if (member-str id (gc-runs))
-                 (append (list (cat "mem." id ".alloc_bytes") (cat "mem." id ".gc_count")) a2)
+                 (append (list (cat "mem." id ".alloc_bytes") (cat "mem." id ".gc_count") (cat "mem." id ".peak_live_bytes")) a2)
                  a2)))
       (expect-runs (cdr rs) perf a3))))
 
@@ -1643,25 +1702,23 @@
   (let* ((c (metric-cat id))
          (v (median samples))
          (bud0 (budget-of b prof id))
-         (bud (if (and (equal c "invariant") (not (fixnump bud0))) 0 bud0)))
+         (bud (if (equal c "invariant") 0 bud0)))
     (cond
       ((equal c "info") (vec id c v -1 -1 "INFO" 0 (len samples)))
       ((fixnump bud)
-       (vec id c v bud (row-limit id bud (tol-of b c)) (verdict c v bud (row-tol id bud (tol-of b c)) (floor-of b c) perf-ok (len samples))
+       (vec id c v bud (row-limit id bud (tol-of b c)) (verdict-at c v bud (row-limit id bud (tol-of b c)) (floor-of b c) perf-ok (len samples))
            (delta-bp v bud) (len samples)))
       (t (vec id c v -1 -1 "NEW" 0 (len samples))))))
 
-;; Limit of a row: the tolerance limit, except that a GC collection count may always grow by one collection (a small
-;; count such as 9 would otherwise fail on one extra collection caused by a sub-percent allocation change).
+;; Limit of a row: the tolerance limit, except that a GC collection count may always grow by one collection and a peak
+;; live heap by 4 KiB (small counts such as 9 collections or a few hundred live bytes would otherwise fail on one extra
+;; collection or object caused by a sub-percent allocation change).
 (def- row-limit ((id str) (bud i64) (tol i64)) -> i64
   (let ((l (limit-of bud tol)))
-    (if (and (s/ends-with id ".gc_count") (fx< l (fx+ bud 1))) (fx+ bud 1) l)))
-
-;; Tolerance (basis points) that row-limit implies, so verdict and the printed limit agree.
-(def- row-tol ((id str) (bud i64) (tol i64)) -> i64
-  (if (and (s/ends-with id ".gc_count") (fx> bud 0) (fx< (limit-of bud tol) (fx+ bud 1)))
-    (fx/ (fx+ 10000 (fx- bud 1)) bud)
-    tol))
+    (cond
+      ((and (s/ends-with id ".gc_count") (fx< l (fx+ bud 1))) (fx+ bud 1))
+      ((and (s/ends-with id ".peak_live_bytes") (fx< l (fx+ bud 4096))) (fx+ bud 4096))
+      (t l))))
 
 ;; Rows for every sampled metric, sorted by id.
 (def- build-rows ((b any) (prof any) (sm any) (perf-ok bool)) -> (list any)
@@ -1920,6 +1977,7 @@
       (st-check (pairp (validate-budgets (put ok "sizes" (map "size.hello_o1_x64.bytes" 1.5)))) "float budget value rejected")
       (st-check (pairp (validate-budgets (put ok "tolerance_bp" (map "sizes" 500)))) "near-miss category rejected")
       (st-check (pairp (validate-budgets (put ok "sizes" (map "size.hello_o1_x64.byte" 1)))) "near-miss metric id rejected")
+      (st-check (pairp (validate-budgets (put ok "sizes" (map "invariant.elf_dynamic" 1)))) "nonzero invariant budget rejected")
       (st-check (pairp (validate-budgets (put ok "sizes" (map "bogus.bytes" 1)))) "unknown metric id rejected")
       (st-check (pairp (validate-budgets (put ok "ratchet_floor_bp" (map "compile_insns" -500)))) "negative floor rejected")
       (st-check (pairp (validate-budgets (put ok "tolerance_bp" (map "compile_insn" 500)))) "unknown category rejected")
@@ -1974,8 +2032,29 @@
       (st-check (and (fx= (budget-of (at rr 0) nil "invariant.elf_dynamic") 0) (null (budget-of (at rr 0) nil "info.lib.loc")))
         "ratchet records invariants as 0 and never budgets info")
       (st-check (and (equal (metric-cat "mem.x.alloc_bytes") "mem") (equal (metric-cat "startup.eval.insns") "runtime_insns")
-                     (not (host-metric-p "invariant.disasm_bad")) (host-metric-p "mem.x.max_rss_kb"))
-        "v2 metric categories"))))
+                     (not (host-metric-p "invariant.disasm_bad")) (host-metric-p "mem.x.max_rss_kb")
+                     (host-metric-p "size.hello_o1_wasm32.gz9") (not (host-metric-p "size.hello_o1_wasm32.bytes")))
+        "v2 metric categories")
+      (st-check (and (null (elf-segments (st-elf (list (vec 1 5 5000 5000))))) (null (elf-segments (st-elf (list (vec 1 5 72057594037927936 1)))))
+                     (null (elf-segments (st-elf (list (vec 1 5 100 10))))))
+        "segments past the end of the file or with an oversized field are rejected")
+      (st-check (and (equal (exec-range (list (vec 1 5 1000 1000 0 4194304)) 4194496) (vec 192 1000))
+                     (null (exec-range (list (vec 1 6 1000 1000 0 4194304)) 4194496)))
+        "executable range from the entry point")
+      (st-check (and (fx= (row-limit "mem.x.gc_count" 9 500) 10) (fx= (row-limit "mem.x.alloc_bytes" 1000 500) 1050)
+                     (equal (verdict-at "mem" 10 9 (row-limit "mem.x.gc_count" 9 500) 300 t 1) "PASS")
+                     (equal (verdict-at "mem" 11 9 (row-limit "mem.x.gc_count" 9 500) 300 t 1) "FAIL")
+                     (equal (verdict-at "mem" 1 0 (row-limit "mem.x.gc_count" 0 500) 300 t 1) "PASS")
+                     (fx= (row-limit "mem.x.peak_live_bytes" 280 500) 4376))
+        "a GC count may grow by exactly one collection")
+      (st-check (equal (at (make-row (map "schema" "alien-perf-guard/v2") nil "invariant.elf_dynamic" (list 1) t) 5) "FAIL")
+        "an invariant without a budget fails on a violation")
+      (st-check (equal (clean-env-argv (list (cons "A" "1"))) (list "/usr/bin/env" "-i" "LC_ALL=C" "LANG=C" "PATH=/usr/bin:/bin" "A=1"))
+        "runtime tasks get a fixed environment")
+      (st-check (equal (drop-exempt (map "stage2" nil "gzip-bin" "g" "objdump-bin" "o" "rss-helper" "/x")
+                                    (list "compile.stage2_self.insns" "invariant.stage2_fixed_point" "size.a.gz9") nil)
+                       (list "size.a.gz9"))
+        "orphan exemptions without --heavy"))))
 
 ;; Runs every self-test group; returns the failure count.
 (def- self-test () -> i64 !io

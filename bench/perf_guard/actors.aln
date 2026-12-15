@@ -1,7 +1,7 @@
 #!/usr/bin/env alien-run
 ;;; bench/perf_guard/actors.aln -- Fixed actor workloads for the perf guard (tools/scripts/check_perf_guard.aln).
-;;; Built with --acr; the guard runs it with ALIEN_ACR_WORKERS=1, so the green-thread scheduler is deterministic and
-;;; instruction counts are exact. Usage: actors <pingpong|spawn> [outer] [inner]
+;;; Built with --acr; the guard runs it with ALIEN_ACR_WORKERS=1, so the green-thread scheduler is nearly deterministic
+;;; (instruction counts vary about 0.3% run to run). Usage: actors <pingpong|spawn> [outer] [inner]
 ;;; pingpong: two actors bounce a counter `inner` round trips (message send, receive and scheduler wakeups).
 ;;; spawn: `inner` short-lived actors are spawned, each replies once and exits (spawn, mailbox and exit paths).
 ;;; Prints `RESULT <name> median_us=<us> min_us=<us> check=<n> verify=OK|FAIL`, like the other guard drivers.

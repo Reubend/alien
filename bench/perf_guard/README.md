@@ -51,19 +51,19 @@ Every compile runs cold: `--no-macro-cache` plus `NO_CACHE=1`, `ALIEN_NO_MACRO_C
     - AArch64 `mini`, `deltablue` and `pc_lib` at `-O1/-O2/-Os` each, and the media bundle at `-Os`.
     - Wasm32 `hello`, `queens`, `deltablue` and the browser bundle.
   - `size.<id>.text/.data/.bss` for the x86-64 `hello`, `mini` and `deltablue` ELFs.
-  - `size.<id>.gz9` (`gzip -9 -n`) for the Wasm32 outputs. These live in the host profile, because the compressed size follows the gzip build.
+  - `size.<id>.gz9` (`gzip -9 -n`) for the Wasm32 outputs. These live in the host profile (keyed by CPU, not by gzip build), because the compressed size follows the gzip build.
   - `size.alienpic_a64_aot.bytes`: the AlienPic AArch64 object from the mobile AOT path (`examples/touch/emit_arm64.aln`).
 - **Memory** (`mem.*`, per host, `+5%`):
   - `mem.<id>.max_rss_kb`: the compiler's peak resident set, from `ru_maxrss` via [`maxrss.c`](maxrss.c), for `deltablue_o2_x64`, `pc_lib_os`, `media_os_a64` and `stage2_self`.
     - The helper runs inside `perf stat`, so those four compile instruction counts include its roughly 250k instructions.
     - A helper that fails to build is a harness error; a host without a C compiler skips these metrics with a note.
     - Pinned runs vary by about 3%, so the memory ratchet floor is 3%.
-  - `mem.<id>.alloc_bytes` and `.gc_count` for `awfy_deltablue`, `hot_json`, `dom_png` and `dom_jpeg`.
-    - Both come from `ALIEN_GC_STATS=1`, which must print exactly one well-formed statistics line.
-    - A collection count may always grow by one collection, so a small count does not fail on a sub-percent allocation change.
+  - `mem.<id>.alloc_bytes`, `.gc_count` and `.peak_live_bytes` (the runtime's peak live heap after collections) for `awfy_deltablue`, `hot_json`, `dom_png` and `dom_jpeg`.
+    - All three come from `ALIEN_GC_STATS=1`, which must print exactly one well-formed statistics line.
+    - A collection count may always grow by one collection and a peak live heap by 4 KiB, so small values do not fail on a sub-percent allocation change.
   - Runtime programs report GC statistics rather than RSS, because `ru_maxrss` measured 0 KiB for a static Alien program that clearly allocates.
-- **Startup** (`startup.<id>.insns` and `.wall_us`): the `hello -O1` binary end to end, and `alien-eval --eval "(+ 1 2)"` cold.
-  - Every runtime and startup program runs under `env -i` with a fixed environment, outside `perf`.
+- **Startup** (`startup.<id>.insns` and `.wall_us`): the `hello -O1` binary end to end, and `alien-eval --eval "(+ 1 2)"` cold. The make targets rebuild `build/alien-eval` first; a direct script run times whatever is there.
+  - Every runtime and startup program runs under `env -i` with a fixed environment, outside `perf`. It runs inside the work directory under a short relative name (tools through a symlink), because the runtime also processes `argv[0]` (about 4 instructions per byte).
   - This is needed because the Alien runtime scans every environment variable at startup (about 180 instructions each), so small programs would otherwise count the caller's environment.
 - **Runtime** (`runtime.<id>.insns` and `runtime.<id>.median_us`, programs built `-O2` for x86-64):
   - AWFY `Permute`, `Queens`, `Richards`, `DeltaBlue`, `NBody` and `Sieve` (`bench/awfy/aln/`, 5 measured rounds).
@@ -90,11 +90,12 @@ Every compile runs cold: `--no-macro-cache` plus `NO_CACHE=1`, `ALIEN_NO_MACRO_C
   - `disasm_bad`: `(bad)` lines when objdump disassembles the executable segment of the x86-64 `hello` and `mini` outputs, from the entry point, as raw x86-64.
     - `objdump -d` sees nothing in section-less Alien ELFs, which is why the raw form is used.
     - Fewer than 100 decoded instructions is a harness error.
-  - Missing PT_GNU_STACK is allowed, since 64-bit Linux stacks are non-executable by default.
+  - A missing PT_GNU_STACK is not an invariant violation. Linux 5.8+ on x86-64 and AArch64 kernels give such a binary a non-executable stack, but older x86-64 kernels make it executable, so the count is tracked as `info.elf_missing_gnu_stack`. Today's Alien ELFs carry none.
+  - Embedded data inside the executable segment is disassembled too. A data change that happens to decode as `(bad)` needs inspection. If it is data, fix it with a reviewed change to the guard's disassembly range, because invariant budgets must be 0.
   - `src_files_over_cap`: hand-written `src/*.aln` files over 3,000 lines. The three largest files within 50 lines of the cap are printed as `[INFO]`.
   - `browser_web_over_1mib`: the browser Wasm32 bundle at or above 1,048,576 B.
   - `stage2_fixed_point` (`--heavy`): the Stage-2 self-compile output differs from `build/alien-compiler`.
-- **Info** (`info.*`, tracked in the report, never budgeted): `info.src.max_file_loc`, and in `--full` `info.lib.loc` (all `lib/**/*.aln` lines).
+- **Info** (`info.*`, tracked in the report, never budgeted): `info.src.max_file_loc`, `info.elf_missing_gnu_stack`, and in `--full` `info.lib.loc` (all `lib/**/*.aln` lines).
 
 ## Rules
 
@@ -115,10 +116,10 @@ Every compile runs cold: `--no-macro-cache` plus `NO_CACHE=1`, `ALIEN_NO_MACRO_C
   - The guard samples `/proc/stat` for 1 s and takes the least busy cores allowed by the process CPU set (CPU 0's core excluded, at most one CPU per core).
   - The run counts as quiet only when every picked core is at least 90% idle.
 - **Ratchet:**
-  - `--ratchet` lowers a budget only when the measurement beats it by more than the ratchet floor: `1%` for instructions and memory, `10%` for wall time, any drop for sizes.
+  - `--ratchet` lowers a budget only when the measurement beats it by more than the ratchet floor: `1%` for instructions, `3%` for memory, `10%` for wall time, any drop for sizes.
   - It only sets or moves wall budgets on a 3-run median and adds budgets that are missing.
   - It records invariant budgets only as 0, never ratchets info metrics, and never raises a budget.
-  - An invariant without a budget still fails on any violation.
+  - An invariant is always judged against 0, with or without a budget; a nonzero invariant budget is rejected as malformed.
   - It writes as a compare-and-swap under a `flock` on the budgets file's directory, so concurrent ratchets cannot overwrite each other with looser values, and a crashed run never strands a lock.
   - `--ratchet` needs `flock(1)`, `sha256sum` and `cut`, and read access to the budgets file's directory.
 - **Raising a budget** is a hand edit of `budgets.json` in a reviewed commit whose message states the reason and the measured cost. Never widen `tolerance_bp`, delete a metric, or edit a guard workload (`hot.aln`, `domain.aln`, `actors.aln`, `leaf_call.*`) without re-baselining it in the same commit.

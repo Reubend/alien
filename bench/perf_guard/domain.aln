@@ -88,8 +88,8 @@
                    ((r/Err _e) -1)
                    ((r/Ok d) (if (img/image-equal? d im) (fx+ (len data) (img/image-width d)) -1))))))
 
-;; One JPEG iteration: encode at quality 85 and decode; returns encoded length plus a fingerprint of the decoded
-;; pixels when the decoded geometry matches, else -1.
+;; One JPEG iteration: encode at quality 85 and decode; returns the encoded length when the decoded geometry matches,
+;; else -1.
 (def- jpeg-once ((im any)) -> i64
   (match (jenc/jpeg-encode im 85)
     ((r/Err _e) -1)
@@ -97,13 +97,22 @@
                    ((r/Err _e) -1)
                    ((r/Ok d) (if (and (fx= (img/image-width d) (img/image-width im)) (fx= (img/image-height d) (img/image-height im))
                                       (fx= (img/image-channels d) (img/image-channels im)))
-                               (fx+ (len data) (byte-sum (img/image-bytes d) 0 0))
+                               (len data)
                                -1))))))
 
-;; Sum of every byte of v modulo 65521, a content fingerprint of the decoded pixels (the decoder output for a fixed
-;; encoded stream is exact, so any change in decoded pixels changes the check value).
-(def- byte-sum ((v u8-vec) (i i64) (acc i64)) -> i64
-  (if (fx>= i (u8-vec-len v)) acc (byte-sum v (fx+ i 1) (fxmod (fx+ acc (u8-vec-ref v i)) 65521))))
+;; Order-sensitive fingerprint of the decoded pixels of one JPEG round trip (computed once per round, so it barely
+;; adds to the measured work): a polynomial hash over every byte, so wrong, permuted or channel-swapped pixels change
+;; it. Returns -1 when the round trip fails.
+(def- jpeg-fingerprint ((im any)) -> i64
+  (match (jenc/jpeg-encode im 85)
+    ((r/Err _e) -1)
+    ((r/Ok data) (match (jpg/jpeg-decode-image data)
+                   ((r/Err _e) -1)
+                   ((r/Ok d) (poly-hash (img/image-bytes d) 0 7))))))
+
+;; Polynomial hash of every byte of v modulo 2^31 - 1.
+(def- poly-hash ((v u8-vec) (i i64) (acc i64)) -> i64
+  (if (fx>= i (u8-vec-len v)) acc (poly-hash v (fx+ i 1) (fxmod (fx+ (fx* acc 131) (fx+ 1 (u8-vec-ref v i))) 2147483647))))
 
 ;; Runs n iterations of codec f on im, summing check values (a failure poisons the sum).
 (def- codec-loop ((f (fn (any) i64)) (im any) (n i64) (acc i64)) -> i64
@@ -115,7 +124,13 @@
     ((equal wk "fft") (fft-loop (fft-input 0 4096 (f64-vec-make 4096 0.0)) inner 0))
     ((equal wk "html5") (html-loop (html-doc) inner 0))
     ((equal wk "png") (let ((im (test-image 96 96 4))) (if (null im) -1 (codec-loop png-once im inner 0))))
-    ((equal wk "jpeg") (let ((im (test-image 96 96 3))) (if (null im) -1 (codec-loop jpeg-once im inner 0))))
+    ((equal wk "jpeg")
+     (let ((im (test-image 96 96 3)))
+       (if (null im)
+         -1
+         (let ((f (jpeg-fingerprint im))
+               (n (codec-loop jpeg-once im inner 0)))
+           (if (or (fx< f 0) (fx< n 0)) -1 (fx+ n (fxmod f 1000000)))))))
     (t -1)))
 
 ;; Default inner iteration count per workload (each round takes a few milliseconds).
@@ -125,7 +140,7 @@
 ;; Known check value of workload wk at its default inner count (-1 when unknown).
 (def- expected-check ((wk str)) -> i64
   (cond ((equal wk "fft") 218030) ((equal wk "html5") 196200) ((equal wk "png") 30500)
-        ((equal wk "jpeg") 135140) (t -1)))
+        ((equal wk "jpeg") 777687) (t -1)))
 
 ;; Times `outer` rounds, storing microseconds per round; returns the timings and whether every check agreed.
 (def- measure ((wk str) (i i64) (outer i64) (inner i64) (ts i64-vec) (want i64) (ok bool)) -> (values i64-vec bool) !io
