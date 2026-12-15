@@ -492,13 +492,200 @@
       (fxor (get ipra-m callee) (fxor 1 (xa-be-x64-ccw-entry-mask (xa-list-len (cdr args)))))
       -1)))
 
+;; True when `insts[i..n)` uses ONLY strictly audited single-value ops, direct calls outside `mv-m`, and
+;; positive-allowlisted runtime entries in `rt-m` (rejects all closure/HOF/JIT/try/parallel/unwind/MV entries).
+(def- xa-air-ipa-svnm-local-insts-ok-p (insts (i i64) (n i64) mv-m rt-m) -> bool
+  (if (fx>= i n)
+    t
+    (let* ((ins (vec-ref insts i)) (ds (xa-air-inst-dsts ins))
+           (op (str (xa-air-inst-op ins))) (args (xa-air-inst-args ins)))
+      (cond
+        ((and (pairp ds) (pairp (cdr ds))) nil)
+        ((or (equal op "call") (equal op "call.u"))
+         (let ((cnm (if (and (pairp args) (eq (xa-air-v-op-tag (car args)) 'imm-sym))
+                      (str (xa-air-v-op-arg1 (car args))) "")))
+           (if (or (equal cnm "") (has mv-m cnm))
+             nil
+             (xa-air-ipa-svnm-local-insts-ok-p insts (fx+ i 1) n mv-m rt-m))))
+        ((equal op "call.rt")
+         (let ((rtn (if (and (pairp args) (eq (xa-air-v-op-tag (car args)) 'imm-sym))
+                      (str (xa-air-v-op-arg1 (car args))) "")))
+           (if (and (not (equal rtn "")) (or (xa-be-x64-peep-rt-sv-p rtn) (has rt-m rtn)))
+             (xa-air-ipa-svnm-local-insts-ok-p insts (fx+ i 1) n mv-m rt-m)
+             nil)))
+        ;; `l.gc.poll` invokes `rt_gc_entry` -> `rt_gc_run`, which never writes `gs:[224]`.
+        ((or (equal op "h.const") (equal op "h.refine") (string-eq-at op 0 "v.")
+             (let ((info (xa-air-op-info op)))
+               (and (not (null info)) (equal (nth 0 info) "l")
+                    (not (equal op "l.tc.store")) (not (equal op "l.sys")) (not (equal op "l.arena.exit")))))
+         (xa-air-ipa-svnm-local-insts-ok-p insts (fx+ i 1) n mv-m rt-m))
+        (t nil)))))
+
+;; True when every block in `blks[b..nb)` has only single-value returns/calls, no `mv-m` calls/tailcalls, and no `handler`.
+(def- xa-air-ipa-svnm-local-blks-ok-p (blks (b i64) (nb i64) mv-m rt-m) -> bool
+  (if (fx>= b nb)
+    t
+    (let* ((blk (vec-ref blks b)) (ins (xa-air-blk-insts blk))
+           (tm (xa-air-blk-term blk)) (top (if (null tm) "" (str (xa-air-term-op tm))))
+           (targs (if (null tm) nil (xa-air-term-args tm))))
+      (cond
+        ((xa-air-v-has-attr-p (xa-air-blk-attrs blk) "handler") nil)
+        ((or (equal top "tailcall") (equal top "tailcall.u"))
+         (if (and (pairp targs) (eq (xa-air-v-op-tag (car targs)) 'imm-sym)
+                  (not (has mv-m (str (xa-air-v-op-arg1 (car targs)))))
+                  (xa-air-ipa-svnm-local-insts-ok-p ins 0 (vec-len ins) mv-m rt-m))
+           (xa-air-ipa-svnm-local-blks-ok-p blks (fx+ b 1) nb mv-m rt-m)
+           nil))
+        ((or (and (equal top "ret") (fx<= (xa-list-len targs) 1))
+             (equal top "jump") (equal top "br") (equal top "switch")
+             (equal top "trap") (equal top "unreachable"))
+         (if (xa-air-ipa-svnm-local-insts-ok-p ins 0 (vec-len ins) mv-m rt-m)
+           (xa-air-ipa-svnm-local-blks-ok-p blks (fx+ b 1) nb mv-m rt-m)
+           nil))
+        (t nil)))))
+
+;; True when any `".lambda"` prefix of `nm` starting at `pos` appears in `mv-m`.
+(def- xa-air-m4b-in-mvm-dot ((nm str) (pos i64) mv-m) -> bool
+  (let ((p (string-find nm ".lambda" pos)))
+    (cond
+      ((fx< p 0) nil)
+      ((and (fx> p 0) (has mv-m (sub nm 0 p))) t)
+      (t (xa-air-m4b-in-mvm-dot nm (fx+ p 1) mv-m)))))
+
+;; True when any `"_"`-delimited owner prefix of `"__air_lam_<owner>_..."` starting at `pos` appears in `mv-m`.
+(def- xa-air-m4b-in-mvm-airlam ((nm str) (pos i64) mv-m) -> bool
+  (let ((p (string-find nm "_" pos)))
+    (cond
+      ((fx< p 0) nil)
+      ((and (fx> p 10) (has mv-m (sub nm 10 p))) t)
+      (t (xa-air-m4b-in-mvm-airlam nm (fx+ p 1) mv-m)))))
+
+;; True when `nm` or any lifted-lambda owner prefix (`<owner>.lambda*` or `__air_lam_<owner>_*`) appears in `mv-m`.
+(def- xa-air-m4b-in-mvm-p ((nm str) mv-m) -> bool
+  (or (has mv-m nm)
+      (xa-air-m4b-in-mvm-dot nm 0 mv-m)
+      (and (fx> (len nm) 10) (string-eq-at nm 0 "__air_lam_") (xa-air-m4b-in-mvm-airlam nm 10 mv-m))))
+
+;; Tag one AIR-L function with `"sv-clean-x64"` inside a closed-world standalone ELF when outside `mv-m` (which holds
+;; every MV producer, every MV caller, every transitive tail-callee of any MV caller, and every non-clean callee when
+;; closures could be called by an MV caller) and locally proven single-value clean under positive allowlist `rt-m`.
+(def xa-air-ipa-svnm-tag-one-x64 (fn mv-ctx)
+  (let* ((mv-m (car mv-ctx)) (rt-m (cdr mv-ctx))
+         (nm (str (xa-air-fn-name fn))) (at (xa-air-fn-attrs fn)) (blks (xa-air-fn-blocks fn)) (nb (vec-len blks)))
+    (if (and (fx> nb 0) (not (xa-air-m4b-in-mvm-p nm mv-m)) (fx<= (xa-list-len (xa-air-fn-rets fn)) 1)
+             (not (xa-air-v-has-attr-p at "sv-nomv")) (not (xa-air-v-has-attr-p at "sv-clean-x64"))
+             (not (xa-air-v-has-attr-p at "entry")) (not (xa-air-v-has-attr-p at "ffi-export"))
+             (not (xa-air-v-has-attr-p at "no-tc")) (not (xa-air-v-has-attr-p at "raw-mv"))
+             (not (xa-air-v-has-attr-p at "var-results")) (not (xa-air-v-has-attr-p at "isr"))
+             (not (xa-air-v-has-attr-p at "noguard"))
+             (xa-air-ipa-svnm-local-blks-ok-p blks 0 nb mv-m rt-m))
+      (xa-air-mk-fn (xa-air-fn-name fn) (xa-air-fn-params fn) (xa-air-fn-rets fn)
+        (xa-air-fn-effects fn) (xa-air-fn-caps fn) blks
+        (xa-air-fn-valtbl fn) (xa-air-fn-valord fn) (xa-air-fn-blkidx fn)
+        (cons "sv-clean-x64" at))
+      fn)))
+
+;; True when any instruction in `insts[i..n)` invokes `rt_ffi_f64_dot_norm_ptr` or has >1 destinations.
+(def- xa-air-ipa-svnm-insts-mv-p (insts (i i64) (n i64)) -> bool
+  (if (fx>= i n)
+    nil
+    (let* ((ins (vec-ref insts i)) (ds (xa-air-inst-dsts ins)))
+      (if (and (pairp ds) (pairp (cdr ds)))
+        t
+        (let* ((op (str (xa-air-inst-op ins))) (args (xa-air-inst-args ins)))
+          (if (and (equal op "call.rt") (pairp args) (eq (xa-air-v-op-tag (car args)) 'imm-sym)
+                   (equal (str (xa-air-v-op-arg1 (car args))) "rt_ffi_f64_dot_norm_ptr"))
+            t
+            (xa-air-ipa-svnm-insts-mv-p insts (fx+ i 1) n)))))))
+
+;; True when any block of `blks[b..nb)` returns >1 values or executes a multi-value call.
+(def- xa-air-ipa-svnm-blks-mv-p (blks (b i64) (nb i64)) -> bool
+  (if (fx>= b nb)
+    nil
+    (let* ((blk (vec-ref blks b)) (tm (xa-air-blk-term blk))
+           (top (if (null tm) "" (str (xa-air-term-op tm)))))
+      (if (and (equal top "ret") (fx> (xa-list-len (xa-air-term-args tm)) 1))
+        t
+        (let ((ins (xa-air-blk-insts blk)))
+          (if (xa-air-ipa-svnm-insts-mv-p ins 0 (vec-len ins))
+            t
+            (xa-air-ipa-svnm-blks-mv-p blks (fx+ b 1) nb)))))))
+
+;; True when any function in `fns` declares or emits multi-value returns or multi-result calls.
+(def- xa-air-ipa-svnm-any-mv-p (fns) -> bool
+  (if (null fns)
+    nil
+    (let* ((fn (car fns)) (at (xa-air-fn-attrs fn)) (blks (xa-air-fn-blocks fn)))
+      (if (or (fx> (xa-list-len (xa-air-fn-rets fn)) 1)
+              (xa-air-v-has-attr-p at "raw-mv") (xa-air-v-has-attr-p at "var-results")
+              (xa-air-ipa-svnm-blks-mv-p blks 0 (vec-len blks)))
+        t
+        (xa-air-ipa-svnm-any-mv-p (cdr fns))))))
+
+;; Record direct tailcall targets of one non-clean function's blocks into `bad-tc`.
+(def- xa-air-ipa-svnm-dirty-tc-blks (blks (b i64) (nb i64) bad-tc)
+  (if (fx>= b nb)
+    bad-tc
+    (let* ((tm (xa-air-blk-term (vec-ref blks b)))
+           (top (if (null tm) "" (str (xa-air-term-op tm))))
+           (targs (if (null tm) nil (xa-air-term-args tm)))
+           (m1 (if (and (or (equal top "tailcall") (equal top "tailcall.u"))
+                        (pairp targs) (eq (xa-air-v-op-tag (car targs)) 'imm-sym))
+                 (put bad-tc (str (xa-air-v-op-arg1 (car targs))) t)
+                 bad-tc)))
+      (xa-air-ipa-svnm-dirty-tc-blks blks (fx+ b 1) nb m1))))
+
+;; Collect direct tailcall targets of every function in `fns` outside `clean-m`.
+(def- xa-air-ipa-svnm-dirty-tc (fns clean-m bad-tc)
+  (if (null fns)
+    bad-tc
+    (let* ((fn (car fns)) (nm (str (xa-air-fn-name fn))))
+      (xa-air-ipa-svnm-dirty-tc (cdr fns) clean-m
+        (if (has clean-m nm)
+          bad-tc
+          (let ((blks (xa-air-fn-blocks fn)))
+            (xa-air-ipa-svnm-dirty-tc-blks blks 0 (vec-len blks) bad-tc)))))))
+
+;; Attach `"sv-clean-x64"` to eligible callee-clean functions not tailcalled from non-clean callers.
+(def- xa-air-ipa-svnm-tag-clean-loop (fns clean-m bad-tc acc)
+  (if (null fns)
+    (reverse acc)
+    (let* ((fn (car fns)) (nm (str (xa-air-fn-name fn))) (at (xa-air-fn-attrs fn))
+           (ok (and (has clean-m nm) (not (has bad-tc nm))
+                    (not (xa-air-v-has-attr-p at "sv-nomv")) (not (xa-air-v-has-attr-p at "sv-clean-x64"))
+                    (not (xa-air-v-has-attr-p at "entry")) (not (xa-air-v-has-attr-p at "ffi-export"))
+                    (not (xa-air-v-has-attr-p at "no-tc")) (not (xa-air-v-has-attr-p at "raw-mv"))
+                    (not (xa-air-v-has-attr-p at "var-results")) (not (xa-air-v-has-attr-p at "isr"))
+                    (not (xa-air-v-has-attr-p at "noguard")))))
+      (xa-air-ipa-svnm-tag-clean-loop (cdr fns) clean-m bad-tc
+        (cons (if ok
+                (xa-air-mk-fn (xa-air-fn-name fn) (xa-air-fn-params fn) (xa-air-fn-rets fn)
+                  (xa-air-fn-effects fn) (xa-air-fn-caps fn) (xa-air-fn-blocks fn)
+                  (xa-air-fn-valtbl fn) (xa-air-fn-valord fn) (xa-air-fn-blkidx fn)
+                  (cons "sv-clean-x64" at))
+                fn)
+              acc)))))
+
+;; Whole-module `-O1`/`-O2` x86-64 `"sv-clean-x64"` tagger: in single-value modules with zero multi-value returns or
+;; multi-result calls, tags every callee-clean function (not tailcalled from a non-clean caller) so `xa-be-x64` elides
+;; dead 13-byte `mov qword gs:[224], 0` epilogue clears without changing optimizer attributes.
+(def xa-air-ipa-svnm-tag-clean-x64 (fns)
+  (if (or (null fns) (xa-air-ipa-svnm-any-mv-p fns))
+    fns
+    (let ((clean-m (xa-air-ipa-svnm-x64-clean-map fns)))
+      (if (fx= (map-len clean-m) 0)
+        fns
+        (xa-air-ipa-svnm-tag-clean-loop fns clean-m (xa-air-ipa-svnm-dirty-tc fns clean-m (map)) nil)))))
+
 ;; Compile one AIR-L function with optional module-wide single-value, GC, and no-heap-regs facts.
 (def xa-be-x64-compile-fn-with-facts-nhr (air-l-fn fn-lbl-map data-map cmod fast-ra-p check-p target sv-m nogc-fns nhr-ctx)
   (xa-be-x64-compile-fn-with-facts-ipra air-l-fn fn-lbl-map data-map cmod fast-ra-p check-p target sv-m nogc-fns nhr-ctx nil))
 
 ;; As xa-be-x64-compile-fn-with-facts-nhr, also narrowing the clobbers of raw leaf calls to the callee masks in `ipra-m`.
-(def xa-be-x64-compile-fn-with-facts-ipra (air-l-fn fn-lbl-map data-map cmod fast-ra-p check-p target sv-m nogc-fns nhr-ctx ipra-m)
-  (let ((wide-site (xa-be-x64-wide-abi-site air-l-fn)))
+(def xa-be-x64-compile-fn-with-facts-ipra (air-l-fn0 fn-lbl-map data-map cmod fast-ra-p check-p target sv-m nogc-fns nhr-ctx ipra-m)
+  (let* ((mv-m (if (and (not (null fn-lbl-map)) (has fn-lbl-map 'xa-mv-excl-map)) (get fn-lbl-map 'xa-mv-excl-map) nil))
+         (air-l-fn (if (not (null mv-m)) (xa-air-ipa-svnm-tag-one-x64 air-l-fn0 mv-m) air-l-fn0))
+         (wide-site (xa-be-x64-wide-abi-site air-l-fn)))
     (if (null wide-site)
       (xa-be-x64-compile-fn-ra-sv-td-ipra air-l-fn fn-lbl-map data-map cmod fast-ra-p check-p target sv-m nil nogc-fns nhr-ctx ipra-m)
       (xa-air-err (cat "x64 SIMD: 256-bit vector crosses a function boundary as "

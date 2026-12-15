@@ -1317,6 +1317,7 @@
                   (d-sp (xa-air-split-top-defs (nth 1 (cdr sr)) top-fn nil nil))
                   (defs (car d-sp))
                   (top-defs (cdr d-sp))
+                  (fn-lbl-map0 (put fn-lbl-map0 'xa-mv-excl-map (xa-air-m4b-build-mv-excl-map defs top-defs)))
                   (pre-jit-p (xa-air-m4b-pre-jit-p cmod0))
                   (cmodp (xa-par-preintern-loop (xa-cmod-xcmtops cmod0) (xa-par-preintern-defuns (xa-cmod-xcmfunord cmod0) cmod0)))
                   ;; Workers need `funs` only to tag profiler fids; the parent retains the full module.
@@ -2767,7 +2768,8 @@
          (f0 (xa-air-wproof-l-check-pre-ipa mid nil))
          (f1 (xa-air-ipa-len-range-l-mod f0 mod-data))
          (f1b (xa-air-opt-l-inline-ro-loop-fns f1))
-         (f2 (if (and o2-p (xa-air-any-o2-non-size-p f1b)) (xa-air-ipa-svnm-promote-x64 f1b) f1b))
+         (f2a (if (and o2-p (xa-air-any-o2-non-size-p f1b)) (xa-air-ipa-svnm-promote-x64 f1b) f1b))
+         (f2 (xa-air-ipa-svnm-tag-clean-x64 f2a))
          (ro-fns (xa-air-pwf-ro-fns f2 (map)))
          (f2p (if (and o2-p (fx>= (xa-list-len f2) 8))
                 (xa-air-m4b-par-map-ord f2 'lpost ro-fns 16)

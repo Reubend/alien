@@ -163088,7 +163088,11 @@ pH U2 ^ !pH0 xA8w
             (fs (xa-air-v-val-facts vn valtbl))
             (rfs (if (equal rv vn) fs (xa-air-v-val-facts rv valtbl)))
             (k0 (if (xa-air-dp-vec-kind-p fs) (xa-air-dp-len-is-fact fs) nil))
-            (k (if (not (null k0)) k0 (if (xa-air-dp-vec-kind-p rfs) (xa-air-dp-len-is-fact rfs) nil))))
+            (k
+              (cond
+                ((not (null k0)) k0)
+                ((xa-air-dp-vec-kind-p rfs) (xa-air-dp-len-is-fact rfs))
+                (t nil))))
        (cond
          ((not (null k)) (cons 'imm k))
          ((or (xa-air-dp-packed-vec-kind-p fs) (xa-air-dp-packed-vec-kind-p rfs)
@@ -164204,45 +164208,88 @@ pH U2 ^ !pH0 xA8w
               (if (null fxp) (map) (nth 3 fxp)) (if (null fxp) (map) (nth 4 fxp)) (if (null fxp) (map) (nth 5 fxp))
               rel-m nil)))))))
 ;; ---- 5. Callee-Clean x86-64 `"sv-nomv"` Promotion ----
-;; Strict allowlist of runtime entries proven single-value and `gs:[224]`-neutral (either audited `peep-rt-sv-p`
-;; or noreturn fatal traps / pure scalar `rt_w1d_vec_writable`).
-(def- xa-air-ipa-svnm-x64-rt-ok-p (rtn)
-  (or (xa-be-x64-peep-rt-sv-p rtn)
-      (equal rtn "rt_prim_oob") (equal rtn "rt_err_i32_rng") (equal rtn "rt_err_u8_rng")
-      (equal rtn "rt_err_type") (equal rtn "rt_err_pair") (equal rtn "rt_w1d_vec_writable")))
+;; Audited single-value, non-closure runtime entries guaranteed never to write a non-zero `gs:[224]` MV marker.
+;; Excludes all closure/HOF/JIT/try/parallel/unwind/MV entries (`rt_call_clo*`, `rt_apply*`, `rt_b_apply`,
+;; `rt_b_funcall`, `rt_b_xa_*`, `rt_b_map_fold`, `rt_b_pvec_fold`, `rt_b_pmap*`, `rt_b_pfold*`, `rt_ffi_f64_dot_norm_ptr`,
+;; `rt_unwind_return`, `rt_tail_guard`, `rt_w2s_*`, `rt_w2p_*`, `rt_pool_*`, `rt_acr_*`).
+(def- xa-air-ipa-svnm-rt-set (xs m)
+  (if (null xs) m (xa-air-ipa-svnm-rt-set (cdr xs) (put m (car xs) t))))
+
+;; O(1) membership map of audited single-value non-closure runtime entries (built once per module pass).
+(def xa-air-ipa-svnm-x64-rt-map ()
+  (xa-air-ipa-svnm-rt-set
+    '("rt_prim_oob" "rt_prim_oob_val" "rt_err_i32_rng" "rt_err_u8_rng" "rt_err_type" "rt_err_type_val"
+      "rt_err_pair" "rt_err_pair_val" "rt_err_not_num" "rt_err_not_num_val" "rt_err_not_str" "rt_err_not_str_val"
+      "rt_err_not_vec" "rt_err_arity" "rt_err_notfn" "rt_err_i64_val" "rt_err_len_type" "rt_err_str_big"
+      "rt_div_zero" "rt_sb_stack_err" "rt_sb_cap_err" "rt_b_error" "rt_fatal_str" "rt_rem_slot"
+      "rt_alloc" "rt_alloc_slow" "rt_alloc_clo" "rt_cons_slow" "rt_str_alloc" "rt_str_alloc_slow"
+      "rt_vec_slow" "rt_f64_box" "rt_i64_to_val" "rt_val_to_i64" "rt_val_to_raw_i64" "rt_try_unbox_i64"
+      "rt_w1d_vec_writable" "rt_w1d_in_nursery" "rt_arena_enter" "rt_arena_exit"
+      "rt_b_car" "rt_b_cdr" "rt_b_list" "rt_b_length" "rt_b_len" "rt_b_nth" "rt_b_elt" "rt_b_append"
+      "rt_b_member" "rt_b_assoc" "rt_b_vec" "rt_b_vec_len" "rt_b_vec_set" "rt_fbip_vec_set"
+      "rt_b_list_to_vec" "rt_b_put" "rt_b_make_map" "rt_b_map_has" "rt_b_map_del" "rt_b_map_keys"
+      "rt_b_map_len" "rt_fbip_map_put" "rt_b_string_length" "rt_b_string_append" "rt_b_string_join"
+      "rt_b_string_ref" "rt_b_char_code" "rt_b_char_code_at" "rt_b_string_downcase" "rt_b_string_eq_at"
+      "rt_b_string_find" "rt_b_symbol_to_string" "rt_b_string_to_symbol" "rt_b_number_to_string"
+      "rt_b_string_to_number" "rt_b_int" "rt_b_str" "rt_b_sym" "rt_b_f64" "rt_b_format_sexp"
+      "rt_b_format_program" "rt_b_parse_lisp" "rt_b_print" "rt_b_print_str" "rt_b_print_err"
+      "rt_b_print_err_str" "rt_b_write_stdout" "rt_b_read_file" "rt_b_write_file" "rt_b_read_line"
+      "rt_b_bytes_write_file" "rt_b_write_elf_raw" "rt_b_sys_time_ns" "rt_b_sys_wall_seconds"
+      "rt_b_sys_argv" "rt_b_cli_args" "rt_b_sys_stat" "rt_b_sys_exec" "rt_b_add" "rt_b_sub" "rt_b_mul"
+      "rt_b_lt" "rt_b_gt" "rt_b_le" "rt_b_ge" "rt_b_num_eq" "rt_b_numberp" "rt_b_null" "rt_b_not"
+      "rt_b_pairp" "rt_b_symbolp" "rt_b_stringp" "rt_b_functionp" "rt_b_vecp" "rt_b_eq"
+      "rt_b_fx_add" "rt_b_fx_sub" "rt_b_fx_mul" "rt_b_fx_div" "rt_b_fx_mod" "rt_b_fx_lt" "rt_b_fx_gt"
+      "rt_b_fx_le" "rt_b_fx_ge" "rt_b_fx_eq" "rt_b_fxand" "rt_b_fxor" "rt_b_fxxor" "rt_b_fxshl"
+      "rt_b_fxshr" "rt_b_fxmulhi" "rt_b_i64_vec_make" "rt_b_i64_vec_len" "rt_b_i64_vec_ref"
+      "rt_b_i64_vec_set" "rt_fbip_i64_vec_set" "rt_b_i32_vec_make" "rt_b_i32_vec_len" "rt_b_i32_vec_ref"
+      "rt_b_i32_vec_set" "rt_fbip_i32_vec_set" "rt_b_u8_vec_make" "rt_b_u8_vec_len" "rt_b_u8_vec_ref"
+      "rt_b_u8_vec_set" "rt_fbip_u8_vec_set" "rt_b_u8_vec_copy" "rt_fbip_u8_vec_copy"
+      "rt_b_f64_vec_make" "rt_b_f64_vec_len" "rt_b_f64_vec_ref" "rt_b_f64_vec_set" "rt_fbip_f64_vec_set"
+      "rt_b_f32_vec_make" "rt_b_f32_vec_len" "rt_b_f32_vec_ref" "rt_b_f32_vec_set" "rt_fbip_f32_vec_set"
+      "rt_b_strbuf_make" "rt_b_strbuf_push" "rt_b_strbuf_push_byte" "rt_b_strbuf_finish"
+      "rt_fbip_strbuf_push" "rt_fbip_strbuf_push_byte" "rt_b_bytes_len" "rt_b_bytes_byte"
+      "rt_b_bytes_concat" "rt_b_bytes_u32" "rt_b_bytes_u64" "rt_b_bytes_from_str" "rt_b_bytes_to_str"
+      "rt_b_bytes_sub" "rt_b_pvec_make" "rt_b_pvec_len" "rt_b_pvec_get" "rt_b_pvec_set" "rt_b_pvec_push"
+      "rt_b_slice_len" "rt_b_slice_ref" "rt_b_slice_to_string")
+    (map)))
+
+;; Strict O(1) allowlist check for runtime entries proven single-value and `gs:[224]`-neutral.
+(def- xa-air-ipa-svnm-x64-rt-ok-p (rtn rt-m)
+  (or (xa-be-x64-peep-rt-sv-p rtn) (has rt-m rtn)))
 ;; Record callee `tgt` and, for a W13-C worker symbol, its checked fallback partner in `deps`.
 (def- xa-air-ipa-svnm-add-dep (tgt deps)
   (let ((pt (xa-air-wproof-partner tgt)))
     (if (null pt) (cons tgt deps) (cons pt (cons tgt deps)))))
 ;; Strict positive allowlist for instructions guaranteed never to dirty `gs:[224]`:
 ;; non-TLS/non-syscall `l.*`, SIMD `v.*`, `h.const`, `h.refine`, direct `call`/`call.u`, and audited `call.rt`.
-(def- xa-air-ipa-svnm-x64-insts (insts (i i64) (n i64) deps)
+(def- xa-air-ipa-svnm-x64-insts (insts (i i64) (n i64) rt-m deps)
   (if (or (eq deps 'bad) (fx>= i n)) deps
     (let* ((ins (vec-ref insts i)) (op (str (xa-air-inst-op ins))) (args (xa-air-inst-args ins)))
       (cond
         ((or (equal op "call") (equal op "call.u"))
          (if (and (pairp args) (eq (xa-air-v-op-tag (car args)) 'imm-sym))
-           (xa-air-ipa-svnm-x64-insts insts (fx+ i 1) n
+           (xa-air-ipa-svnm-x64-insts insts (fx+ i 1) n rt-m
              (xa-air-ipa-svnm-add-dep (str (xa-air-v-op-arg1 (car args))) deps))
            'bad))
         ((equal op "call.rt")
          (let ((rtn (if (and (pairp args) (eq (xa-air-v-op-tag (car args)) 'imm-sym))
                       (str (xa-air-v-op-arg1 (car args))) nil)))
-           (if (and (not (null rtn)) (xa-air-ipa-svnm-x64-rt-ok-p rtn))
-             (xa-air-ipa-svnm-x64-insts insts (fx+ i 1) n deps)
+           (if (and (not (null rtn)) (xa-air-ipa-svnm-x64-rt-ok-p rtn rt-m))
+             (xa-air-ipa-svnm-x64-insts insts (fx+ i 1) n rt-m deps)
              'bad)))
+        ;; `l.gc.poll` invokes `rt_gc_entry` -> `rt_gc_run`, which never writes `gs:[224]` (mv-marker).
         ((or (equal op "h.const") (equal op "h.refine") (string-eq-at op 0 "v.")
              (let ((info (xa-air-op-info op)))
                (and (not (null info)) (equal (nth 0 info) "l")
-                    (not (equal op "l.tc.store")) (not (equal op "l.sys")) (not (equal op "l.gc.poll")))))
-         (xa-air-ipa-svnm-x64-insts insts (fx+ i 1) n deps))
+                    (not (equal op "l.tc.store")) (not (equal op "l.sys")) (not (equal op "l.arena.exit")))))
+         (xa-air-ipa-svnm-x64-insts insts (fx+ i 1) n rt-m deps))
         (t 'bad)))))
 ;; Strict positive allowlist for blocks/terminators guaranteed never to dirty `gs:[224]`.
-(def- xa-air-ipa-svnm-x64-blks (blks (b i64) (nb i64) raw-mv-p deps)
+(def- xa-air-ipa-svnm-x64-blks (blks (b i64) (nb i64) raw-mv-p rt-m deps)
   (if (or (eq deps 'bad) (fx>= b nb)) deps
     (let* ((blk (vec-ref blks b)) (insts (xa-air-blk-insts blk))
            (d1 (if (xa-air-v-has-attr-p (xa-air-blk-attrs blk) "handler")
-                 'bad (xa-air-ipa-svnm-x64-insts insts 0 (vec-len insts) deps)))
+                 'bad (xa-air-ipa-svnm-x64-insts insts 0 (vec-len insts) rt-m deps)))
            (tm (xa-air-blk-term blk)) (top (if (null tm) "" (str (xa-air-term-op tm))))
            (targs (if (null tm) nil (xa-air-term-args tm)))
            (d2 (cond
@@ -164254,19 +164301,19 @@ pH U2 ^ !pH0 xA8w
                  ((or (equal top "jump") (equal top "br") (equal top "switch")
                       (equal top "trap") (equal top "unreachable")) d1)
                  (t 'bad))))
-      (xa-air-ipa-svnm-x64-blks blks (fx+ b 1) nb raw-mv-p d2))))
+      (xa-air-ipa-svnm-x64-blks blks (fx+ b 1) nb raw-mv-p rt-m d2))))
 ;; Seed `(clean-m deps-al)` for all non-empty single-value (or `raw-mv` `<= 4` ret) functions whose direct body cannot dirty `gs:[224]`.
-(def- xa-air-ipa-svnm-x64-seed (fns clean-m deps-al)
+(def- xa-air-ipa-svnm-x64-seed (fns rt-m clean-m deps-al)
   (if (null fns) (cons clean-m deps-al)
     (let* ((fn (car fns)) (nm (str (xa-air-fn-name fn))) (attrs (xa-air-fn-attrs fn))
            (blks (xa-air-fn-blocks fn)) (nb (vec-len blks))
            (raw-mv-p (xa-air-v-has-attr-p attrs "raw-mv"))
            (sv-p (and (fx> nb 0) (not (xa-air-v-has-attr-p attrs "var-results"))
                       (if raw-mv-p (fx<= (xa-list-len (xa-air-fn-rets fn)) 4) (fx<= (xa-list-len (xa-air-fn-rets fn)) 1))))
-           (ds (if sv-p (xa-air-ipa-svnm-x64-blks blks 0 nb raw-mv-p nil) 'bad)))
+           (ds (if sv-p (xa-air-ipa-svnm-x64-blks blks 0 nb raw-mv-p rt-m nil) 'bad)))
       (if (eq ds 'bad)
-        (xa-air-ipa-svnm-x64-seed (cdr fns) clean-m deps-al)
-        (xa-air-ipa-svnm-x64-seed (cdr fns) (put clean-m nm t)
+        (xa-air-ipa-svnm-x64-seed (cdr fns) rt-m clean-m deps-al)
+        (xa-air-ipa-svnm-x64-seed (cdr fns) rt-m (put clean-m nm t)
           (if (null ds) deps-al (cons (cons nm ds) deps-al)))))))
 ;; GFP prune of callee-clean functions that cannot leave a non-zero `gs:[224]` MV marker.
 (def- xa-air-ipa-svnm-x64-prune (al clean-m keep chg)
@@ -164279,9 +164326,7 @@ pH U2 ^ !pH0 xA8w
 ;; Promote `"sv-nomv-a64"` functions into x86-64 `"sv-nomv"` `ok-m` when every transitive callee is single-value
 ;; clean (so the function can never leave a non-zero `gs:[224]` marker and has zero MV callers).
 (def xa-air-ipa-svnm-x64-clean (fns a64-m ok-m)
-  (let* ((sd (xa-air-ipa-svnm-x64-seed fns (map) nil))
-         (clean-m (xa-air-ipa-svnm-x64-prune (cdr sd) (car sd) nil nil)))
-    (xa-air-ipa-svnm-x64-merge (map-keys a64-m) clean-m ok-m)))
+  (xa-air-ipa-svnm-x64-merge (map-keys a64-m) (xa-air-ipa-svnm-x64-clean-map fns) ok-m))
 ;; Add every key of `a64-m` present in `clean-m` into `ok-m`.
 (def- xa-air-ipa-svnm-x64-merge (ks clean-m ok-m)
   (if (null ks) ok-m
@@ -164293,12 +164338,15 @@ pH U2 ^ !pH0 xA8w
     ((null attrs) (cons "sv-nomv" (reverse acc)))
     ((equal (car attrs) "sv-nomv-a64") (xa-air-ipa-svnm-upgrade-attrs (cdr attrs) acc))
     (t (xa-air-ipa-svnm-upgrade-attrs (cdr attrs) (cons (car attrs) acc)))))
+;; Compute the greatest-fixpoint map of functions whose transitive call graph never writes a non-zero `gs:[224]`.
+(def xa-air-ipa-svnm-x64-clean-map (fns)
+  (let ((sd (xa-air-ipa-svnm-x64-seed fns (xa-air-ipa-svnm-x64-rt-map) (map) nil)))
+    (xa-air-ipa-svnm-x64-prune (cdr sd) (car sd) nil nil)))
+
 ;; Post-PTW pass upgrading `"sv-nomv-a64"` functions (incl. freshly expanded `nogc` `__pwf` twins) to `"sv-nomv"`
 ;; once their transitive call graph is proven single-value clean.
 (def xa-air-ipa-svnm-promote-x64 (fns)
-  (let* ((sd (xa-air-ipa-svnm-x64-seed fns (map) nil))
-         (clean-m (xa-air-ipa-svnm-x64-prune (cdr sd) (car sd) nil nil)))
-    (xa-air-ipa-svnm-promote-loop fns clean-m nil)))
+  (xa-air-ipa-svnm-promote-loop fns (xa-air-ipa-svnm-x64-clean-map fns) nil))
 ;; Upgrade each `"sv-nomv-a64"` function proven single-value clean in `clean-m` to `"sv-nomv"`.
 (def- xa-air-ipa-svnm-promote-loop (fns clean-m acc)
   (if (null fns) (reverse acc)
@@ -232037,13 +232085,200 @@ pH U2 ^ !pH0 xA8w
       (fxor (get ipra-m callee) (fxor 1 (xa-be-x64-ccw-entry-mask (xa-list-len (cdr args)))))
       -1)))
 
+;; True when `insts[i..n)` uses ONLY strictly audited single-value ops, direct calls outside `mv-m`, and
+;; positive-allowlisted runtime entries in `rt-m` (rejects all closure/HOF/JIT/try/parallel/unwind/MV entries).
+(def- xa-air-ipa-svnm-local-insts-ok-p (insts (i i64) (n i64) mv-m rt-m) -> bool
+  (if (fx>= i n)
+    t
+    (let* ((ins (vec-ref insts i)) (ds (xa-air-inst-dsts ins))
+           (op (str (xa-air-inst-op ins))) (args (xa-air-inst-args ins)))
+      (cond
+        ((and (pairp ds) (pairp (cdr ds))) nil)
+        ((or (equal op "call") (equal op "call.u"))
+         (let ((cnm (if (and (pairp args) (eq (xa-air-v-op-tag (car args)) 'imm-sym))
+                      (str (xa-air-v-op-arg1 (car args))) "")))
+           (if (or (equal cnm "") (has mv-m cnm))
+             nil
+             (xa-air-ipa-svnm-local-insts-ok-p insts (fx+ i 1) n mv-m rt-m))))
+        ((equal op "call.rt")
+         (let ((rtn (if (and (pairp args) (eq (xa-air-v-op-tag (car args)) 'imm-sym))
+                      (str (xa-air-v-op-arg1 (car args))) "")))
+           (if (and (not (equal rtn "")) (or (xa-be-x64-peep-rt-sv-p rtn) (has rt-m rtn)))
+             (xa-air-ipa-svnm-local-insts-ok-p insts (fx+ i 1) n mv-m rt-m)
+             nil)))
+        ;; `l.gc.poll` invokes `rt_gc_entry` -> `rt_gc_run`, which never writes `gs:[224]`.
+        ((or (equal op "h.const") (equal op "h.refine") (string-eq-at op 0 "v.")
+             (let ((info (xa-air-op-info op)))
+               (and (not (null info)) (equal (nth 0 info) "l")
+                    (not (equal op "l.tc.store")) (not (equal op "l.sys")) (not (equal op "l.arena.exit")))))
+         (xa-air-ipa-svnm-local-insts-ok-p insts (fx+ i 1) n mv-m rt-m))
+        (t nil)))))
+
+;; True when every block in `blks[b..nb)` has only single-value returns/calls, no `mv-m` calls/tailcalls, and no `handler`.
+(def- xa-air-ipa-svnm-local-blks-ok-p (blks (b i64) (nb i64) mv-m rt-m) -> bool
+  (if (fx>= b nb)
+    t
+    (let* ((blk (vec-ref blks b)) (ins (xa-air-blk-insts blk))
+           (tm (xa-air-blk-term blk)) (top (if (null tm) "" (str (xa-air-term-op tm))))
+           (targs (if (null tm) nil (xa-air-term-args tm))))
+      (cond
+        ((xa-air-v-has-attr-p (xa-air-blk-attrs blk) "handler") nil)
+        ((or (equal top "tailcall") (equal top "tailcall.u"))
+         (if (and (pairp targs) (eq (xa-air-v-op-tag (car targs)) 'imm-sym)
+                  (not (has mv-m (str (xa-air-v-op-arg1 (car targs)))))
+                  (xa-air-ipa-svnm-local-insts-ok-p ins 0 (vec-len ins) mv-m rt-m))
+           (xa-air-ipa-svnm-local-blks-ok-p blks (fx+ b 1) nb mv-m rt-m)
+           nil))
+        ((or (and (equal top "ret") (fx<= (xa-list-len targs) 1))
+             (equal top "jump") (equal top "br") (equal top "switch")
+             (equal top "trap") (equal top "unreachable"))
+         (if (xa-air-ipa-svnm-local-insts-ok-p ins 0 (vec-len ins) mv-m rt-m)
+           (xa-air-ipa-svnm-local-blks-ok-p blks (fx+ b 1) nb mv-m rt-m)
+           nil))
+        (t nil)))))
+
+;; True when any `".lambda"` prefix of `nm` starting at `pos` appears in `mv-m`.
+(def- xa-air-m4b-in-mvm-dot ((nm str) (pos i64) mv-m) -> bool
+  (let ((p (string-find nm ".lambda" pos)))
+    (cond
+      ((fx< p 0) nil)
+      ((and (fx> p 0) (has mv-m (sub nm 0 p))) t)
+      (t (xa-air-m4b-in-mvm-dot nm (fx+ p 1) mv-m)))))
+
+;; True when any `"_"`-delimited owner prefix of `"__air_lam_<owner>_..."` starting at `pos` appears in `mv-m`.
+(def- xa-air-m4b-in-mvm-airlam ((nm str) (pos i64) mv-m) -> bool
+  (let ((p (string-find nm "_" pos)))
+    (cond
+      ((fx< p 0) nil)
+      ((and (fx> p 10) (has mv-m (sub nm 10 p))) t)
+      (t (xa-air-m4b-in-mvm-airlam nm (fx+ p 1) mv-m)))))
+
+;; True when `nm` or any lifted-lambda owner prefix (`<owner>.lambda*` or `__air_lam_<owner>_*`) appears in `mv-m`.
+(def- xa-air-m4b-in-mvm-p ((nm str) mv-m) -> bool
+  (or (has mv-m nm)
+      (xa-air-m4b-in-mvm-dot nm 0 mv-m)
+      (and (fx> (len nm) 10) (string-eq-at nm 0 "__air_lam_") (xa-air-m4b-in-mvm-airlam nm 10 mv-m))))
+
+;; Tag one AIR-L function with `"sv-clean-x64"` inside a closed-world standalone ELF when outside `mv-m` (which holds
+;; every MV producer, every MV caller, every transitive tail-callee of any MV caller, and every non-clean callee when
+;; closures could be called by an MV caller) and locally proven single-value clean under positive allowlist `rt-m`.
+(def xa-air-ipa-svnm-tag-one-x64 (fn mv-ctx)
+  (let* ((mv-m (car mv-ctx)) (rt-m (cdr mv-ctx))
+         (nm (str (xa-air-fn-name fn))) (at (xa-air-fn-attrs fn)) (blks (xa-air-fn-blocks fn)) (nb (vec-len blks)))
+    (if (and (fx> nb 0) (not (xa-air-m4b-in-mvm-p nm mv-m)) (fx<= (xa-list-len (xa-air-fn-rets fn)) 1)
+             (not (xa-air-v-has-attr-p at "sv-nomv")) (not (xa-air-v-has-attr-p at "sv-clean-x64"))
+             (not (xa-air-v-has-attr-p at "entry")) (not (xa-air-v-has-attr-p at "ffi-export"))
+             (not (xa-air-v-has-attr-p at "no-tc")) (not (xa-air-v-has-attr-p at "raw-mv"))
+             (not (xa-air-v-has-attr-p at "var-results")) (not (xa-air-v-has-attr-p at "isr"))
+             (not (xa-air-v-has-attr-p at "noguard"))
+             (xa-air-ipa-svnm-local-blks-ok-p blks 0 nb mv-m rt-m))
+      (xa-air-mk-fn (xa-air-fn-name fn) (xa-air-fn-params fn) (xa-air-fn-rets fn)
+        (xa-air-fn-effects fn) (xa-air-fn-caps fn) blks
+        (xa-air-fn-valtbl fn) (xa-air-fn-valord fn) (xa-air-fn-blkidx fn)
+        (cons "sv-clean-x64" at))
+      fn)))
+
+;; True when any instruction in `insts[i..n)` invokes `rt_ffi_f64_dot_norm_ptr` or has >1 destinations.
+(def- xa-air-ipa-svnm-insts-mv-p (insts (i i64) (n i64)) -> bool
+  (if (fx>= i n)
+    nil
+    (let* ((ins (vec-ref insts i)) (ds (xa-air-inst-dsts ins)))
+      (if (and (pairp ds) (pairp (cdr ds)))
+        t
+        (let* ((op (str (xa-air-inst-op ins))) (args (xa-air-inst-args ins)))
+          (if (and (equal op "call.rt") (pairp args) (eq (xa-air-v-op-tag (car args)) 'imm-sym)
+                   (equal (str (xa-air-v-op-arg1 (car args))) "rt_ffi_f64_dot_norm_ptr"))
+            t
+            (xa-air-ipa-svnm-insts-mv-p insts (fx+ i 1) n)))))))
+
+;; True when any block of `blks[b..nb)` returns >1 values or executes a multi-value call.
+(def- xa-air-ipa-svnm-blks-mv-p (blks (b i64) (nb i64)) -> bool
+  (if (fx>= b nb)
+    nil
+    (let* ((blk (vec-ref blks b)) (tm (xa-air-blk-term blk))
+           (top (if (null tm) "" (str (xa-air-term-op tm)))))
+      (if (and (equal top "ret") (fx> (xa-list-len (xa-air-term-args tm)) 1))
+        t
+        (let ((ins (xa-air-blk-insts blk)))
+          (if (xa-air-ipa-svnm-insts-mv-p ins 0 (vec-len ins))
+            t
+            (xa-air-ipa-svnm-blks-mv-p blks (fx+ b 1) nb)))))))
+
+;; True when any function in `fns` declares or emits multi-value returns or multi-result calls.
+(def- xa-air-ipa-svnm-any-mv-p (fns) -> bool
+  (if (null fns)
+    nil
+    (let* ((fn (car fns)) (at (xa-air-fn-attrs fn)) (blks (xa-air-fn-blocks fn)))
+      (if (or (fx> (xa-list-len (xa-air-fn-rets fn)) 1)
+              (xa-air-v-has-attr-p at "raw-mv") (xa-air-v-has-attr-p at "var-results")
+              (xa-air-ipa-svnm-blks-mv-p blks 0 (vec-len blks)))
+        t
+        (xa-air-ipa-svnm-any-mv-p (cdr fns))))))
+
+;; Record direct tailcall targets of one non-clean function's blocks into `bad-tc`.
+(def- xa-air-ipa-svnm-dirty-tc-blks (blks (b i64) (nb i64) bad-tc)
+  (if (fx>= b nb)
+    bad-tc
+    (let* ((tm (xa-air-blk-term (vec-ref blks b)))
+           (top (if (null tm) "" (str (xa-air-term-op tm))))
+           (targs (if (null tm) nil (xa-air-term-args tm)))
+           (m1 (if (and (or (equal top "tailcall") (equal top "tailcall.u"))
+                        (pairp targs) (eq (xa-air-v-op-tag (car targs)) 'imm-sym))
+                 (put bad-tc (str (xa-air-v-op-arg1 (car targs))) t)
+                 bad-tc)))
+      (xa-air-ipa-svnm-dirty-tc-blks blks (fx+ b 1) nb m1))))
+
+;; Collect direct tailcall targets of every function in `fns` outside `clean-m`.
+(def- xa-air-ipa-svnm-dirty-tc (fns clean-m bad-tc)
+  (if (null fns)
+    bad-tc
+    (let* ((fn (car fns)) (nm (str (xa-air-fn-name fn))))
+      (xa-air-ipa-svnm-dirty-tc (cdr fns) clean-m
+        (if (has clean-m nm)
+          bad-tc
+          (let ((blks (xa-air-fn-blocks fn)))
+            (xa-air-ipa-svnm-dirty-tc-blks blks 0 (vec-len blks) bad-tc)))))))
+
+;; Attach `"sv-clean-x64"` to eligible callee-clean functions not tailcalled from non-clean callers.
+(def- xa-air-ipa-svnm-tag-clean-loop (fns clean-m bad-tc acc)
+  (if (null fns)
+    (reverse acc)
+    (let* ((fn (car fns)) (nm (str (xa-air-fn-name fn))) (at (xa-air-fn-attrs fn))
+           (ok (and (has clean-m nm) (not (has bad-tc nm))
+                    (not (xa-air-v-has-attr-p at "sv-nomv")) (not (xa-air-v-has-attr-p at "sv-clean-x64"))
+                    (not (xa-air-v-has-attr-p at "entry")) (not (xa-air-v-has-attr-p at "ffi-export"))
+                    (not (xa-air-v-has-attr-p at "no-tc")) (not (xa-air-v-has-attr-p at "raw-mv"))
+                    (not (xa-air-v-has-attr-p at "var-results")) (not (xa-air-v-has-attr-p at "isr"))
+                    (not (xa-air-v-has-attr-p at "noguard")))))
+      (xa-air-ipa-svnm-tag-clean-loop (cdr fns) clean-m bad-tc
+        (cons (if ok
+                (xa-air-mk-fn (xa-air-fn-name fn) (xa-air-fn-params fn) (xa-air-fn-rets fn)
+                  (xa-air-fn-effects fn) (xa-air-fn-caps fn) (xa-air-fn-blocks fn)
+                  (xa-air-fn-valtbl fn) (xa-air-fn-valord fn) (xa-air-fn-blkidx fn)
+                  (cons "sv-clean-x64" at))
+                fn)
+              acc)))))
+
+;; Whole-module `-O1`/`-O2` x86-64 `"sv-clean-x64"` tagger: in single-value modules with zero multi-value returns or
+;; multi-result calls, tags every callee-clean function (not tailcalled from a non-clean caller) so `xa-be-x64` elides
+;; dead 13-byte `mov qword gs:[224], 0` epilogue clears without changing optimizer attributes.
+(def xa-air-ipa-svnm-tag-clean-x64 (fns)
+  (if (or (null fns) (xa-air-ipa-svnm-any-mv-p fns))
+    fns
+    (let ((clean-m (xa-air-ipa-svnm-x64-clean-map fns)))
+      (if (fx= (map-len clean-m) 0)
+        fns
+        (xa-air-ipa-svnm-tag-clean-loop fns clean-m (xa-air-ipa-svnm-dirty-tc fns clean-m (map)) nil)))))
+
 ;; Compile one AIR-L function with optional module-wide single-value, GC, and no-heap-regs facts.
 (def xa-be-x64-compile-fn-with-facts-nhr (air-l-fn fn-lbl-map data-map cmod fast-ra-p check-p target sv-m nogc-fns nhr-ctx)
   (xa-be-x64-compile-fn-with-facts-ipra air-l-fn fn-lbl-map data-map cmod fast-ra-p check-p target sv-m nogc-fns nhr-ctx nil))
 
 ;; As xa-be-x64-compile-fn-with-facts-nhr, also narrowing the clobbers of raw leaf calls to the callee masks in `ipra-m`.
-(def xa-be-x64-compile-fn-with-facts-ipra (air-l-fn fn-lbl-map data-map cmod fast-ra-p check-p target sv-m nogc-fns nhr-ctx ipra-m)
-  (let ((wide-site (xa-be-x64-wide-abi-site air-l-fn)))
+(def xa-be-x64-compile-fn-with-facts-ipra (air-l-fn0 fn-lbl-map data-map cmod fast-ra-p check-p target sv-m nogc-fns nhr-ctx ipra-m)
+  (let* ((mv-m (if (and (not (null fn-lbl-map)) (has fn-lbl-map 'xa-mv-excl-map)) (get fn-lbl-map 'xa-mv-excl-map) nil))
+         (air-l-fn (if (not (null mv-m)) (xa-air-ipa-svnm-tag-one-x64 air-l-fn0 mv-m) air-l-fn0))
+         (wide-site (xa-be-x64-wide-abi-site air-l-fn)))
     (if (null wide-site)
       (xa-be-x64-compile-fn-ra-sv-td-ipra air-l-fn fn-lbl-map data-map cmod fast-ra-p check-p target sv-m nil nogc-fns nhr-ctx ipra-m)
       (xa-air-err (cat "x64 SIMD: 256-bit vector crosses a function boundary as "
@@ -282328,12 +282563,13 @@ pH U2 ^ !pH0 xA8w
       (xa-be-a64-sv-nomv-drop ir nil)
       ir)))
 
-;; True when `fn` omits return `mv_count = 0` clears (`raw-mv`, `sv-nomv`, or `sv-nomv-a64`), so it must not enter `sv-m`.
+;; True when `fn` omits return `mv_count = 0` clears (`raw-mv`, `sv-nomv`, `sv-nomv-a64`, or `sv-clean-x64`), so it must not enter `sv-m`.
 (def xa-air-fn-no-sv-clear-p (fn)
   (let ((attrs (xa-air-fn-attrs fn)))
     (or (xa-air-int-fn-raw-mv-p fn)
         (xa-air-v-has-attr-p attrs "sv-nomv")
-        (xa-air-v-has-attr-p attrs "sv-nomv-a64"))))
+        (xa-air-v-has-attr-p attrs "sv-nomv-a64")
+        (xa-air-v-has-attr-p attrs "sv-clean-x64"))))
 
 ;; True when x86-64 IR `xs` has no `gs:[224]` reads/writes, `h.catch.enter`, or raw TC-base loads.
 (def- xa-be-x64-sv-nomv-safe-p (xs)
@@ -282345,12 +282581,14 @@ pH U2 ^ !pH0 xA8w
         ((and (fx= op 71) (or (fx= (nth 1 ins) 224) (fx= (nth 1 ins) 208))) nil)
         (t (xa-be-x64-sv-nomv-safe-p (cdr xs)))))))
 
-;; Fail-closed elision of `(150 224 0)` on x86-64 functions tagged `"sv-nomv"`.
+;; Fail-closed elision of `(150 224 0)` on x86-64 functions tagged `"sv-nomv"` or `"sv-clean-x64"`.
 (def xa-be-x64-strip-sv-nomv (ir air-fn)
-  (if (and (pairp ir) (xa-air-v-has-attr-p (xa-air-fn-attrs air-fn) "sv-nomv")
-           (xa-be-x64-sv-nomv-safe-p ir))
-    (xa-be-x64-sw-drop-mvclr ir nil)
-    ir))
+  (let ((attrs (xa-air-fn-attrs air-fn)))
+    (if (and (pairp ir)
+             (or (xa-air-v-has-attr-p attrs "sv-nomv") (xa-air-v-has-attr-p attrs "sv-clean-x64"))
+             (xa-be-x64-sv-nomv-safe-p ir))
+      (xa-be-x64-sw-drop-mvclr ir nil)
+      ir)))
 
 ;; Mark every `'imm-sym` operand inside `ops` (recursing into `blk-ref`/`sw-arm`) as escaped in `bad-m`.
 (def- xa-air-ipa-svnm-esc-ops (ops bad-m)
@@ -428805,8 +429043,23 @@ pH U2 ^ !pH0 xA8w
 ;; Materialize a symbol literal into rax.
 (def xa-cg-sym-lit (sname mod) (xa-cg-sym-lit-into sname 0 mod))
 
-;; Emit startup code interning every module symbol literal directly onto a reverse IR accumulator without copying `mod`.
-(def xa-init-syms-buf (symord objpfx buf)
+;; True when `s` contains no interior NUL byte (safe for NUL-terminated packed symbol-name scanning).
+(def- xa-str-no-nul-p ((s str) (i i64) (n i64)) -> bool
+  (cond
+    ((fx>= i n) t)
+    ((fx= (byte s i) 0) nil)
+    (t (xa-str-no-nul-p s (fx+ i 1) n))))
+
+;; True when every symbol name in `symord` is free of interior NUL bytes.
+(def- xa-init-syms-no-nul-p (symord) -> bool
+  (cond
+    ((null symord) t)
+    ((let ((nm (cdr (car symord)))) (xa-str-no-nul-p nm 0 (len nm)))
+     (xa-init-syms-no-nul-p (cdr symord)))
+    (t nil)))
+
+;; Emit unrolled startup code interning every module symbol literal directly onto a reverse IR accumulator.
+(def- xa-init-syms-unrolled (symord objpfx buf)
   (if (null symord)
     buf
     (let* ((ent (car symord))
@@ -428820,7 +429073,54 @@ pH U2 ^ !pH0 xA8w
                  (mov-ri 6 (len nm))
                  (call "rt_intern_buf")
                  (mov-ripr slbl 0))))
-      (xa-init-syms-buf (cdr symord) objpfx b1))))
+      (xa-init-syms-unrolled (cdr symord) objpfx b1))))
+
+;; Emit startup code interning every module symbol literal onto `buf`: uses one compact GC-safe loop over the
+;; contiguous `xsym_*` slots and packed `xsymn_*` C-strings when `>= 4` NUL-free symbols exist (saves ~24 B/sym),
+;; keeping `rbx` (slot byte offset = fixnum) and `r14` (name byte offset << 3 = fixnum) GC-safe across `rt_intern_buf`.
+(def xa-init-syms-buf (symord objpfx buf)
+  (let ((n (xa-list-len symord)))
+    (if (and (fx>= n 4) (fx<= (fx* n 8) 2147483640) (xa-init-syms-no-nul-p symord))
+      (let* ((id0 (str (car (car symord))))
+             (slbl0 (if (fx= (len objpfx) 0) (cat "xsym_" id0) (xa-cat3 objpfx "xsym_" id0)))
+             (nlbl0 (if (fx= (len objpfx) 0) (cat "xsymn_" id0) (xa-cat3 objpfx "xsymn_" id0)))
+             (l-lp (cat ".Lsi_lp_" objpfx))
+             (l-ln (cat ".Lsi_ln_" objpfx))
+             (l-go (cat ".Lsi_go_" objpfx))
+             (l-dn (cat ".Lsi_dn_" objpfx)))
+        (xa-asm buf
+          (mov-ri 3 0)
+          (mov-ri 14 0)
+          (label l-lp)
+          (cmp-ri 3 (fx* n 8))
+          (jcc "ae" l-dn)
+          (lea-rip 7 nlbl0)
+          (mov-rr 10 14)
+          (shr-ri 10 3)
+          (add-rr 7 10)
+          (mov-rr 10 7)
+          (label l-ln)
+          (movzx-rm8 11 10 0)
+          (cmp-ri 11 0)
+          (jcc "e" l-go)
+          (add-ri 10 1)
+          (jmp l-ln)
+          (label l-go)
+          (mov-rr 6 10)
+          (sub-rr 6 7)
+          (lea-rm 11 6 1)
+          (shl-ri 11 3)
+          (add-rr 14 11)
+          (call "rt_intern_buf")
+          (lea-rip 11 slbl0)
+          (add-rr 11 3)
+          (mov-mr 11 0 0)
+          (add-ri 3 8)
+          (jmp l-lp)
+          (label l-dn)
+          (mov-ri 3 7)
+          (mov-ri 14 7)))
+      (xa-init-syms-unrolled symord objpfx buf))))
 
 ;; Emit startup code parsing every module bignum literal directly onto a reverse IR accumulator without copying `mod`.
 (def xa-init-bigs-buf (bigord objpfx buf)
@@ -429317,16 +429617,20 @@ pH U2 ^ !pH0 xA8w
         (quad-data 7)
         (xa-emit-data-symslots (cdr symord) mod)))))
 
-;; Emit NUL-terminated C-string name buffers (`xsymn_*`) passed to `rt_intern_buf` at startup.
-(def xa-emit-data-symstrs (symord mod acc)
+;; Emit packed NUL-terminated C-string name buffers (`xsymn_*`) without per-string padding.
+(def- xa-emit-data-symstrs-loop (symord mod acc)
   (if (null symord)
-    acc
+    (xa-asm acc (align8))
     (let* ((ent (car symord))
            (sid (car ent))
            (nm (cdr ent))
            (nlbl (xa-obj-sym "xsymn_" sid mod))
-           (buf (xa-rt-data-cstr nlbl nm acc)))
-      (xa-emit-data-symstrs (cdr symord) mod buf))))
+           (buf (xa-rt-data-packed-cstr nlbl nm acc)))
+      (xa-emit-data-symstrs-loop (cdr symord) mod buf))))
+
+;; Emit packed NUL-terminated C-string name buffers (`xsymn_*`) passed to `rt_intern_buf` at startup, ending 8B-aligned.
+(def xa-emit-data-symstrs (symord mod acc)
+  (if (null symord) acc (xa-emit-data-symstrs-loop symord mod acc)))
 
 ;; Emit NUL-terminated decimal C-string buffers (`xbign_*`) passed to `rt_cstr_to_num` at startup.
 (def xa-emit-data-bigstrs (bigord mod acc)
@@ -429362,8 +429666,17 @@ pH U2 ^ !pH0 xA8w
         (zero-bytes zpad)
         (xa-emit-data-strs (cdr strord) mod)))))
 
-;; Emit static top-level function name C-strings (`xen_*`) and static closure objects (`xclo_*`) for all module functions.
-(def xa-emit-data-fnclos (names mod acc)
+;; Emit packed NUL-terminated function name C-strings (`xen_*`) for `names` without per-string 8B padding.
+(def- xa-emit-data-fnnames-packed (names mod acc)
+  (if (null names)
+    (xa-asm acc (align8))
+    (let* ((fname (car names))
+           (frec (cdr (xa-sb-get fname (xa-cmod-xcmfuns mod))))
+           (elbl (xa-obj-sym "xen_" (car frec) mod)))
+      (xa-emit-data-fnnames-packed (cdr names) mod (xa-rt-data-packed-cstr elbl fname acc)))))
+
+;; Emit 8-byte-aligned static closure objects (`xclo_*`) for `names`.
+(def- xa-emit-data-fnbclos-only (names mod acc)
   (if (null names)
     acc
     (let* ((fname (car names))
@@ -429371,12 +429684,14 @@ pH U2 ^ !pH0 xA8w
            (fid (car frec))
            (arity (nth 1 frec))
            (flbl (xa-fn-lbl-of fid fname mod))
-           (clbl (xa-clo-lbl-of fid fname mod))
-           (elbl (xa-obj-sym "xen_" fid mod)))
-      (->> acc
-        (xa-rt-data-cstr elbl fname)
-        (xa-rt-data-bclo clbl flbl arity)
-        (xa-emit-data-fnclos (cdr names) mod)))))
+           (clbl (xa-clo-lbl-of fid fname mod)))
+      (xa-emit-data-fnbclos-only (cdr names) mod (xa-rt-data-bclo clbl flbl arity acc)))))
+
+;; Emit static top-level function name C-strings (`xen_*`, tightly packed) and static closure objects (`xclo_*`).
+(def xa-emit-data-fnclos (names mod acc)
+  (if (null names)
+    acc
+    (xa-emit-data-fnbclos-only names mod (xa-emit-data-fnnames-packed names mod acc))))
 
 ;; Filter the module's function order down to names present in the explicit `(export ...)` set.
 (def xa-filter-export-names (names eset acc)
@@ -429646,19 +429961,33 @@ pH U2 ^ !pH0 xA8w
 (def xa-build-user-data (mod)
   (xa-build-user-data-opts mod nil t))
 
-;; Emit static function name C-strings (`xen_*`) and closures (`xclo_*`) only for labels present in `live-m`.
-(def- xa-emit-data-fnclos-live (names mod live-m acc)
+;; Emit live packed `xen_*` C-strings for labels present in `live-m`.
+(def- xa-emit-data-fnnames-live (names mod live-m acc)
+  (if (null names)
+    (xa-asm acc (align8))
+    (let* ((fname (car names))
+           (frec (cdr (xa-sb-get fname (xa-cmod-xcmfuns mod))))
+           (elbl (xa-obj-sym "xen_" (car frec) mod)))
+      (xa-emit-data-fnnames-live (cdr names) mod live-m
+        (if (xa-sb-has-p elbl live-m) (xa-rt-data-packed-cstr elbl fname acc) acc)))))
+
+;; Emit live `xclo_*` closure objects for labels present in `live-m`.
+(def- xa-emit-data-fnbclos-live (names mod live-m acc)
   (if (null names)
     acc
     (let* ((fname (car names))
            (frec (cdr (xa-sb-get fname (xa-cmod-xcmfuns mod))))
            (fid (car frec)) (arity (nth 1 frec))
            (flbl (xa-fn-lbl-of fid fname mod))
-           (clbl (xa-clo-lbl-of fid fname mod))
-           (elbl (xa-obj-sym "xen_" fid mod))
-           (a1 (if (xa-sb-has-p elbl live-m) (xa-rt-data-cstr elbl fname acc) acc))
-           (a2 (if (xa-sb-has-p clbl live-m) (xa-rt-data-bclo clbl flbl arity a1) a1)))
-      (xa-emit-data-fnclos-live (cdr names) mod live-m a2))))
+           (clbl (xa-clo-lbl-of fid fname mod)))
+      (xa-emit-data-fnbclos-live (cdr names) mod live-m
+        (if (xa-sb-has-p clbl live-m) (xa-rt-data-bclo clbl flbl arity acc) acc)))))
+
+;; Emit static function name C-strings (`xen_*`, packed) and closures (`xclo_*`) only for labels present in `live-m`.
+(def- xa-emit-data-fnclos-live (names mod live-m acc)
+  (if (null names)
+    acc
+    (xa-emit-data-fnbclos-live names mod live-m (xa-emit-data-fnnames-live names mod live-m acc))))
 
 ;; Select pooling only for native AOT finalization; code and labels have all been collected at this point.
 (def xa-build-user-data-pooled (mod)
@@ -429884,6 +430213,284 @@ pH U2 ^ !pH0 xA8w
          (xa-par-fill-str el (len el) (cdr cacc) rev-idx dst out rels-fwd))
         (t
          (xa-par-fill-cacc (cdr cacc) (fx+ rev-idx 1) (fx- dst 1) (i64-vec-set out dst el) rels-fwd))))))
+
+;; Push every element of proper/improper list `xs` individually onto work stack `stk` (never pushing list spines as calls).
+(def- xa-air-m4b-push-all (xs stk)
+  (cond
+    ((null xs) stk)
+    ((pairp xs) (xa-air-m4b-push-all (cdr xs) (cons (car xs) stk)))
+    (t (cons xs stk))))
+
+;; Push clause body expressions of a `case` form onto `stk`, skipping constant datum key lists `(car c)`.
+(def- xa-air-m4b-push-case-bodies (cls stk)
+  (if (not (pairp cls))
+    stk
+    (let ((c (car cls)))
+      (xa-air-m4b-push-case-bodies (cdr cls)
+        (if (and (pairp c) (pairp (cdr c))) (xa-air-m4b-push-all (cdr c) stk) stk)))))
+
+;; True when S-expression stack `stk` contains a non-quoted call `(values ...)` or `(ffi-f64-dot-norm-ptr ...)`.
+;; Skips `(quote ...)` data and `(case expr ((keys...) body...) ...)` constant datum key lists.
+(def- xa-air-m4b-sexp-has-mv-prod-p (stk) -> bool
+  (if (null stk)
+    nil
+    (let ((x (car stk)) (rem (cdr stk)))
+      (if (pairp x)
+        (let ((hd (car x)) (tl (cdr x)))
+          (cond
+            ((eq hd 'quote) (xa-air-m4b-sexp-has-mv-prod-p rem))
+            ((eq hd 'case)
+             (xa-air-m4b-sexp-has-mv-prod-p
+               (if (pairp tl) (cons (car tl) (xa-air-m4b-push-case-bodies (cdr tl) rem)) rem)))
+            ((or (eq hd 'values) (eq hd 'ffi-f64-dot-norm-ptr)) t)
+            (t (xa-air-m4b-sexp-has-mv-prod-p (cons hd (xa-air-m4b-push-all tl rem))))))
+        (xa-air-m4b-sexp-has-mv-prod-p rem)))))
+
+;; Collect every scanned def `(fname params retcnt caps body ...)` whose `retcnt > 1` or `body` contains `values`/`ffi-f64-dot-norm-ptr`.
+(def- xa-air-m4b-collect-mv-defs (defs m)
+  (if (null defs)
+    m
+    (let* ((d (car defs)) (nm (str (nth 0 d))) (rc (nth 2 d)) (body (nth 4 d)))
+      (xa-air-m4b-collect-mv-defs (cdr defs)
+        (if (or (and (numberp rc) (fx> rc 1)) (xa-air-m4b-sexp-has-mv-prod-p (xa-air-m4b-push-all body nil)))
+          (put m nm t)
+          m)))))
+
+;; True when S-expression stack `stk` calls any symbol whose string name is in `mv-m`.
+(def- xa-air-m4b-sexp-calls-mvm-p (stk mv-m) -> bool
+  (if (null stk)
+    nil
+    (let ((x (car stk)) (rem (cdr stk)))
+      (if (pairp x)
+        (let ((hd (car x)) (tl (cdr x)))
+          (cond
+            ((eq hd 'quote) (xa-air-m4b-sexp-calls-mvm-p rem mv-m))
+            ((eq hd 'case)
+             (xa-air-m4b-sexp-calls-mvm-p
+               (if (pairp tl) (cons (car tl) (xa-air-m4b-push-case-bodies (cdr tl) rem)) rem) mv-m))
+            ((and (symbolp hd) (has mv-m (str hd))) t)
+            (t (xa-air-m4b-sexp-calls-mvm-p (cons hd (xa-air-m4b-push-all tl rem)) mv-m))))
+        (xa-air-m4b-sexp-calls-mvm-p rem mv-m)))))
+
+;; Push every initializer expression from a `let`/`let*`/`letrec` binding list `bs` individually onto `stk`.
+(def- xa-air-m4b-push-let-inits (bs stk)
+  (if (not (pairp bs))
+    stk
+    (let ((b (car bs)))
+      (xa-air-m4b-push-let-inits (cdr bs)
+        (if (and (pairp b) (pairp (cdr b))) (xa-air-m4b-push-all (cdr b) stk) stk)))))
+
+;; Push every clause test and body expression of a `cond` form individually onto `stk` (so `(cond (mv-prod) ...)`
+;; never misreads a bare symbol clause test as a call head).
+(def- xa-air-m4b-push-cond-exprs (cls stk)
+  (if (not (pairp cls))
+    stk
+    (let ((c (car cls)))
+      (xa-air-m4b-push-cond-exprs (cdr cls)
+        (if (pairp c) (xa-air-m4b-push-all c stk) (cons c stk))))))
+
+;; True when any symbol in `m0` escapes in non-call-head position OR any `(lambda ...)` contains an MV producer.
+;; Failing closed when an MV producer can escape as a closure guarantees no `funcall`/`apply` can invoke an MV producer.
+(def- xa-air-m4b-sexp-mv-esc-p (stk m0) -> bool
+  (if (null stk)
+    nil
+    (let ((x (car stk)) (rem (cdr stk)))
+      (cond
+        ((symbolp x) (if (has m0 (str x)) t (xa-air-m4b-sexp-mv-esc-p rem m0)))
+        ((pairp x)
+         (let ((hd (car x)) (tl (cdr x)))
+           (cond
+             ((eq hd 'quote) (xa-air-m4b-sexp-mv-esc-p rem m0))
+             ((eq hd 'cond) (xa-air-m4b-sexp-mv-esc-p (xa-air-m4b-push-cond-exprs tl rem) m0))
+             ((or (eq hd 'case) (eq hd 'match))
+              (xa-air-m4b-sexp-mv-esc-p
+                (if (pairp tl) (cons (car tl) (xa-air-m4b-push-case-bodies (cdr tl) rem)) rem) m0))
+             ((eq hd 'lambda)
+              (let ((lb (if (pairp tl) (cdr tl) nil)))
+                (if (xa-air-m4b-sexp-has-mv-prod-p (xa-air-m4b-push-all lb nil))
+                  t
+                  (xa-air-m4b-sexp-mv-esc-p (xa-air-m4b-push-all lb rem) m0))))
+             ((or (eq hd 'let) (eq hd 'let*) (eq hd 'letrec))
+              (let ((s1 (if (pairp tl) (xa-air-m4b-push-all (cdr tl) rem) rem))
+                    (bs (if (pairp tl) (car tl) nil)))
+                (xa-air-m4b-sexp-mv-esc-p (xa-air-m4b-push-let-inits bs s1) m0)))
+             ((or (eq hd 'bind) (eq hd 'mv-let) (eq hd 'mv-bind) (eq hd 'multiple-value-bind))
+              (xa-air-m4b-sexp-mv-esc-p
+                (if (and (pairp tl) (pairp (cdr tl))) (xa-air-m4b-push-all (cdr tl) rem) rem) m0))
+             ((symbolp hd) (xa-air-m4b-sexp-mv-esc-p (xa-air-m4b-push-all tl rem) m0))
+             (t (xa-air-m4b-sexp-mv-esc-p (cons hd (xa-air-m4b-push-all tl rem)) m0)))))
+        (t (xa-air-m4b-sexp-mv-esc-p rem m0))))))
+
+;; True when any def in `defs` escapes an MV producer from `m0` as a value or contains a multi-value `lambda`.
+(def- xa-air-m4b-defs-mv-esc-p (defs m0) -> bool
+  (cond
+    ((null defs) nil)
+    ((xa-air-m4b-sexp-mv-esc-p (xa-air-m4b-push-all (nth 4 (car defs)) nil) m0) t)
+    (t (xa-air-m4b-defs-mv-esc-p (cdr defs) m0))))
+
+;; Return the last element of a non-empty list `xs`.
+(def- xa-air-m4b-last-expr (xs)
+  (if (or (null xs) (null (cdr xs))) (car xs) (xa-air-m4b-last-expr (cdr xs))))
+
+;; Push tail expressions of `cond`/`case`/`match` clause list `cls` onto `stk` (`cond-p`: 1-elem `(test)` is tail).
+(def- xa-air-m4b-push-clause-tails (cls cond-p stk)
+  (if (null cls)
+    stk
+    (let ((c (car cls)))
+      (xa-air-m4b-push-clause-tails (cdr cls) cond-p
+        (cond
+          ((not (pairp c)) stk)
+          ((pairp (cdr c)) (cons (xa-air-m4b-last-expr (cdr c)) stk))
+          (cond-p (cons (car c) stk))
+          (t stk))))))
+
+;; Collect every direct callee symbol reachable in tail position of expressions on `stk` into `m`.
+;; Any indirect/closure tailcall (`funcall`/`apply`/`lambda`/non-symbol) sets `'__indirect__` so BFS fails closed.
+(def- xa-air-m4b-tail-callees (stk m)
+  (if (null stk)
+    m
+    (let ((x (car stk)) (rem (cdr stk)))
+      (if (not (pairp x))
+        (xa-air-m4b-tail-callees rem m)
+        (let ((hd (car x)) (tl (cdr x)))
+          (cond
+            ((eq hd 'quote) (xa-air-m4b-tail-callees rem m))
+            ((eq hd 'if)
+             (let* ((s1 (if (and (pairp tl) (pairp (cdr tl))) (cons (nth 1 tl) rem) rem))
+                    (s2 (if (and (pairp tl) (pairp (cdr tl)) (pairp (cdr (cdr tl)))) (cons (nth 2 tl) s1) s1)))
+               (xa-air-m4b-tail-callees s2 m)))
+            ((or (eq hd 'progn) (eq hd 'begin) (eq hd 'with-arena) (eq hd 'catch-return) (eq hd 'and) (eq hd 'or))
+             (xa-air-m4b-tail-callees (if (pairp tl) (cons (xa-air-m4b-last-expr tl) rem) rem) m))
+            ((or (eq hd 'let) (eq hd 'let*) (eq hd 'letrec) (eq hd 'when) (eq hd 'unless) (eq hd 'with-caps))
+             (xa-air-m4b-tail-callees (if (and (pairp tl) (pairp (cdr tl))) (cons (xa-air-m4b-last-expr (cdr tl)) rem) rem) m))
+            ((or (eq hd 'bind) (eq hd 'mv-let) (eq hd 'mv-bind) (eq hd 'multiple-value-bind))
+             (xa-air-m4b-tail-callees
+               (if (and (pairp tl) (pairp (cdr tl)) (pairp (cdr (cdr tl))))
+                 (cons (xa-air-m4b-last-expr (cdr (cdr tl))) rem) rem) m))
+            ((eq hd 'cond) (xa-air-m4b-tail-callees (xa-air-m4b-push-clause-tails tl t rem) m))
+            ((or (eq hd 'case) (eq hd 'match))
+             (xa-air-m4b-tail-callees (if (pairp tl) (xa-air-m4b-push-clause-tails (cdr tl) nil rem) rem) m))
+            ((eq hd 'values) (xa-air-m4b-tail-callees rem m))
+            ((or (eq hd 'funcall) (eq hd 'apply) (eq hd 'lambda))
+             (xa-air-m4b-tail-callees rem (put m '__indirect__ t)))
+            ((symbolp hd) (xa-air-m4b-tail-callees rem (put m (str hd) t)))
+            (t (xa-air-m4b-tail-callees rem (put m '__indirect__ t)))))))))
+
+;; True when `nm` is a verified non-closure builtin/inline primitive safe in tail position (never an indirect jump).
+(def- xa-air-m4b-safe-tail-bi-p ((nm str) rt-m) -> bool
+  (let ((bi (xa-air-l-rt-builtin nm)))
+    (or (and (pairp bi) (let ((rtn (nth 2 bi))) (or (xa-be-x64-peep-rt-sv-p rtn) (has rt-m rtn))))
+        (equal nm "cons") (equal nm "car") (equal nm "cdr") (equal nm "list") (equal nm "vec")
+        (equal nm "null") (equal nm "not") (equal nm "eq") (equal nm "equal") (equal nm "error")
+        (equal nm "+") (equal nm "-") (equal nm "*") (equal nm "/") (equal nm "mod")
+        (equal nm "=") (equal nm "<") (equal nm ">") (equal nm "<=") (equal nm ">=")
+        (equal nm "fx+") (equal nm "fx-") (equal nm "fx*") (equal nm "fx/") (equal nm "fxmod")
+        (equal nm "fx=") (equal nm "fx<") (equal nm "fx>") (equal nm "fx<=") (equal nm "fx>=")
+        (equal nm "f64") (equal nm "f64+") (equal nm "f64-") (equal nm "f64*") (equal nm "f64/")
+        (equal nm "f64=") (equal nm "f64<") (equal nm "f64>") (equal nm "f64<=") (equal nm "f64>=")
+        (equal nm "f64p") (equal nm "pairp") (equal nm "symbolp") (equal nm "stringp") (equal nm "numberp")
+        (equal nm "vecp") (equal nm "int") (equal nm "str") (equal nm "sym") (equal nm "sub")
+        (equal nm "cat") (equal nm "len") (equal nm "at") (equal nm "put") (equal nm "get") (equal nm "has")
+        (equal nm "nth") (equal nm "reverse") (equal nm "string-join") (equal nm "string-append")
+        (equal nm "string-ref") (equal nm "char-code-at") (equal nm "vec-ref") (equal nm "vec-len")
+        (equal nm "vec-set") (equal nm "i64-vec-ref") (equal nm "i32-vec-ref") (equal nm "u8-vec-ref")
+        (equal nm "f64-vec-ref") (equal nm "f32-vec-ref"))))
+
+;; Extract a bound variable name string from a parameter/binding entry (`sym` or `(sym type ...)`), else `nil`.
+(def- xa-air-m4b-bvar-name (b)
+  (cond
+    ((stringp b) b)
+    ((symbolp b) (str b))
+    ((and (pairp b) (stringp (car b))) (car b))
+    ((and (pairp b) (symbolp (car b))) (str (car b)))
+    (t nil)))
+
+;; Add every variable name in parameter/binding list `xs` into `m`.
+(def- xa-air-m4b-add-bvars (xs m)
+  (if (not (pairp xs))
+    m
+    (let ((vn (xa-air-m4b-bvar-name (car xs))))
+      (xa-air-m4b-add-bvars (cdr xs) (if (null vn) m (put m vn t))))))
+
+;; Conservatively collect every lexically bound variable name across `stk` into `m` so shadowed tail calls fail closed.
+(def- xa-air-m4b-collect-bvars (stk m)
+  (if (null stk)
+    m
+    (let ((x (car stk)) (rem (cdr stk)))
+      (if (not (pairp x))
+        (xa-air-m4b-collect-bvars rem m)
+        (let ((hd (car x)) (tl (cdr x)))
+          (cond
+            ((eq hd 'quote) (xa-air-m4b-collect-bvars rem m))
+            ((or (eq hd 'let) (eq hd 'let*) (eq hd 'letrec) (eq hd 'bind) (eq hd 'mv-let)
+                 (eq hd 'mv-bind) (eq hd 'multiple-value-bind) (eq hd 'lambda))
+             (let ((m1 (if (pairp tl) (xa-air-m4b-add-bvars (car tl) m) m)))
+               (xa-air-m4b-collect-bvars (xa-air-m4b-push-all tl rem) m1)))
+            (t (xa-air-m4b-collect-bvars (cons hd (xa-air-m4b-push-all tl rem)) m))))))))
+
+;; True when every symbol in `ks` is unshadowed by `bvars` and is a known module def in `bmap` or verified builtin.
+(def- xa-air-m4b-tcs-known-p (ks bmap rt-m bvars) -> bool
+  (cond
+    ((null ks) t)
+    ((has bvars (car ks)) nil)
+    ((or (has bmap (car ks)) (xa-air-m4b-safe-tail-bi-p (car ks) rt-m))
+     (xa-air-m4b-tcs-known-p (cdr ks) bmap rt-m bvars))
+    (t nil)))
+
+;; Build `(name -> (params . body))` lookup map for scanned def list `defs`.
+(def- xa-air-m4b-def-body-map (defs m)
+  (if (null defs) m
+    (let ((d (car defs))) (xa-air-m4b-def-body-map (cdr defs) (put m (str (nth 0 d)) (cons (nth 1 d) (nth 4 d)))))))
+
+;; Add every def in `defs` that calls any function in `mv-prod` into `acc` (seed for forward tailcall closure).
+(def- xa-air-m4b-seed-mv-callers (defs mv-prod acc)
+  (if (null defs)
+    acc
+    (let* ((d (car defs)) (nm (str (nth 0 d))) (body (nth 4 d)))
+      (xa-air-m4b-seed-mv-callers (cdr defs) mv-prod
+        (if (or (has mv-prod nm) (xa-air-m4b-sexp-calls-mvm-p (xa-air-m4b-push-all body nil) mv-prod))
+          (put acc nm t) acc)))))
+
+;; Forward-only BFS tailcall closure from worklist `wl` over `bmap`: fails closed (`nil`) on indirect/shadowed/unknown calls.
+(def- xa-air-m4b-tail-bfs (wl bmap rt-m excl)
+  (if (null wl)
+    excl
+    (let* ((nm (car wl)) (rem (cdr wl)) (ent (get bmap nm)))
+      (if (null ent)
+        (xa-air-m4b-tail-bfs rem bmap rt-m excl)
+        (let* ((body (cdr ent))
+               (bvars (xa-air-m4b-collect-bvars (xa-air-m4b-push-all body nil) (xa-air-m4b-add-bvars (car ent) (map))))
+               (tcs (xa-air-m4b-tail-callees (if (pairp body) (list (xa-air-m4b-last-expr body)) nil) (map)))
+               (ks (map-keys tcs)))
+          (if (or (has tcs '__indirect__) (not (xa-air-m4b-tcs-known-p ks bmap rt-m bvars)))
+            nil
+            (let ((r (xa-air-m4b-tail-bfs-add ks bmap excl rem)))
+              (xa-air-m4b-tail-bfs (cdr r) bmap rt-m (car r)))))))))
+
+;; Insert unseen module-def tail-callee names `ks` into `(excl . wl)`.
+(def- xa-air-m4b-tail-bfs-add (ks bmap excl wl)
+  (if (null ks)
+    (cons excl wl)
+    (let ((k (car ks)))
+      (if (or (has excl k) (not (has bmap k)))
+        (xa-air-m4b-tail-bfs-add (cdr ks) bmap excl wl)
+        (xa-air-m4b-tail-bfs-add (cdr ks) bmap (put excl k t) (cons k wl))))))
+
+;; Build `(excl-m . rt-m)` context for closed-world standalone ELF `"sv-clean-x64"` tagging, failing closed (`nil`)
+;; whenever any MV producer escapes as a closure, any `lambda` produces MV, or any MV caller reaches an indirect,
+;; lexically shadowed, or unknown tailcall.
+(def xa-air-m4b-build-mv-excl-map (defs top-defs)
+  (let* ((m0 (xa-air-m4b-collect-mv-defs top-defs (xa-air-m4b-collect-mv-defs defs (map))))
+         (rt-m (xa-air-ipa-svnm-x64-rt-map)))
+    (cond
+      ((fx= (map-len m0) 0) (cons m0 rt-m))
+      ((or (xa-air-m4b-defs-mv-esc-p defs m0) (xa-air-m4b-defs-mv-esc-p top-defs m0)) nil)
+      (t
+       (let* ((m1 (xa-air-m4b-seed-mv-callers top-defs m0 (xa-air-m4b-seed-mv-callers defs m0 m0)))
+              (bmap (xa-air-m4b-def-body-map top-defs (xa-air-m4b-def-body-map defs (map))))
+              (closed (xa-air-m4b-tail-bfs (map-keys m1) bmap rt-m m1)))
+         (if (null closed) nil (cons closed rt-m)))))))
+
 
 ;;; src/xa_comp_mod_b.aln -- Contiguous companion shard split from src/xa_comp_mod.aln.
 
@@ -447908,8 +448515,8 @@ pH U2 ^ !pH0 xA8w
 ;;; `xq_*` slot calls `xa_qs_chk`, which on first use unpacks `xqp_all` into `xa_qs_cells`, populates every `xq_*`
 ;;; root slot under a global spin lock, and sets the done flag while preserving all registers and flags.
 
-;; Smallest cons-cell count shipped as a global-DAG static image; 16 packs medium quoted lists off the startup heap.
-(def xa-qs-min-cells () 16)
+;; Smallest cons-cell count shipped as a global-DAG static image; 4 packs small quoted lists off `xa_init_program`.
+(def xa-qs-min-cells () 4)
 
 ;; Whether the global static quote DAG totals 64Ki+ cells, the compiler-sized case `xa-qs-prefault-ir` serves.
 (def xa-qs-prefault-p (ncells) (fx>= ncells 65536))
@@ -447980,8 +448587,13 @@ pH U2 ^ !pH0 xA8w
 (def- xa-qs-atom-info (x qmod wide-m wide-rev nwide)
   (cond
     ((f64p x)
-     (let ((pr (xa-cmod-add-quote x qmod)))
-       (list (xa-obj-sym "xq_" (car pr) (cdr pr)) 2 (cdr pr) wide-m wide-rev nwide)))
+     (let* ((fk (cat "f64:" (str (xa-be-a64-f64-to-bits x))))
+            (hit (get wide-m fk)))
+       (if (not (null hit))
+         (list hit 2 qmod wide-m wide-rev nwide)
+         (let* ((pr (xa-cmod-add-quote x qmod))
+                (lbl (xa-obj-sym "xq_" (car pr) (cdr pr))))
+           (list lbl 2 (cdr pr) (put wide-m fk lbl) wide-rev nwide)))))
     ((numberp x)
      (if (xa-fixnum-fits x)
        (let ((hit (get wide-m x)))
@@ -452074,6 +452686,7 @@ pH U2 ^ !pH0 xA8w
                   (d-sp (xa-air-split-top-defs (nth 1 (cdr sr)) top-fn nil nil))
                   (defs (car d-sp))
                   (top-defs (cdr d-sp))
+                  (fn-lbl-map0 (put fn-lbl-map0 'xa-mv-excl-map (xa-air-m4b-build-mv-excl-map defs top-defs)))
                   (pre-jit-p (xa-air-m4b-pre-jit-p cmod0))
                   (cmodp (xa-par-preintern-loop (xa-cmod-xcmtops cmod0) (xa-par-preintern-defuns (xa-cmod-xcmfunord cmod0) cmod0)))
                   ;; Workers need `funs` only to tag profiler fids; the parent retains the full module.
@@ -453524,7 +454137,8 @@ pH U2 ^ !pH0 xA8w
          (f0 (xa-air-wproof-l-check-pre-ipa mid nil))
          (f1 (xa-air-ipa-len-range-l-mod f0 mod-data))
          (f1b (xa-air-opt-l-inline-ro-loop-fns f1))
-         (f2 (if (and o2-p (xa-air-any-o2-non-size-p f1b)) (xa-air-ipa-svnm-promote-x64 f1b) f1b))
+         (f2a (if (and o2-p (xa-air-any-o2-non-size-p f1b)) (xa-air-ipa-svnm-promote-x64 f1b) f1b))
+         (f2 (xa-air-ipa-svnm-tag-clean-x64 f2a))
          (ro-fns (xa-air-pwf-ro-fns f2 (map)))
          (f2p (if (and o2-p (fx>= (xa-list-len f2) 8))
                 (xa-air-m4b-par-map-ord f2 'lpost ro-fns 16)

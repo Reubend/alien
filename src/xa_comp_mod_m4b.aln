@@ -12,8 +12,8 @@
 ;;; `xq_*` slot calls `xa_qs_chk`, which on first use unpacks `xqp_all` into `xa_qs_cells`, populates every `xq_*`
 ;;; root slot under a global spin lock, and sets the done flag while preserving all registers and flags.
 
-;; Smallest cons-cell count shipped as a global-DAG static image; 16 packs medium quoted lists off the startup heap.
-(def xa-qs-min-cells () 16)
+;; Smallest cons-cell count shipped as a global-DAG static image; 4 packs small quoted lists off `xa_init_program`.
+(def xa-qs-min-cells () 4)
 
 ;; Whether the global static quote DAG totals 64Ki+ cells, the compiler-sized case `xa-qs-prefault-ir` serves.
 (def xa-qs-prefault-p (ncells) (fx>= ncells 65536))
@@ -84,8 +84,13 @@
 (def- xa-qs-atom-info (x qmod wide-m wide-rev nwide)
   (cond
     ((f64p x)
-     (let ((pr (xa-cmod-add-quote x qmod)))
-       (list (xa-obj-sym "xq_" (car pr) (cdr pr)) 2 (cdr pr) wide-m wide-rev nwide)))
+     (let* ((fk (cat "f64:" (str (xa-be-a64-f64-to-bits x))))
+            (hit (get wide-m fk)))
+       (if (not (null hit))
+         (list hit 2 qmod wide-m wide-rev nwide)
+         (let* ((pr (xa-cmod-add-quote x qmod))
+                (lbl (xa-obj-sym "xq_" (car pr) (cdr pr))))
+           (list lbl 2 (cdr pr) (put wide-m fk lbl) wide-rev nwide)))))
     ((numberp x)
      (if (xa-fixnum-fits x)
        (let ((hit (get wide-m x)))

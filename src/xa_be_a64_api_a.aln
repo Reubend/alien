@@ -964,12 +964,13 @@
       (xa-be-a64-sv-nomv-drop ir nil)
       ir)))
 
-;; True when `fn` omits return `mv_count = 0` clears (`raw-mv`, `sv-nomv`, or `sv-nomv-a64`), so it must not enter `sv-m`.
+;; True when `fn` omits return `mv_count = 0` clears (`raw-mv`, `sv-nomv`, `sv-nomv-a64`, or `sv-clean-x64`), so it must not enter `sv-m`.
 (def xa-air-fn-no-sv-clear-p (fn)
   (let ((attrs (xa-air-fn-attrs fn)))
     (or (xa-air-int-fn-raw-mv-p fn)
         (xa-air-v-has-attr-p attrs "sv-nomv")
-        (xa-air-v-has-attr-p attrs "sv-nomv-a64"))))
+        (xa-air-v-has-attr-p attrs "sv-nomv-a64")
+        (xa-air-v-has-attr-p attrs "sv-clean-x64"))))
 
 ;; True when x86-64 IR `xs` has no `gs:[224]` reads/writes, `h.catch.enter`, or raw TC-base loads.
 (def- xa-be-x64-sv-nomv-safe-p (xs)
@@ -981,12 +982,14 @@
         ((and (fx= op 71) (or (fx= (nth 1 ins) 224) (fx= (nth 1 ins) 208))) nil)
         (t (xa-be-x64-sv-nomv-safe-p (cdr xs)))))))
 
-;; Fail-closed elision of `(150 224 0)` on x86-64 functions tagged `"sv-nomv"`.
+;; Fail-closed elision of `(150 224 0)` on x86-64 functions tagged `"sv-nomv"` or `"sv-clean-x64"`.
 (def xa-be-x64-strip-sv-nomv (ir air-fn)
-  (if (and (pairp ir) (xa-air-v-has-attr-p (xa-air-fn-attrs air-fn) "sv-nomv")
-           (xa-be-x64-sv-nomv-safe-p ir))
-    (xa-be-x64-sw-drop-mvclr ir nil)
-    ir))
+  (let ((attrs (xa-air-fn-attrs air-fn)))
+    (if (and (pairp ir)
+             (or (xa-air-v-has-attr-p attrs "sv-nomv") (xa-air-v-has-attr-p attrs "sv-clean-x64"))
+             (xa-be-x64-sv-nomv-safe-p ir))
+      (xa-be-x64-sw-drop-mvclr ir nil)
+      ir)))
 
 ;; Mark every `'imm-sym` operand inside `ops` (recursing into `blk-ref`/`sw-arm`) as escaped in `bad-m`.
 (def- xa-air-ipa-svnm-esc-ops (ops bad-m)
