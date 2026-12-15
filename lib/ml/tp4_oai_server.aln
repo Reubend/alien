@@ -85,12 +85,18 @@
           ((numberp v) (let ((x (f64 v))) (if (f64= (f64- x x) 0.0) x -999999.0)))
           (t -999999.0)))
 
-  ;; Formats f64 with 4 decimal places.
+  ;; Formats f64 with 4 decimal places without non-finite or BigInt fixnum traps.
   (def- fmt-f4 ((x f64)) -> str
-    (let* ((ax (if (f64< x 0.0) 0.0 x))
-           (sc (f64->int (f64+ (f64* ax 10000.0) 0.5)))
-           (w (fx/ sc 10000)) (fr (fxmod sc 10000)))
-      (cat (str w) "." (s/pad-left (str fr) 4 "0"))))
+    (cond
+      ((or (not (f64= (f64- x x) 0.0)) (f64< x 0.0)) "0.0000")
+      ((f64> x 1.0e14)
+       (let* ((sc (int (f64+ (f64* x 10000.0) 0.5)))
+              (w (/ sc 10000)) (fr (mod sc 10000)))
+         (cat (str w) "." (s/pad-left (str fr) 4 "0"))))
+      (t
+       (let* ((sc (f64->int (f64+ (f64* x 10000.0) 0.5)))
+              (w (fx/ sc 10000)) (fr (fxmod sc 10000)))
+         (cat (str w) "." (s/pad-left (str fr) 4 "0"))))))
 
   ;; ---------------------------------------------------------------------------
   ;; OpenAI /v1/completions & /v1/chat/completions Validation & SSE Formatting
@@ -209,6 +215,8 @@
             ((not (null e)) (cons 'err e))
             ((and (vecp pr) (fx> (len pr) (fx- max-ctx 1)))
              (cons 'err (cat "field 'prompt' array must hold at most " (str (fx- max-ctx 1)) " entries")))
+            ((and (stringp pr) (fx> (len pr) 262144))
+             (cons 'err "field 'prompt' exceeds 256 KiB total text limit"))
             ((stringp pr)
              (cons 'ok (map 'kind 'comp 'model model 'prompt-str pr 'prompt-ids nil 'max-tokens mt 'temp temp
                             'stream (j/json-true-p stream-v) 'ignore-eos (j/json-true-p igeos-v) 'stop (stop-list obj))))
@@ -783,10 +791,11 @@
           ((or (fx< (car xs) 0) (fx>= (car xs) v)) nil)
           (t (toks-in-vocab-p (cdr xs) v))))
 
-  ;; Earliest byte index in text where any stop string starts (best so far in best), or -1.
+  ;; Earliest byte index in text where any non-empty stop string starts (best so far in best), or -1.
   (def- earliest-stop ((text str) (stops (list str)) (best i64)) -> i64
     (if (null stops) best
-      (let ((k (string-find text (car stops) 0)))
+      (let* ((st (car stops))
+             (k (if (fx> (len st) 0) (string-find text st 0) -1)))
         (earliest-stop text (cdr stops) (if (and (fx>= k 0) (or (fx< best 0) (fx< k best))) k best)))))
 
   ;; Longest stop string length in bytes.

@@ -195,6 +195,22 @@
     (cross-rounding-test! root)
     (rejects-with "EBC rejects a missing final row" (pt/import-bundle! ck 'dlrm "fp32" out hints) "do not cover")
     (rejects-with "non-DLRM quantization fails explicitly" (pt/import-bundle! ck 'mmoe "int4" out nil) "only for DLRM")
+    ;; tensor-floats rejects non-float dtype without division by zero, and duplicate table_names are rejected.
+    (let* ((u8-raw (st (json/encode (map "a" (map "dtype" "U8" "shape" (vec 4) "data_offsets" (vec 0 4)))) "ABCD"))
+           (u8-ck (checked "u8 safetensors" (pt/parse-safetensors u8-raw)))
+           (u8-t (get (pt/ptcheckpoint-tensors u8-ck) "a"))
+           (two-raw (st (json/encode
+                          (map "embeddings.0.weight" (map "dtype" "F32" "shape" (vec 2 2) "data_offsets" (vec 0 16))
+                               "embeddings.1.weight" (map "dtype" "F32" "shape" (vec 2 2) "data_offsets" (vec 16 32))
+                               "dense_arch.0.weight" (map "dtype" "F32" "shape" (vec 2 2) "data_offsets" (vec 32 48))
+                               "dense_arch.0.bias" (map "dtype" "F32" "shape" (vec 2) "data_offsets" (vec 48 56))
+                               "over_arch.0.weight" (map "dtype" "F32" "shape" (vec 1 5) "data_offsets" (vec 56 76))
+                               "over_arch.0.bias" (map "dtype" "F32" "shape" (vec 1) "data_offsets" (vec 76 80))))
+                        (sx/repeat (bytes-u32 1065353216) 20)))
+           (two-ck (checked "two-table dlrm" (pt/parse-safetensors two-raw)))
+           (dup-hints (map "table_names" (vec "0" "0"))))
+      (rejects-with "tensor-floats rejects U8 without div0" (pt/tensor-floats u8-t 10) "floating-point")
+      (rejects-with "duplicate table_names rejected" (pt/import-bundle! two-ck 'dlrm "fp32" out dup-hints) "table_names"))
     (stage-failure-tests! ck root out)))
 
 ;; Minimal standard-library wire writer with real PyTorch module parameters and real reference inference.

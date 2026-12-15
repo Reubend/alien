@@ -314,9 +314,15 @@
 
   ;; Decodes reference logits with an explicit allocation cap.
   (def tensor-floats ((tensor PtTensor) (cap i64)) -> (pair sym any)
-    (let* ((dt (pttensor-dtype tensor)) (n (fx/ (slice-len (pttensor-data tensor)) (width dt))))
-      (if (and (float-dtype-p dt) (fx<= n cap)) (float-list tensor (fx- n 1) nil)
-        (err "expected a bounded floating-point tensor"))))
+    (let ((dt (pttensor-dtype tensor)))
+      (if (not (float-dtype-p dt))
+        (err "expected a bounded floating-point tensor")
+        (let* ((w (width dt))
+               (nbytes (slice-len (pttensor-data tensor)))
+               (n (fx/ nbytes w)))
+          (if (and (fx= (fxmod nbytes w) 0) (fx<= n cap))
+            (float-list tensor (fx- n 1) nil)
+            (err "expected a bounded floating-point tensor"))))))
 
   ;; Maps a decimal layer token or PyTorch Sequential's even module positions to linear-layer indices.
   (def- layer-index ((s str) (sequential bool)) -> str
@@ -558,15 +564,18 @@
     (if (null ns) (list-to-vec (reverse acc))
       (table-sizes (cdr ns) s (cons (axis s (cat "sparse." (car ns)) 0) acc))))
 
-  ;; Checks optional user-specified ordering against the actual tensor names.
-  (def- order-p ((v any) (s (map str (list i64))) (i i64)) -> bool
-    (or (fx= i (len v))
-        (and (stringp (at v i)) (has s (cat "sparse." (at v i))) (order-p v s (fx+ i 1)))))
+  ;; Checks optional user-specified ordering against the actual tensor names, rejecting duplicates.
+  (def- order-p ((v (vec any)) (s (map str (list i64))) (i i64) (seen (map str bool))) -> bool
+    (if (fx= i (len v))
+      t
+      (let ((nm (at v i)))
+        (and (stringp nm) (not (has seen nm)) (has s (cat "sparse." nm))
+             (order-p v s (fx+ i 1) (put seen nm t))))))
 
   ;; Infers embedding ranker settings that are encoded by the weights, and preserves pooling and table order hints.
   (def- embedding-config ((arch sym) (s (map str (list i64))) (h (map str any))) -> (pair sym any)
     (let* ((default (table-order (map-keys s) nil nil)) (order (map-get-or h "table_names" (list-to-vec default))))
-      (if (or (null default) (not (vecp order)) (not (fx= (len default) (len order))) (not (order-p order s 0)))
+      (if (or (null default) (not (vecp order)) (not (fx= (len default) (len order))) (not (order-p order s 0 (map))))
         (err "table_names must order exactly the checkpoint embedding tables")
         (let* ((names (names-list order (fx- (len order) 1) nil)) (d (axis s (cat "sparse." (car names)) 1))
                (cross (groups-count s "dense.cross." ".w" 0)) (deep (layer-dims s "deep" 0 nil))

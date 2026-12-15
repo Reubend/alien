@@ -672,14 +672,14 @@
   (def format-error-json ((msg str) (err-type str) (code str)) -> str
     (j/encode
       (map "error" (map "message" (utf8-sanitize msg)
-                        "type" err-type
-                        "code" code))))
+                        "type" (utf8-sanitize err-type)
+                        "code" (utf8-sanitize code)))))
 
   ;; Collects model descriptor maps for GET /v1/models in reverse order.
   (def- build-model-entries-loop ((ms (list str)) (created i64) (acc (list any))) -> (list any)
     (if (null ms)
       (reverse acc)
-      (let ((entry (map "id" (car ms)
+      (let ((entry (map "id" (utf8-sanitize (car ms))
                         "object" "model"
                         "created" created
                         "owned_by" "alien-ml")))
@@ -695,7 +695,7 @@
   (def format-health-json ((status str) (weight-ver i64) (active-reqs i64)
                            (waiting-reqs i64) (free-blocks i64) (total-blocks i64)) -> str
     (j/encode
-      (map "status" status
+      (map "status" (utf8-sanitize status)
            "weight_version" weight-ver
            "active_requests" active-reqs
            "waiting_requests" waiting-reqs
@@ -707,35 +707,35 @@
                                     (choices (vec any)) (prompt-toks i64) (comp-toks i64)) -> str
     (let ((usage (map "prompt_tokens" prompt-toks "completion_tokens" comp-toks
                       "total_tokens" (fx+ prompt-toks comp-toks))))
-      (j/encode (map "id" req-id "object" obj-type "created" created "model" model
-                     "choices" choices "usage" usage))))
+      (j/encode (map "id" (utf8-sanitize req-id) "object" obj-type "created" created
+                     "model" (utf8-sanitize model) "choices" choices "usage" usage))))
 
   ;; Formats a non-streaming /v1/chat/completions JSON response.
   (def format-chat-response-json ((req-id str) (created i64) (model str) (content str)
                                   (finish-reason str) (prompt-toks i64) (comp-toks i64)) -> str
     (let* ((msg (map "role" "assistant" "content" (utf8-sanitize content)))
-           (choice (map "index" 0 "message" msg "finish_reason" finish-reason)))
+           (choice (map "index" 0 "message" msg "finish_reason" (utf8-sanitize finish-reason))))
       (openai-response-envelope req-id created model "chat.completion" (vec choice) prompt-toks comp-toks)))
 
   ;; Formats a non-streaming /v1/completions JSON response.
   (def format-completions-response-json ((req-id str) (created i64) (model str) (text str)
                                          (finish-reason str) (prompt-toks i64) (comp-toks i64)) -> str
-    (let ((choice (map "index" 0 "text" (utf8-sanitize text) "finish_reason" finish-reason)))
+    (let ((choice (map "index" 0 "text" (utf8-sanitize text) "finish_reason" (utf8-sanitize finish-reason))))
       (openai-response-envelope req-id created model "text_completion" (vec choice) prompt-toks comp-toks)))
 
   ;; Quotes a possibly absent SSE field without allocating a JSON null sentinel.
   (def- sse-json-field ((v (? str))) -> str
-    (if (null v) "null" (j/encode v)))
+    (if (null v) "null" (j/encode (utf8-sanitize v))))
 
   ;; Formats a chat delta directly in the generic JSON encoder's sorted-key order.
   (def format-chat-sse-chunk ((req-id str) (created i64) (model str)
                               (role (? str)) (content (? str)) (finish-reason (? str))) -> str
-    (let ((role-field (if (null role) "" (cat "\"role\":" (j/encode role))))
+    (let ((role-field (if (null role) "" (cat "\"role\":" (j/encode (utf8-sanitize role)))))
           (text-field (if (null content) "" (cat "\"content\":" (j/encode (utf8-sanitize content))))))
       (bytes-concat (list "data: {\"choices\":[{\"delta\":{" text-field
         (if (and (not (null role)) (not (null content))) "," "") role-field
         "},\"finish_reason\":" (sse-json-field finish-reason) ",\"index\":0}],\"created\":"
-        (str created) ",\"id\":" (j/encode req-id) ",\"model\":" (j/encode model)
+        (str created) ",\"id\":" (j/encode (utf8-sanitize req-id)) ",\"model\":" (j/encode (utf8-sanitize model))
         ",\"object\":\"chat.completion.chunk\"}\n\n"))))
 
   ;; Formats a text-completion SSE chunk without building or sorting temporary JSON objects.
@@ -743,7 +743,7 @@
                                      (text str) (finish-reason (? str))) -> str
     (bytes-concat (list "data: {\"choices\":[{\"finish_reason\":" (sse-json-field finish-reason)
       ",\"index\":0,\"text\":" (j/encode (utf8-sanitize text)) "}],\"created\":" (str created)
-      ",\"id\":" (j/encode req-id) ",\"model\":" (j/encode model) ",\"object\":\"text_completion\"}\n\n")))
+      ",\"id\":" (j/encode (utf8-sanitize req-id)) ",\"model\":" (j/encode (utf8-sanitize model)) ",\"object\":\"text_completion\"}\n\n")))
 
   ;; Formats an optional final OpenAI SSE usage chunk when stream_options.include_usage is true.
   (def format-sse-usage-chunk ((req-id str) (created i64) (model str) (is-chat bool)
@@ -756,7 +756,7 @@
   (def format-sse-error-chunk ((msg str) (err-type str)) -> str
     (let ((payload (j/encode
                      (map "error" (map "message" (utf8-sanitize msg)
-                                       "type" err-type)))))
+                                       "type" (utf8-sanitize err-type))))))
       (cat "data: " payload "\n\n")))
 
   ;; Returns the terminal OpenAI SSE sentinel frame ("data: [DONE]\n\n").

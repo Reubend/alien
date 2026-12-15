@@ -47,23 +47,30 @@
   (def- hoff ((h i64) (off i64)) -> str
     (cond ((fx= h 0) "0") ((fx= off 0) (str h)) (t (cat (str h) "+" (str off)))))
 
-  ;; Formats non-negative f64 with 6 decimal digits for Prometheus metrics.
+  ;; Formats non-negative f64 with 6 decimal digits for Prometheus metrics without non-finite or BigInt traps.
   (def- fmt-f64-6 ((x f64)) -> str
-    (let* ((sc (int (f64+ (f64* (if (f64< x 0.0) 0.0 x) 1000000.0) 0.5)))
-           (wh (fx/ sc 1000000))
-           (fr (fxmod sc 1000000))
-           (fs (str fr)))
-      (cat (str wh) "." (s/pad-left fs 6 "0"))))
+    (cond
+      ((or (not (f64= (f64- x x) 0.0)) (f64< x 0.0)) "0.000000")
+      ((f64> x 1.0e12)
+       (let* ((sc (int (f64+ (f64* x 1000000.0) 0.5)))
+              (wh (/ sc 1000000))
+              (fr (mod sc 1000000)))
+         (cat (str wh) "." (s/pad-left (str fr) 6 "0"))))
+      (t
+       (let* ((sc (f64->int (f64+ (f64* x 1000000.0) 0.5)))
+              (wh (fx/ sc 1000000))
+              (fr (fxmod sc 1000000)))
+         (cat (str wh) "." (s/pad-left (str fr) 6 "0"))))))
 
   ;; Returns current Unix timestamp in seconds.
   (def- now-unix-sec () -> i64 !io
     (fx/ (sys-time-ns) 1000000000))
 
-  ;; Converts an integer or finite f64 JSON value to f64, returning -999999.0 on invalid type/NaN.
+  ;; Converts an integer or finite f64 JSON value to f64, returning -999999.0 on invalid type, NaN, or Inf.
   (def- json-num->f64 ((v any)) -> f64
     (cond
-      ((f64p v) (if (f64= v v) v -999999.0))
-      ((numberp v) (f64 v))
+      ((f64p v) (if (f64= (f64- v v) 0.0) v -999999.0))
+      ((numberp v) (let ((x (f64 v))) (if (f64= (f64- x x) 0.0) x -999999.0)))
       (t -999999.0)))
 
   ;; Returns t iff v is an exact integer (not f64).
@@ -186,8 +193,8 @@
            (topp (json-num->f64 topp-v)))
       (cond
         ((not (stringp model-v)) (cons 'err "field 'model' must be a string"))
-        ((or (not (exact-int-p mt-v)) (< mt-v 1) (>= mt-v max-ctx))
-         (cons 'err (cat "field 'max_tokens' must be an integer in [1, " (str (fx- max-ctx 1)) "]")))
+        ((or (fx< max-ctx 2) (not (exact-int-p mt-v)) (< mt-v 1) (>= mt-v max-ctx))
+         (cons 'err (cat "field 'max_tokens' must be an integer in [1, " (str (_cu/imax 1 (fx- max-ctx 1))) "]")))
         ((or (f64< temp 0.0) (f64> temp 2.0))
          (cons 'err "field 'temperature' must be a finite number in [0.0, 2.0]"))
         ((or (f64< topp 0.0) (f64= topp 0.0) (f64> topp 1.0))
